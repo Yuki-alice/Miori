@@ -26,7 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.HistoryRecord
-import com.miori.feature.comic.local.LocalComicPageSource
+import com.miori.feature.comic.local.toCoilCoverModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
@@ -102,9 +102,9 @@ fun HistoryScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(MiuixTheme.colorScheme.surfaceVariant),
                         ) {
-                            record.mediaCoverUri?.let { uri ->
+                            record.toCoilCoverModel()?.let { coverModel ->
                                 AsyncImage(
-                                    model = LocalComicPageSource.FilePage(uri),
+                                    model = coverModel,
                                     contentDescription = record.mediaTitle,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),

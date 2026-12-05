@@ -35,7 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.LibraryMediaRecord
-import com.miori.feature.comic.local.LocalComicPageSource
+import com.miori.feature.comic.local.toCoilCoverModel
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.path
@@ -255,7 +255,7 @@ private fun ComicGridCard(
                     .aspectRatio(0.72f)
                     .background(MiuixTheme.colorScheme.surfaceVariant),
             ) {
-                val coverModel = media.coverUri?.let { LocalComicPageSource.FilePage(it) }
+                val coverModel = media.toCoilCoverModel()
                 if (coverModel != null) {
                     AsyncImage(
                         model = coverModel,

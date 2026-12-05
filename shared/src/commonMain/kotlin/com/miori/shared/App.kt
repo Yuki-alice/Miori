@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,16 +22,27 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.miori.core.database.PlatformDatabaseContext
+import com.miori.core.database.repository.PluginRepository
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.network.PlatformNetworkContext
 import com.miori.core.webview.PlatformWebViewContext
+import com.miori.core.webview.WebViewBroker
+import com.miori.feature.browse.hub.BrowseHubAction
+import com.miori.feature.browse.hub.BrowseHubScreen
+import com.miori.feature.browse.hub.BrowseHubUiState
+import com.miori.feature.browse.hub.BrowseHubViewModel
+import com.miori.feature.browse.source.SourceBrowseScreen
+import com.miori.feature.browse.source.SourceBrowseViewModel
 import com.miori.feature.comic.local.LocalFileAccessor
 import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.feature.comic.local.createComicImageLoader
 import com.miori.feature.comic.reader.ComicReaderScreen
 import com.miori.feature.comic.reader.ComicReaderViewModel
+import com.miori.plugin.engine.PluginManager
 import com.miori.shared.detail.ComicDetailScreen
 import com.miori.shared.detail.ComicDetailViewModel
+import com.miori.shared.di.ComicDetailRouteParams
+import com.miori.shared.di.SourceBrowseRouteParams
 import com.miori.shared.di.sharedAppModule
 import com.miori.shared.history.HistoryScreen
 import com.miori.shared.library.LibraryAction
@@ -52,8 +62,6 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinConfiguration
-import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
@@ -63,7 +71,6 @@ import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ContactsBook
@@ -98,21 +105,34 @@ fun App(
     ) {
         val fileAccessor: LocalFileAccessor = koinInject()
         val networkClient: ManagedNetworkClient = koinInject()
+        val pluginManager: PluginManager = koinInject()
+        val pluginRepository: PluginRepository = koinInject()
+        val webViewBroker: WebViewBroker = koinInject()
+
         setSingletonImageLoaderFactory { context ->
             createComicImageLoader(context, fileAccessor, networkClient)
         }
 
         val shellVm: AppShellViewModel = koinViewModel()
         val libraryVm: LibraryViewModel = koinViewModel()
+        val browseHubVm: BrowseHubViewModel = koinViewModel()
+
         val shellState by shellVm.state.collectAsState()
         val libraryState by libraryVm.state.collectAsState()
+        val browseHubState by browseHubVm.state.collectAsState()
 
         AppRootContent(
             shellState = shellState,
             libraryState = libraryState,
             libraryEffects = libraryVm.effects,
+            browseHubState = browseHubState,
+            pluginManager = pluginManager,
+            pluginRepository = pluginRepository,
+            networkClient = networkClient,
+            webViewBroker = webViewBroker,
             onShellAction = shellVm::onAction,
             onLibraryAction = libraryVm::onAction,
+            onBrowseHubAction = browseHubVm::onAction,
         )
     }
 }
@@ -122,8 +142,14 @@ private fun AppRootContent(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    browseHubState: BrowseHubUiState,
+    pluginManager: PluginManager,
+    pluginRepository: PluginRepository,
+    networkClient: ManagedNetworkClient,
+    webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     val colorMode = when (shellState.darkModeOverride) {
         true -> ColorSchemeMode.Dark
@@ -149,17 +175,57 @@ private fun AppRootContent(
             }
 
             is ShellRoute.ComicDetail -> {
+                val detailKey = "detail:${route.mediaId.orEmpty()}:${route.sourceId.orEmpty()}:${route.externalId.orEmpty()}"
+                val detailParams = ComicDetailRouteParams(
+                    mediaId = route.mediaId,
+                    sourceId = route.sourceId,
+                    externalId = route.externalId,
+                    mediaType = route.mediaType,
+                )
                 val detailVm: ComicDetailViewModel = koinViewModel(
-                    key = "detail:${route.mediaId}",
-                    parameters = { parametersOf(route.mediaId) },
+                    key = detailKey,
+                    parameters = { parametersOf(detailParams) },
                 )
                 val detailState by detailVm.state.collectAsState()
                 ComicDetailScreen(
                     state = detailState,
+                    effects = detailVm.effects,
                     onAction = detailVm::onAction,
                     onBack = { onShellAction(AppShellAction.NavigateBack) },
-                    onReadChapter = { chapterId ->
-                        onShellAction(AppShellAction.OpenComicReader(route.mediaId, chapterId))
+                    onReadChapter = { mediaId, chapterId ->
+                        onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                    },
+                    onOpenTagSearch = { sourceId, query, filters ->
+                        onShellAction(AppShellAction.OpenSourceBrowse(sourceId, query, filters))
+                    },
+                    onOpenRecommendation = { sourceId, item ->
+                        onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
+                    },
+                )
+            }
+
+            is ShellRoute.SourceBrowse -> {
+                val browseKey = "source:${route.sourceId}:${route.initialQuery.orEmpty()}:${route.initialFilters.hashCode()}"
+                val browseParams = SourceBrowseRouteParams(
+                    sourceId = route.sourceId,
+                    initialQuery = route.initialQuery,
+                    initialFilters = route.initialFilters,
+                )
+                val sourceVm: SourceBrowseViewModel = koinViewModel(
+                    key = browseKey,
+                    parameters = { parametersOf(browseParams) },
+                )
+                val sourceState by sourceVm.state.collectAsState()
+                SourceBrowseScreen(
+                    state = sourceState,
+                    pluginManager = pluginManager,
+                    pluginRepository = pluginRepository,
+                    networkClient = networkClient,
+                    webViewBroker = webViewBroker,
+                    onAction = sourceVm::onAction,
+                    onBack = { onShellAction(AppShellAction.NavigateBack) },
+                    onOpenDetail = { item ->
+                        onShellAction(AppShellAction.OpenRemoteDetail(route.sourceId, item.id, item.mediaType))
                     },
                 )
             }
@@ -176,16 +242,28 @@ private fun AppRootContent(
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
+                            browseHubState = browseHubState,
+                            pluginManager = pluginManager,
+                            pluginRepository = pluginRepository,
+                            networkClient = networkClient,
+                            webViewBroker = webViewBroker,
                             onShellAction = onShellAction,
                             onLibraryAction = onLibraryAction,
+                            onBrowseHubAction = onBrowseHubAction,
                         )
                     } else {
                         CompactAppShell(
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
+                            browseHubState = browseHubState,
+                            pluginManager = pluginManager,
+                            pluginRepository = pluginRepository,
+                            networkClient = networkClient,
+                            webViewBroker = webViewBroker,
                             onShellAction = onShellAction,
                             onLibraryAction = onLibraryAction,
+                            onBrowseHubAction = onBrowseHubAction,
                         )
                     }
                 }
@@ -199,8 +277,14 @@ private fun CompactAppShell(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    browseHubState: BrowseHubUiState,
+    pluginManager: PluginManager,
+    pluginRepository: PluginRepository,
+    networkClient: ManagedNetworkClient,
+    webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -223,8 +307,14 @@ private fun CompactAppShell(
             shellState = shellState,
             libraryState = libraryState,
             libraryEffects = libraryEffects,
+            browseHubState = browseHubState,
+            pluginManager = pluginManager,
+            pluginRepository = pluginRepository,
+            networkClient = networkClient,
+            webViewBroker = webViewBroker,
             onShellAction = onShellAction,
             onLibraryAction = onLibraryAction,
+            onBrowseHubAction = onBrowseHubAction,
             contentPadding = innerPadding,
         )
     }
@@ -235,8 +325,14 @@ private fun WideAppShell(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    browseHubState: BrowseHubUiState,
+    pluginManager: PluginManager,
+    pluginRepository: PluginRepository,
+    networkClient: ManagedNetworkClient,
+    webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     val railState = rememberNavigationRailState(initialValue = NavigationRailValue.Expanded)
     Row(modifier = Modifier.fillMaxSize()) {
@@ -265,8 +361,14 @@ private fun WideAppShell(
                 shellState = shellState,
                 libraryState = libraryState,
                 libraryEffects = libraryEffects,
+                browseHubState = browseHubState,
+                pluginManager = pluginManager,
+                pluginRepository = pluginRepository,
+                networkClient = networkClient,
+                webViewBroker = webViewBroker,
                 onShellAction = onShellAction,
                 onLibraryAction = onLibraryAction,
+                onBrowseHubAction = onBrowseHubAction,
                 contentPadding = innerPadding,
             )
         }
@@ -278,8 +380,14 @@ private fun DestinationContent(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    browseHubState: BrowseHubUiState,
+    pluginManager: PluginManager,
+    pluginRepository: PluginRepository,
+    networkClient: ManagedNetworkClient,
+    webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onBrowseHubAction: (BrowseHubAction) -> Unit,
     contentPadding: PaddingValues,
 ) {
     when (shellState.selectedDestination) {
@@ -291,6 +399,24 @@ private fun DestinationContent(
                 onAction = onLibraryAction,
                 onOpenComic = { mediaId ->
                     onShellAction(AppShellAction.OpenComicDetail(mediaId))
+                },
+            )
+        }
+
+        AppDestination.BROWSE -> {
+            BrowseHubScreen(
+                state = browseHubState,
+                contentPadding = contentPadding,
+                pluginManager = pluginManager,
+                pluginRepository = pluginRepository,
+                networkClient = networkClient,
+                webViewBroker = webViewBroker,
+                onAction = onBrowseHubAction,
+                onOpenSource = { sourceId, initialQuery ->
+                    onShellAction(AppShellAction.OpenSourceBrowse(sourceId, initialQuery))
+                },
+                onOpenRemoteDetail = { sourceId, item ->
+                    onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
                 },
             )
         }
@@ -328,14 +454,6 @@ private fun DestinationContent(
             )
         }
 
-        AppDestination.BROWSE -> {
-            BrowseProbePlaceholder(
-                state = shellState,
-                onAction = onShellAction,
-                contentPadding = contentPadding,
-            )
-        }
-
         AppDestination.UPDATES -> {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -353,89 +471,12 @@ private fun DestinationContent(
                             Text(text = "追更中心", style = MiuixTheme.textStyles.title4)
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "多源章节差异检测与统一追更时间线将在此展示。",
+                                text = "已将远端作品加入书架后，多源章节差异检测与统一追更时间线将在此展示。",
                                 style = MiuixTheme.textStyles.body2,
                             )
                         }
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BrowseProbePlaceholder(
-    state: AppShellState,
-    onAction: (AppShellAction) -> Unit,
-    contentPadding: PaddingValues,
-) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 16.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "QuickJS-kt 插件引擎探针 (${state.platformName})",
-                        style = MiuixTheme.textStyles.title4,
-                    )
-                    Text(
-                        text = "点击运行验证单线程 QuickJS 沙箱 + Ksoup + Crypto + 契约序列化。",
-                        style = MiuixTheme.textStyles.body2,
-                    )
-                    TextButton(
-                        text = if (state.probe.running) "运行中..." else "运行 QuickJS-kt 探针",
-                        onClick = { onAction(AppShellAction.RunEngineProbe) },
-                        enabled = !state.probe.running,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        state.probe.error?.let { err ->
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(title = "探针执行失败", summary = err)
-                }
-            }
-        }
-
-        state.probe.manifest?.let { manifest ->
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    BasicComponent(
-                        title = "已加载插件：${manifest.name} v${manifest.version}",
-                        summary = buildString {
-                            append("ID=${manifest.id} · 类型=${manifest.mediaTypes.joinToString("/")}")
-                            state.probe.detailSummary?.let {
-                                append("\n")
-                                append(it)
-                            }
-                        },
-                    )
-                }
-            }
-        }
-
-        items(state.probe.items, key = { it.id }) { media ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                BasicComponent(
-                    title = media.title,
-                    summary = "ID: ${media.id} · ${media.badge.orEmpty()}",
-                )
             }
         }
     }

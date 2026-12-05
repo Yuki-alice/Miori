@@ -6,13 +6,33 @@ import androidx.lifecycle.viewModelScope
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
+import com.miori.core.model.Comment
+import com.miori.core.model.MediaItem
+import com.miori.core.model.MediaType
+import com.miori.core.model.PageRequest
+import com.miori.core.model.PluginCapability
+import com.miori.core.model.PostCommentRequest
+import com.miori.core.model.TagSearchRoute
+import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
+import com.miori.plugin.engine.PluginManager
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonElement
+
+enum class DetailSectionTab(val title: String) {
+    CHAPTERS("章节列表"),
+    COMMENTS("评论区"),
+}
 
 @Immutable
 data class ComicDetailUiState(
@@ -23,24 +43,74 @@ data class ComicDetailUiState(
     val visibleChapters: List<ChapterRecord> = emptyList(),
     val sortDescending: Boolean = false,
     val resumeChapter: ChapterRecord? = null,
+    val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
+    val recommendations: List<MediaItem> = emptyList(),
+    val comments: List<Comment> = emptyList(),
+    val commentsPage: Int = 1,
+    val commentsCursor: String? = null,
+    val commentsHasNext: Boolean = false,
+    val isLoadingComments: Boolean = false,
+    val isPostingComment: Boolean = false,
+    val commentDraft: String = "",
+    val supportsComments: Boolean = false,
+    val canPostComment: Boolean = false,
+    val isRefreshing: Boolean = false,
+    val error: String? = null,
 )
 
 sealed interface ComicDetailAction {
     data class SelectGroup(val group: String) : ComicDetailAction
     data object ToggleSortOrder : ComicDetailAction
     data class ToggleChapterRead(val chapter: ChapterRecord) : ComicDetailAction
+    data class SelectSection(val section: DetailSectionTab) : ComicDetailAction
+    data object RefreshRemoteDetail : ComicDetailAction
+    data object ToggleInLibrary : ComicDetailAction
+    data class ClickTag(val namespace: String, val tag: String) : ComicDetailAction
+    data object LoadComments : ComicDetailAction
+    data object LoadMoreComments : ComicDetailAction
+    data class CommentDraftChanged(val text: String) : ComicDetailAction
+    data object SubmitComment : ComicDetailAction
+    data class ToggleLikeComment(val comment: Comment) : ComicDetailAction
 }
 
+sealed interface ComicDetailEffect {
+    data class OpenTagSearch(
+        val sourceId: String,
+        val query: String,
+        val filters: Map<String, JsonElement>,
+    ) : ComicDetailEffect
+
+    data class ShowMessage(val text: String) : ComicDetailEffect
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
 class ComicDetailViewModel(
-    private val mediaId: String,
+    initialMediaId: String?,
+    private val initialSourceId: String?,
+    private val initialExternalId: String?,
+    private val initialMediaType: MediaType,
     private val libraryRepository: LibraryRepository,
+    private val pluginManager: PluginManager,
+    private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
 ) : ViewModel() {
 
+    private val resolvedMediaId = MutableStateFlow(initialMediaId)
     private val control = MutableStateFlow(DetailControlState())
 
+    private val _effects = Channel<ComicDetailEffect>(Channel.BUFFERED)
+    val effects = _effects.receiveAsFlow()
+
+    private val mediaFlow = resolvedMediaId.flatMapLatest { id ->
+        if (id == null) flowOf(null) else libraryRepository.observeMedia(id)
+    }
+
+    private val chaptersFlow = resolvedMediaId.flatMapLatest { id ->
+        if (id == null) flowOf(emptyList()) else libraryRepository.observeChapters(id)
+    }
+
     val state: StateFlow<ComicDetailUiState> = combine(
-        libraryRepository.observeMedia(mediaId),
-        libraryRepository.observeChapters(mediaId),
+        mediaFlow,
+        chaptersFlow,
         control,
     ) { media, chapters, ctrl ->
         val groups = chapters.map { it.groupName ?: "正篇" }.distinct()
@@ -61,12 +131,67 @@ class ComicDetailViewModel(
             visibleChapters = displayed,
             sortDescending = ctrl.sortDescending,
             resumeChapter = resumeTarget,
+            selectedSection = ctrl.selectedSection,
+            recommendations = ctrl.recommendations,
+            comments = ctrl.comments,
+            commentsPage = ctrl.commentsPage,
+            commentsCursor = ctrl.commentsCursor,
+            commentsHasNext = ctrl.commentsHasNext,
+            isLoadingComments = ctrl.isLoadingComments,
+            isPostingComment = ctrl.isPostingComment,
+            commentDraft = ctrl.commentDraft,
+            supportsComments = ctrl.supportsComments,
+            canPostComment = ctrl.canPostComment,
+            isRefreshing = ctrl.isRefreshing,
+            error = ctrl.error,
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = ComicDetailUiState(),
+        initialValue = ComicDetailUiState(isRefreshing = initialMediaId == null),
     )
+
+    init {
+        bootstrapTarget(initialMediaId, initialSourceId, initialExternalId, initialMediaType)
+    }
+
+    private fun bootstrapTarget(
+        mediaId: String?,
+        sourceId: String?,
+        externalId: String?,
+        mediaType: MediaType,
+    ) {
+        viewModelScope.launch {
+            if (mediaId != null) {
+                val existing = libraryRepository.getMedia(mediaId)
+                if (existing != null && existing.sourceId != "local") {
+                    probeCapabilities(existing.sourceId)
+                    if (existing.totalChapters == 0L) {
+                        fetchRemoteDetail(existing.sourceId, existing.externalId, existing.mediaType)
+                    }
+                }
+            } else if (!sourceId.isNullOrBlank() && !externalId.isNullOrBlank()) {
+                val cached = libraryRepository.getMediaByExternalKey(sourceId, externalId)
+                if (cached != null) {
+                    resolvedMediaId.value = cached.id
+                }
+                probeCapabilities(sourceId)
+                fetchRemoteDetail(sourceId, externalId, mediaType)
+            }
+        }
+    }
+
+    private suspend fun probeCapabilities(sourceId: String) {
+        runCatching {
+            val session = pluginManager.getSession(sourceId)
+            val supportsComments = PluginCapability.COMMENTS in session.manifest.capabilities ||
+                session.hasMethod("getComments")
+            val canPost = supportsComments && session.hasMethod("postComment")
+            supportsComments to canPost
+        }.onSuccess { (comments, post) ->
+            control.update { it.copy(supportsComments = comments, canPostComment = post) }
+        }
+    }
 
     fun onAction(action: ComicDetailAction) {
         when (action) {
@@ -81,11 +206,204 @@ class ComicDetailViewModel(
                     libraryRepository.setChapterRead(action.chapter.id, !action.chapter.isRead)
                 }
             }
+            is ComicDetailAction.SelectSection -> {
+                control.update { it.copy(selectedSection = action.section) }
+                if (action.section == DetailSectionTab.COMMENTS &&
+                    control.value.comments.isEmpty() &&
+                    !control.value.isLoadingComments
+                ) {
+                    loadComments(reset = true)
+                }
+            }
+            ComicDetailAction.RefreshRemoteDetail -> {
+                val m = state.value.media
+                val src = m?.sourceId ?: initialSourceId
+                val ext = m?.externalId ?: initialExternalId
+                val type = m?.mediaType ?: initialMediaType
+                if (!src.isNullOrBlank() && src != "local" && !ext.isNullOrBlank()) {
+                    viewModelScope.launch { fetchRemoteDetail(src, ext, type) }
+                }
+            }
+            ComicDetailAction.ToggleInLibrary -> {
+                val m = state.value.media ?: return
+                viewModelScope.launch {
+                    val next = !m.inLibrary
+                    libraryRepository.setInLibrary(m.id, next)
+                    _effects.trySend(
+                        ComicDetailEffect.ShowMessage(if (next) "已加入本地书架" else "已从书架移除"),
+                    )
+                }
+            }
+            is ComicDetailAction.ClickTag -> {
+                val m = state.value.media ?: return
+                if (m.sourceId == "local") return
+                viewModelScope.launch {
+                    val route = runCatching {
+                        pluginManager.getSession(m.sourceId).resolveTagSearch(action.namespace, action.tag)
+                    }.getOrNull() ?: TagSearchRoute(query = action.tag)
+                    _effects.trySend(
+                        ComicDetailEffect.OpenTagSearch(
+                            sourceId = m.sourceId,
+                            query = route.query,
+                            filters = route.filters,
+                        ),
+                    )
+                }
+            }
+            ComicDetailAction.LoadComments -> loadComments(reset = true)
+            ComicDetailAction.LoadMoreComments -> {
+                if (!control.value.isLoadingComments && control.value.commentsHasNext) {
+                    loadComments(reset = false)
+                }
+            }
+            is ComicDetailAction.CommentDraftChanged -> {
+                control.update { it.copy(commentDraft = action.text) }
+            }
+            ComicDetailAction.SubmitComment -> submitComment()
+            is ComicDetailAction.ToggleLikeComment -> toggleLikeComment(action.comment)
+        }
+    }
+
+    private suspend fun fetchRemoteDetail(sourceId: String, externalId: String, mediaType: MediaType) {
+        control.update { it.copy(isRefreshing = true, error = null) }
+        runCatching {
+            val detail = recoveryUseCase {
+                pluginManager.getSession(sourceId).getDetail(externalId, mediaType)
+            }
+            val saved = libraryRepository.upsertRemoteMediaDetail(sourceId, detail)
+            saved to detail.recommendations
+        }.onSuccess { (saved, recs) ->
+            resolvedMediaId.value = saved.id
+            control.update {
+                it.copy(
+                    isRefreshing = false,
+                    recommendations = recs,
+                    error = null,
+                )
+            }
+        }.onFailure { err ->
+            control.update {
+                it.copy(isRefreshing = false, error = err.message ?: "刷新详情失败")
+            }
+        }
+    }
+
+    private fun loadComments(reset: Boolean) {
+        val media = state.value.media ?: return
+        if (media.sourceId == "local") return
+        val nextPage = if (reset) 1 else control.value.commentsPage + 1
+        val nextCursor = if (reset) null else control.value.commentsCursor
+
+        viewModelScope.launch {
+            control.update { it.copy(isLoadingComments = true) }
+            runCatching {
+                recoveryUseCase {
+                    pluginManager.getSession(media.sourceId).getComments(
+                        mediaId = media.externalId,
+                        mediaType = media.mediaType,
+                        req = PageRequest(page = nextPage, cursor = nextCursor),
+                    )
+                }
+            }.onSuccess { paged ->
+                control.update { current ->
+                    val merged = if (reset) paged.items else (current.comments + paged.items).distinctBy { it.id }
+                    current.copy(
+                        comments = merged,
+                        commentsPage = nextPage,
+                        commentsCursor = paged.nextCursor,
+                        commentsHasNext = paged.hasNext,
+                        isLoadingComments = false,
+                    )
+                }
+            }.onFailure { err ->
+                control.update { it.copy(isLoadingComments = false) }
+                _effects.trySend(ComicDetailEffect.ShowMessage("加载评论失败：${err.message}"))
+            }
+        }
+    }
+
+    private fun submitComment() {
+        val media = state.value.media ?: return
+        val content = control.value.commentDraft.trim()
+        if (media.sourceId == "local" || content.isEmpty() || control.value.isPostingComment) return
+
+        viewModelScope.launch {
+            control.update { it.copy(isPostingComment = true) }
+            runCatching {
+                recoveryUseCase {
+                    pluginManager.getSession(media.sourceId).postComment(
+                        PostCommentRequest(
+                            mediaId = media.externalId,
+                            mediaType = media.mediaType,
+                            content = content,
+                        ),
+                    )
+                }
+            }.onSuccess { created ->
+                control.update { current ->
+                    val updated = if (created != null) listOf(created) + current.comments else current.comments
+                    current.copy(
+                        comments = updated,
+                        commentDraft = "",
+                        isPostingComment = false,
+                    )
+                }
+                if (created == null) {
+                    loadComments(reset = true)
+                }
+                _effects.trySend(ComicDetailEffect.ShowMessage("评论已发布"))
+            }.onFailure { err ->
+                control.update { it.copy(isPostingComment = false) }
+                _effects.trySend(ComicDetailEffect.ShowMessage("发表评论失败：${err.message}"))
+            }
+        }
+    }
+
+    private fun toggleLikeComment(comment: Comment) {
+        val media = state.value.media ?: return
+        if (media.sourceId == "local") return
+        val nextLiked = !(comment.isLiked ?: false)
+        viewModelScope.launch {
+            runCatching {
+                recoveryUseCase {
+                    pluginManager.getSession(media.sourceId).likeComment(comment.id, nextLiked)
+                }
+            }.onSuccess {
+                control.update { current ->
+                    val updated = current.comments.map { item ->
+                        if (item.id == comment.id) {
+                            val delta = if (nextLiked) 1 else -1
+                            item.copy(
+                                isLiked = nextLiked,
+                                likeCount = ((item.likeCount ?: 0) + delta).coerceAtLeast(0),
+                            )
+                        } else {
+                            item
+                        }
+                    }
+                    current.copy(comments = updated)
+                }
+            }.onFailure { err ->
+                _effects.trySend(ComicDetailEffect.ShowMessage("操作失败：${err.message}"))
+            }
         }
     }
 
     private data class DetailControlState(
         val selectedGroup: String? = null,
         val sortDescending: Boolean = false,
+        val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
+        val recommendations: List<MediaItem> = emptyList(),
+        val comments: List<Comment> = emptyList(),
+        val commentsPage: Int = 1,
+        val commentsCursor: String? = null,
+        val commentsHasNext: Boolean = false,
+        val isLoadingComments: Boolean = false,
+        val isPostingComment: Boolean = false,
+        val commentDraft: String = "",
+        val supportsComments: Boolean = false,
+        val canPostComment: Boolean = false,
+        val isRefreshing: Boolean = false,
+        val error: String? = null,
     )
 }

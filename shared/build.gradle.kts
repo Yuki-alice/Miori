@@ -29,6 +29,7 @@ kotlin {
             api(projects.core.image)
             api(projects.core.webview)
             api(projects.feature.comic)
+            api(projects.feature.browse)
             implementation(projects.plugin.engine)
 
             implementation(libs.compose.runtime)
