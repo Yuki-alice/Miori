@@ -11,15 +11,19 @@ import coil3.key.Keyer
 import coil3.map.Mapper
 import coil3.request.Options
 import coil3.request.crossfade
+import com.miori.core.image.RemoteImageRequestFetcher
+import com.miori.core.image.RemoteImageRequestKeyer
+import com.miori.core.network.ManagedNetworkClient
 import okio.Buffer
 
 /**
- * Builds the Coil 3 [ImageLoader] capable of streaming local files, SAF `content://` URIs,
- * and CBZ/ZIP entries directly from archives without temporary disk extraction.
+ * Builds the unified Coil 3 [ImageLoader] supporting local files, SAF `content://` URIs,
+ * CBZ/ZIP archives, and remote `ImageRequest`s with native `ImageTransform` pipelines.
  */
 fun createComicImageLoader(
     platformContext: PlatformContext,
     fileAccessor: LocalFileAccessor,
+    networkClient: ManagedNetworkClient? = null,
 ): ImageLoader {
     val fileSystem = platformOkioFileSystem()
     return ImageLoader.Builder(platformContext)
@@ -29,6 +33,10 @@ fun createComicImageLoader(
             add(FilePageKeyer())
             add(ZipEntryPageKeyer())
             add(ZipEntryPageFetcher.Factory(fileAccessor, fileSystem))
+            if (networkClient != null) {
+                add(RemoteImageRequestKeyer())
+                add(RemoteImageRequestFetcher.Factory(networkClient))
+            }
         }
         .build()
 }

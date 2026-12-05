@@ -26,6 +26,8 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.model)
             api(projects.core.database)
+            api(projects.core.network)
+            api(projects.core.image)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)

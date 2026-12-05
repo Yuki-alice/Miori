@@ -8,6 +8,8 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.miori.core.database.PlatformDatabaseContext
+import com.miori.core.network.PlatformNetworkContext
+import com.miori.core.webview.PlatformWebViewContext
 import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.shared.App
 
@@ -25,6 +27,8 @@ fun main() = application {
             platformName = "desktop",
             databaseContext = PlatformDatabaseContext(),
             fileContext = PlatformFileContext(),
+            networkContext = PlatformNetworkContext(),
+            webViewContext = PlatformWebViewContext(),
         )
     }
 }

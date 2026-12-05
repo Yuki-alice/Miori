@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import coil3.compose.setSingletonImageLoaderFactory
 import com.miori.core.database.PlatformDatabaseContext
+import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.network.PlatformNetworkContext
+import com.miori.core.webview.PlatformWebViewContext
 import com.miori.feature.comic.local.LocalFileAccessor
 import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.feature.comic.local.createComicImageLoader
@@ -77,15 +80,26 @@ fun App(
     platformName: String,
     databaseContext: PlatformDatabaseContext,
     fileContext: PlatformFileContext,
+    networkContext: PlatformNetworkContext,
+    webViewContext: PlatformWebViewContext,
 ) {
     KoinApplication(
         configuration = koinConfiguration {
-            modules(sharedAppModule(platformName, databaseContext, fileContext))
+            modules(
+                sharedAppModule(
+                    platformName = platformName,
+                    databaseContext = databaseContext,
+                    fileContext = fileContext,
+                    networkContext = networkContext,
+                    webViewContext = webViewContext,
+                ),
+            )
         },
     ) {
         val fileAccessor: LocalFileAccessor = koinInject()
+        val networkClient: ManagedNetworkClient = koinInject()
         setSingletonImageLoaderFactory { context ->
-            createComicImageLoader(context, fileAccessor)
+            createComicImageLoader(context, fileAccessor, networkClient)
         }
 
         val shellVm: AppShellViewModel = koinViewModel()

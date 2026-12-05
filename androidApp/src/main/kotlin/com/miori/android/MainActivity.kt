@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.miori.core.database.PlatformDatabaseContext
+import com.miori.core.network.PlatformNetworkContext
+import com.miori.core.webview.PlatformWebViewContext
 import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.shared.App
 import io.github.vinceglb.filekit.FileKit
@@ -21,6 +23,8 @@ class MainActivity : ComponentActivity() {
                 platformName = "android",
                 databaseContext = PlatformDatabaseContext(appContext),
                 fileContext = PlatformFileContext(appContext),
+                networkContext = PlatformNetworkContext(appContext),
+                webViewContext = PlatformWebViewContext(appContext),
             )
         }
     }
