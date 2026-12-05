@@ -1,0 +1,141 @@
+package com.miori.core.database.repository
+
+import com.miori.core.model.MediaStatus
+import com.miori.core.model.MediaType
+
+enum class ReadingMode(val label: String) {
+    LTR("从左到右"),
+    RTL("从右到左 (日漫)"),
+    VERTICAL_PAGER("垂直翻页"),
+    WEBTOON("条漫连续"),
+}
+
+enum class ReaderScaleType(val label: String) {
+    FIT_SCREEN("适应屏幕"),
+    FIT_WIDTH("适应宽度"),
+    FIT_HEIGHT("适应高度"),
+    ORIGINAL("原始尺寸"),
+}
+
+enum class ReaderBackground(val label: String) {
+    BLACK("纯黑"),
+    DARK_GRAY("深灰"),
+    WHITE("纯白"),
+    SYSTEM("跟随系统"),
+}
+
+enum class TapZoneMode(val label: String) {
+    EDGE("边缘热区"),
+    L_SHAPED("L形热区"),
+    KINDLISH("Kindle模式"),
+    DISABLED("仅中心菜单"),
+}
+
+enum class ChapterStorageType {
+    REMOTE,
+    DIRECTORY,
+    ZIP_ARCHIVE,
+}
+
+data class ReaderPreferences(
+    val readingMode: ReadingMode = ReadingMode.LTR,
+    val scaleType: ReaderScaleType = ReaderScaleType.FIT_SCREEN,
+    val background: ReaderBackground = ReaderBackground.BLACK,
+    val tapZoneMode: TapZoneMode = TapZoneMode.EDGE,
+    val showPageNumber: Boolean = true,
+    val webtoonPaddingDp: Int = 0,
+    val preloadPages: Int = 3,
+    val keepScreenOn: Boolean = true,
+) {
+    companion object {
+        const val GLOBAL_SCOPE_ID = "__global__"
+    }
+}
+
+data class LocalRootRecord(
+    val id: String,
+    val uri: String,
+    val displayName: String,
+    val addedAt: Long,
+    val lastScannedAt: Long?,
+)
+
+data class LibraryMediaRecord(
+    val id: String,
+    val sourceId: String,
+    val externalId: String,
+    val mediaType: MediaType,
+    val title: String,
+    val subtitle: String?,
+    val coverUri: String?,
+    val authors: List<String>,
+    val tags: List<String>,
+    val tagGroups: Map<String, List<String>>,
+    val description: String?,
+    val status: MediaStatus,
+    val inLibrary: Boolean,
+    val addedAt: Long,
+    val updatedAt: Long,
+    val lastReadAt: Long?,
+    val localPath: String?,
+    val localRootId: String?,
+    val totalChapters: Long = 0,
+    val unreadChapters: Long = 0,
+)
+
+data class ChapterRecord(
+    val id: String,
+    val mediaId: String,
+    val externalId: String,
+    val title: String,
+    val groupName: String?,
+    val chapterNumber: Double?,
+    val publishedAt: Long?,
+    val scanlator: String?,
+    val pageCount: Int,
+    val sortIndex: Int,
+    val lastPageRead: Int,
+    val isRead: Boolean,
+    val readAt: Long?,
+    val localPath: String?,
+    val storageType: ChapterStorageType,
+)
+
+data class HistoryRecord(
+    val mediaId: String,
+    val chapterId: String,
+    val mediaTitle: String,
+    val mediaCoverUri: String?,
+    val mediaType: MediaType,
+    val sourceId: String,
+    val chapterTitle: String,
+    val chapterGroup: String?,
+    val lastPage: Int,
+    val totalPages: Int,
+    val readAt: Long,
+)
+
+data class LocalComicUpsertPayload(
+    val externalId: String,
+    val title: String,
+    val subtitle: String? = null,
+    val coverUri: String? = null,
+    val authors: List<String> = emptyList(),
+    val tags: List<String> = emptyList(),
+    val tagGroups: Map<String, List<String>> = emptyMap(),
+    val description: String? = null,
+    val status: MediaStatus = MediaStatus.UNKNOWN,
+    val localPath: String,
+    val chapters: List<LocalChapterUpsertPayload>,
+)
+
+data class LocalChapterUpsertPayload(
+    val externalId: String,
+    val title: String,
+    val groupName: String? = null,
+    val chapterNumber: Double? = null,
+    val pageCount: Int = 0,
+    val sortIndex: Int,
+    val localPath: String,
+    val storageType: ChapterStorageType,
+)

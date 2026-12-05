@@ -1,0 +1,391 @@
+package com.miori.core.database.repository
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
+import app.cash.sqldelight.coroutines.mapToOneOrNull
+import com.miori.core.database.AppDatabase
+import com.miori.core.database.Chapter
+import com.miori.core.database.Local_root
+import com.miori.core.database.Reader_preference
+import com.miori.core.database.SelectHistoryWithMediaAndChapter
+import com.miori.core.database.SelectLibraryMedia
+import com.miori.core.database.SelectMediaById
+import com.miori.core.model.ContractJson
+import com.miori.core.model.MediaStatus
+import com.miori.core.model.MediaType
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlin.time.Clock
+
+class LibraryRepository(
+    private val database: AppDatabase,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    private val queries get() = database.appDatabaseQueries
+
+    fun observeLocalRoots(): Flow<List<LocalRootRecord>> =
+        queries.selectAllRoots()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    suspend fun getLocalRoots(): List<LocalRootRecord> = withContext(ioDispatcher) {
+        queries.selectAllRoots().executeAsList().map { it.toRecord() }
+    }
+
+    suspend fun upsertLocalRoot(
+        uri: String,
+        displayName: String,
+        bookmarkData: ByteArray? = null,
+    ): LocalRootRecord = withContext(ioDispatcher) {
+        val now = nowMillis()
+        val id = stableId("root", uri)
+        queries.upsertRoot(
+            id = id,
+            uri = uri,
+            display_name = displayName,
+            bookmark_data = bookmarkData,
+            added_at = now,
+            last_scanned_at = null,
+        )
+        queries.selectAllRoots().executeAsList().first { it.uri == uri }.toRecord()
+    }
+
+    suspend fun markRootScanned(rootId: String) = withContext(ioDispatcher) {
+        queries.updateRootScannedAt(last_scanned_at = nowMillis(), id = rootId)
+    }
+
+    suspend fun deleteLocalRoot(rootId: String) = withContext(ioDispatcher) {
+        queries.deleteRootById(rootId)
+    }
+
+    fun observeLibraryMedia(): Flow<List<LibraryMediaRecord>> =
+        queries.selectLibraryMedia()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    fun observeMedia(mediaId: String): Flow<LibraryMediaRecord?> =
+        queries.selectMediaById(mediaId)
+            .asFlow()
+            .mapToOneOrNull(ioDispatcher)
+            .map { it?.toRecord() }
+
+    suspend fun getMedia(mediaId: String): LibraryMediaRecord? = withContext(ioDispatcher) {
+        queries.selectMediaById(mediaId).executeAsOneOrNull()?.toRecord()
+    }
+
+    fun observeChapters(mediaId: String): Flow<List<ChapterRecord>> =
+        queries.selectChaptersByMediaId(mediaId)
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    suspend fun getChapters(mediaId: String): List<ChapterRecord> = withContext(ioDispatcher) {
+        queries.selectChaptersByMediaId(mediaId).executeAsList().map { it.toRecord() }
+    }
+
+    suspend fun getChapter(chapterId: String): ChapterRecord? = withContext(ioDispatcher) {
+        queries.selectChapterById(chapterId).executeAsOneOrNull()?.toRecord()
+    }
+
+    fun observeHistory(): Flow<List<HistoryRecord>> =
+        queries.selectHistoryWithMediaAndChapter()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    suspend fun removeHistory(mediaId: String) = withContext(ioDispatcher) {
+        queries.deleteHistoryByMediaId(mediaId)
+    }
+
+    suspend fun clearHistory() = withContext(ioDispatcher) {
+        queries.clearHistory()
+    }
+
+    /**
+     * Synchronizes all scanned local comics under [rootId] inside a single transaction,
+     * preserving existing reading progress (`last_page_read`, `is_read`, `read_at`).
+     */
+    suspend fun syncLocalRootComics(
+        rootId: String,
+        comics: List<LocalComicUpsertPayload>,
+    ) = withContext(ioDispatcher) {
+        val now = nowMillis()
+        database.transaction {
+            val activeMediaIds = HashSet<String>(comics.size)
+            for (comic in comics) {
+                val existingMedia = queries.selectMediaByExternalKey("local", comic.externalId).executeAsOneOrNull()
+                val mediaId = existingMedia?.id ?: stableId("local", comic.externalId)
+                activeMediaIds.add(mediaId)
+
+                queries.upsertMedia(
+                    id = mediaId,
+                    source_id = "local",
+                    external_id = comic.externalId,
+                    media_type = MediaType.COMIC.name,
+                    title = comic.title,
+                    subtitle = comic.subtitle,
+                    cover_uri = comic.coverUri,
+                    authors_json = ContractJson.encodeToString(comic.authors),
+                    tags_json = ContractJson.encodeToString(comic.tags),
+                    tag_groups_json = ContractJson.encodeToString(comic.tagGroups),
+                    description = comic.description,
+                    status = comic.status.name,
+                    in_library = existingMedia?.in_library ?: 1L,
+                    added_at = existingMedia?.added_at ?: now,
+                    updated_at = now,
+                    last_read_at = existingMedia?.last_read_at,
+                    local_path = comic.localPath,
+                    local_root_id = rootId,
+                )
+
+                val existingChapters = queries.selectChaptersByMediaId(mediaId).executeAsList()
+                val existingByExternal = existingChapters.associateBy { it.external_id }
+                val activeChapterIds = HashSet<String>(comic.chapters.size)
+
+                for (ch in comic.chapters) {
+                    val prev = existingByExternal[ch.externalId]
+                    val chapterId = prev?.id ?: stableId(mediaId, ch.externalId)
+                    activeChapterIds.add(chapterId)
+                    queries.upsertChapter(
+                        id = chapterId,
+                        media_id = mediaId,
+                        external_id = ch.externalId,
+                        title = ch.title,
+                        group_name = ch.groupName,
+                        chapter_number = ch.chapterNumber,
+                        published_at = prev?.published_at,
+                        scanlator = prev?.scanlator,
+                        page_count = ch.pageCount.toLong(),
+                        sort_index = ch.sortIndex.toLong(),
+                        last_page_read = prev?.last_page_read ?: 0L,
+                        is_read = prev?.is_read ?: 0L,
+                        read_at = prev?.read_at,
+                        local_path = ch.localPath,
+                        storage_type = ch.storageType.name,
+                    )
+                }
+
+                for (old in existingChapters) {
+                    if (old.id !in activeChapterIds) {
+                        queries.deleteChapterById(old.id)
+                    }
+                }
+            }
+
+            val existingRootMediaIds = queries.selectLocalMediaIdsByRoot(rootId).executeAsList()
+            for (oldMediaId in existingRootMediaIds) {
+                if (oldMediaId !in activeMediaIds) {
+                    queries.deleteMediaById(oldMediaId)
+                }
+            }
+            queries.updateRootScannedAt(last_scanned_at = now, id = rootId)
+        }
+    }
+
+    suspend fun saveReadingProgress(
+        mediaId: String,
+        chapterId: String,
+        pageIndex: Int,
+        totalPages: Int,
+    ) = withContext(ioDispatcher) {
+        val now = nowMillis()
+        val safePage = pageIndex.coerceAtLeast(0)
+        val completed = totalPages > 0 && safePage >= totalPages - 1
+        database.transaction {
+            val prevChapter = queries.selectChapterById(chapterId).executeAsOneOrNull()
+            val finalIsRead = if (completed || prevChapter?.is_read == 1L) 1L else 0L
+            queries.updateChapterProgress(
+                last_page_read = safePage.toLong(),
+                is_read = finalIsRead,
+                read_at = now,
+                id = chapterId,
+            )
+            queries.updateMediaLastReadAt(last_read_at = now, id = mediaId)
+            queries.upsertHistory(
+                media_id = mediaId,
+                chapter_id = chapterId,
+                last_page = safePage.toLong(),
+                total_pages = totalPages.coerceAtLeast(0).toLong(),
+                read_at = now,
+            )
+        }
+    }
+
+    suspend fun setChapterRead(chapterId: String, isRead: Boolean) = withContext(ioDispatcher) {
+        queries.markChapterRead(
+            is_read = if (isRead) 1L else 0L,
+            read_at = if (isRead) nowMillis() else null,
+            id = chapterId,
+        )
+    }
+
+    fun observeReaderPreferences(mediaId: String? = null): Flow<Pair<ReaderPreferences, Boolean>> {
+        val globalFlow = queries.selectPreferenceByScope(ReaderPreferences.GLOBAL_SCOPE_ID)
+            .asFlow()
+            .mapToOneOrNull(ioDispatcher)
+        if (mediaId == null) {
+            return globalFlow.map { row -> (row?.toPrefs() ?: ReaderPreferences()) to false }
+        }
+        val mediaFlow = queries.selectPreferenceByScope(mediaId)
+            .asFlow()
+            .mapToOneOrNull(ioDispatcher)
+        return combine(globalFlow, mediaFlow) { globalRow, mediaRow ->
+            if (mediaRow != null) {
+                mediaRow.toPrefs() to true
+            } else {
+                (globalRow?.toPrefs() ?: ReaderPreferences()) to false
+            }
+        }
+    }
+
+    suspend fun getReaderPreferences(mediaId: String? = null): Pair<ReaderPreferences, Boolean> =
+        withContext(ioDispatcher) {
+            if (mediaId != null) {
+                val perComic = queries.selectPreferenceByScope(mediaId).executeAsOneOrNull()
+                if (perComic != null) return@withContext perComic.toPrefs() to true
+            }
+            val global = queries.selectPreferenceByScope(ReaderPreferences.GLOBAL_SCOPE_ID).executeAsOneOrNull()
+            (global?.toPrefs() ?: ReaderPreferences()) to false
+        }
+
+    suspend fun saveReaderPreferences(
+        scopeId: String,
+        prefs: ReaderPreferences,
+    ) = withContext(ioDispatcher) {
+        queries.upsertPreference(
+            scope_id = scopeId,
+            reading_mode = prefs.readingMode.name,
+            scale_type = prefs.scaleType.name,
+            background_theme = prefs.background.name,
+            tap_zone_mode = prefs.tapZoneMode.name,
+            show_page_number = if (prefs.showPageNumber) 1L else 0L,
+            webtoon_padding_dp = prefs.webtoonPaddingDp.toLong(),
+            preload_pages = prefs.preloadPages.toLong(),
+            keep_screen_on = if (prefs.keepScreenOn) 1L else 0L,
+        )
+    }
+
+    suspend fun clearPerComicPreferences(mediaId: String) = withContext(ioDispatcher) {
+        if (mediaId != ReaderPreferences.GLOBAL_SCOPE_ID) {
+            queries.deletePreferenceByScope(mediaId)
+        }
+    }
+
+    private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+    private fun stableId(prefix: String, raw: String): String {
+        val hash = raw.fold(1125899906842597L) { acc, c -> acc * 31L + c.code.toLong() }
+        return "${prefix}_${hash.toULong().toString(16)}"
+    }
+}
+
+private fun Local_root.toRecord() = LocalRootRecord(
+    id = id,
+    uri = uri,
+    displayName = display_name,
+    addedAt = added_at,
+    lastScannedAt = last_scanned_at,
+)
+
+private fun SelectLibraryMedia.toRecord() = LibraryMediaRecord(
+    id = id,
+    sourceId = source_id,
+    externalId = external_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    title = title,
+    subtitle = subtitle,
+    coverUri = cover_uri,
+    authors = decodeJsonOrDefault(authors_json, emptyList()),
+    tags = decodeJsonOrDefault(tags_json, emptyList()),
+    tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
+    description = description,
+    status = parseEnumOrDefault(status, MediaStatus.UNKNOWN),
+    inLibrary = in_library == 1L,
+    addedAt = added_at,
+    updatedAt = updated_at,
+    lastReadAt = last_read_at,
+    localPath = local_path,
+    localRootId = local_root_id,
+    totalChapters = total_chapters,
+    unreadChapters = unread_chapters,
+)
+
+private fun SelectMediaById.toRecord() = LibraryMediaRecord(
+    id = id,
+    sourceId = source_id,
+    externalId = external_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    title = title,
+    subtitle = subtitle,
+    coverUri = cover_uri,
+    authors = decodeJsonOrDefault(authors_json, emptyList()),
+    tags = decodeJsonOrDefault(tags_json, emptyList()),
+    tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
+    description = description,
+    status = parseEnumOrDefault(status, MediaStatus.UNKNOWN),
+    inLibrary = in_library == 1L,
+    addedAt = added_at,
+    updatedAt = updated_at,
+    lastReadAt = last_read_at,
+    localPath = local_path,
+    localRootId = local_root_id,
+    totalChapters = total_chapters,
+    unreadChapters = unread_chapters,
+)
+
+private fun Chapter.toRecord() = ChapterRecord(
+    id = id,
+    mediaId = media_id,
+    externalId = external_id,
+    title = title,
+    groupName = group_name,
+    chapterNumber = chapter_number,
+    publishedAt = published_at,
+    scanlator = scanlator,
+    pageCount = page_count.toInt(),
+    sortIndex = sort_index.toInt(),
+    lastPageRead = last_page_read.toInt(),
+    isRead = is_read == 1L,
+    readAt = read_at,
+    localPath = local_path,
+    storageType = parseEnumOrDefault(storage_type, ChapterStorageType.DIRECTORY),
+)
+
+private fun SelectHistoryWithMediaAndChapter.toRecord() = HistoryRecord(
+    mediaId = media_id,
+    chapterId = chapter_id,
+    mediaTitle = media_title,
+    mediaCoverUri = media_cover_uri,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    sourceId = source_id,
+    chapterTitle = chapter_title,
+    chapterGroup = chapter_group,
+    lastPage = last_page.toInt(),
+    totalPages = total_pages.toInt(),
+    readAt = read_at,
+)
+
+private fun Reader_preference.toPrefs() = ReaderPreferences(
+    readingMode = parseEnumOrDefault(reading_mode, ReadingMode.LTR),
+    scaleType = parseEnumOrDefault(scale_type, ReaderScaleType.FIT_SCREEN),
+    background = parseEnumOrDefault(background_theme, ReaderBackground.BLACK),
+    tapZoneMode = parseEnumOrDefault(tap_zone_mode, TapZoneMode.EDGE),
+    showPageNumber = show_page_number == 1L,
+    webtoonPaddingDp = webtoon_padding_dp.toInt(),
+    preloadPages = preload_pages.toInt(),
+    keepScreenOn = keep_screen_on == 1L,
+)
+
+private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String, fallback: T): T =
+    enumValues<T>().firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: fallback
+
+private inline fun <reified T> decodeJsonOrDefault(raw: String, fallback: T): T =
+    runCatching { ContractJson.decodeFromString<T>(raw) }.getOrDefault(fallback)

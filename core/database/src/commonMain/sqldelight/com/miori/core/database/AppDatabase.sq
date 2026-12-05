@@ -1,0 +1,266 @@
+-- Miori Unified Offline-First Schema (Comics + Future Novels)
+
+CREATE TABLE IF NOT EXISTS local_root (
+    id TEXT NOT NULL PRIMARY KEY,
+    uri TEXT NOT NULL UNIQUE,
+    display_name TEXT NOT NULL,
+    bookmark_data BLOB,
+    added_at INTEGER NOT NULL,
+    last_scanned_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS media (
+    id TEXT NOT NULL PRIMARY KEY,
+    source_id TEXT NOT NULL,
+    external_id TEXT NOT NULL,
+    media_type TEXT NOT NULL DEFAULT 'COMIC',
+    title TEXT NOT NULL,
+    subtitle TEXT,
+    cover_uri TEXT,
+    authors_json TEXT NOT NULL DEFAULT '[]',
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    tag_groups_json TEXT NOT NULL DEFAULT '{}',
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'UNKNOWN',
+    in_library INTEGER NOT NULL DEFAULT 1,
+    added_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_read_at INTEGER,
+    local_path TEXT,
+    local_root_id TEXT REFERENCES local_root(id) ON DELETE CASCADE,
+    UNIQUE(source_id, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS category (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE,
+    sort_order INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS media_category (
+    media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    category_id TEXT NOT NULL REFERENCES category(id) ON DELETE CASCADE,
+    PRIMARY KEY(media_id, category_id)
+);
+
+CREATE TABLE IF NOT EXISTS chapter (
+    id TEXT NOT NULL PRIMARY KEY,
+    media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    external_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    group_name TEXT,
+    chapter_number REAL,
+    published_at INTEGER,
+    scanlator TEXT,
+    page_count INTEGER NOT NULL DEFAULT 0,
+    sort_index INTEGER NOT NULL DEFAULT 0,
+    last_page_read INTEGER NOT NULL DEFAULT 0,
+    is_read INTEGER NOT NULL DEFAULT 0,
+    read_at INTEGER,
+    local_path TEXT,
+    storage_type TEXT NOT NULL DEFAULT 'DIRECTORY',
+    UNIQUE(media_id, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS reading_history (
+    media_id TEXT NOT NULL PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+    chapter_id TEXT NOT NULL REFERENCES chapter(id) ON DELETE CASCADE,
+    last_page INTEGER NOT NULL DEFAULT 0,
+    total_pages INTEGER NOT NULL DEFAULT 0,
+    read_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS reader_preference (
+    scope_id TEXT NOT NULL PRIMARY KEY,
+    reading_mode TEXT NOT NULL DEFAULT 'LTR',
+    scale_type TEXT NOT NULL DEFAULT 'FIT_SCREEN',
+    background_theme TEXT NOT NULL DEFAULT 'BLACK',
+    tap_zone_mode TEXT NOT NULL DEFAULT 'EDGE',
+    show_page_number INTEGER NOT NULL DEFAULT 1,
+    webtoon_padding_dp INTEGER NOT NULL DEFAULT 0,
+    preload_pages INTEGER NOT NULL DEFAULT 3,
+    keep_screen_on INTEGER NOT NULL DEFAULT 1
+);
+
+-- ============================================================================
+-- Local Root Queries
+-- ============================================================================
+
+selectAllRoots:
+SELECT * FROM local_root ORDER BY added_at DESC;
+
+upsertRoot {
+    INSERT OR IGNORE INTO local_root(id, uri, display_name, bookmark_data, added_at, last_scanned_at)
+    VALUES (:id, :uri, :display_name, :bookmark_data, :added_at, :last_scanned_at);
+    UPDATE local_root
+    SET display_name = :display_name,
+        bookmark_data = COALESCE(:bookmark_data, bookmark_data)
+    WHERE uri = :uri;
+}
+
+updateRootScannedAt:
+UPDATE local_root SET last_scanned_at = ? WHERE id = ?;
+
+deleteRootById:
+DELETE FROM local_root WHERE id = ?;
+
+-- ============================================================================
+-- Media & Library Queries
+-- ============================================================================
+
+selectLibraryMedia:
+SELECT
+    m.*,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 0) AS unread_chapters
+FROM media m
+WHERE m.in_library = 1
+ORDER BY COALESCE(m.last_read_at, m.updated_at, m.added_at) DESC, m.title COLLATE NOCASE ASC;
+
+selectMediaById:
+SELECT
+    m.*,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 0) AS unread_chapters
+FROM media m
+WHERE m.id = ?;
+
+selectMediaByExternalKey:
+SELECT * FROM media WHERE source_id = ? AND external_id = ?;
+
+upsertMedia {
+    INSERT OR IGNORE INTO media(
+        id, source_id, external_id, media_type, title, subtitle, cover_uri,
+        authors_json, tags_json, tag_groups_json, description, status,
+        in_library, added_at, updated_at, last_read_at, local_path, local_root_id
+    )
+    VALUES (:id, :source_id, :external_id, :media_type, :title, :subtitle, :cover_uri,
+            :authors_json, :tags_json, :tag_groups_json, :description, :status,
+            :in_library, :added_at, :updated_at, :last_read_at, :local_path, :local_root_id);
+    UPDATE media SET
+        title = :title,
+        subtitle = :subtitle,
+        cover_uri = :cover_uri,
+        authors_json = :authors_json,
+        tags_json = :tags_json,
+        tag_groups_json = :tag_groups_json,
+        description = :description,
+        status = :status,
+        updated_at = :updated_at,
+        local_path = :local_path,
+        local_root_id = :local_root_id
+    WHERE source_id = :source_id AND external_id = :external_id;
+}
+
+updateMediaLastReadAt:
+UPDATE media SET last_read_at = ? WHERE id = ?;
+
+updateInLibrary:
+UPDATE media SET in_library = ? WHERE id = ?;
+
+selectLocalMediaIdsByRoot:
+SELECT id FROM media WHERE source_id = 'local' AND local_root_id = ?;
+
+deleteMediaById:
+DELETE FROM media WHERE id = ?;
+
+-- ============================================================================
+-- Chapter Queries
+-- ============================================================================
+
+selectChaptersByMediaId:
+SELECT * FROM chapter WHERE media_id = ? ORDER BY sort_index ASC;
+
+selectChapterById:
+SELECT * FROM chapter WHERE id = ?;
+
+selectChapterByExternalId:
+SELECT * FROM chapter WHERE media_id = ? AND external_id = ?;
+
+upsertChapter {
+    INSERT OR IGNORE INTO chapter(
+        id, media_id, external_id, title, group_name, chapter_number,
+        published_at, scanlator, page_count, sort_index,
+        last_page_read, is_read, read_at, local_path, storage_type
+    )
+    VALUES (:id, :media_id, :external_id, :title, :group_name, :chapter_number,
+            :published_at, :scanlator, :page_count, :sort_index,
+            :last_page_read, :is_read, :read_at, :local_path, :storage_type);
+    UPDATE chapter SET
+        title = :title,
+        group_name = :group_name,
+        chapter_number = :chapter_number,
+        published_at = :published_at,
+        scanlator = :scanlator,
+        page_count = :page_count,
+        sort_index = :sort_index,
+        local_path = :local_path,
+        storage_type = :storage_type
+    WHERE media_id = :media_id AND external_id = :external_id;
+}
+
+updateChapterProgress:
+UPDATE chapter
+SET last_page_read = ?,
+    is_read = ?,
+    read_at = ?
+WHERE id = ?;
+
+markChapterRead:
+UPDATE chapter
+SET is_read = ?,
+    read_at = ?
+WHERE id = ?;
+
+deleteChapterById:
+DELETE FROM chapter WHERE id = ?;
+
+-- ============================================================================
+-- Reading History Queries
+-- ============================================================================
+
+selectHistoryWithMediaAndChapter:
+SELECT
+    h.media_id,
+    h.chapter_id,
+    h.last_page,
+    h.total_pages,
+    h.read_at,
+    m.title AS media_title,
+    m.cover_uri AS media_cover_uri,
+    m.media_type AS media_type,
+    m.source_id AS source_id,
+    c.title AS chapter_title,
+    c.group_name AS chapter_group
+FROM reading_history h
+INNER JOIN media m ON m.id = h.media_id
+INNER JOIN chapter c ON c.id = h.chapter_id
+ORDER BY h.read_at DESC;
+
+upsertHistory:
+INSERT OR REPLACE INTO reading_history(media_id, chapter_id, last_page, total_pages, read_at)
+VALUES (?, ?, ?, ?, ?);
+
+deleteHistoryByMediaId:
+DELETE FROM reading_history WHERE media_id = ?;
+
+clearHistory:
+DELETE FROM reading_history;
+
+-- ============================================================================
+-- Reader Preferences Queries
+-- ============================================================================
+
+selectPreferenceByScope:
+SELECT * FROM reader_preference WHERE scope_id = ?;
+
+upsertPreference:
+INSERT OR REPLACE INTO reader_preference(
+    scope_id, reading_mode, scale_type, background_theme,
+    tap_zone_mode, show_page_number, webtoon_padding_dp,
+    preload_pages, keep_screen_on
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+deletePreferenceByScope:
+DELETE FROM reader_preference WHERE scope_id = ?;
