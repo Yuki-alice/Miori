@@ -23,6 +23,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(projects.core.model)
+            api(projects.core.database)
             api(projects.core.network)
             api(projects.core.webview)
             implementation(libs.kotlinx.coroutines.core)

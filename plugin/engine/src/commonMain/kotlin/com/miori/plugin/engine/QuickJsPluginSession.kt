@@ -5,9 +5,12 @@ import com.dokar.quickjs.QuickJs
 import com.dokar.quickjs.binding.asyncFunction
 import com.dokar.quickjs.binding.define
 import com.dokar.quickjs.binding.function
+import com.miori.core.model.AuthScheme
+import com.miori.core.model.AuthState
 import com.miori.core.model.ComicPage
 import com.miori.core.model.Comment
 import com.miori.core.model.CookieItem
+import com.miori.core.model.DeepLinkTarget
 import com.miori.core.model.FeedDef
 import com.miori.core.model.FilterDef
 import com.miori.core.model.HttpRequestOptions
@@ -21,6 +24,9 @@ import com.miori.core.model.PageRequest
 import com.miori.core.model.PagedResult
 import com.miori.core.model.PluginErrorCode
 import com.miori.core.model.PluginManifest
+import com.miori.core.model.PostCommentRequest
+import com.miori.core.model.SettingDef
+import com.miori.core.model.TagSearchRoute
 import com.miori.plugin.engine.bridge.AesBridgeRequest
 import com.miori.plugin.engine.bridge.HostCryptoBridge
 import com.miori.plugin.engine.bridge.HostHtmlBridge
@@ -65,15 +71,34 @@ class QuickJsPluginSession private constructor(
         invokeVoid("init")
     }
 
+    suspend fun hasMethod(method: String): Boolean = withContext(dispatcher) {
+        check(!closed) { "QuickJsPluginSession '${manifest.id}' is already closed" }
+        val result = quickJs.evaluate<Any?>("globalThis.__host_has_method(${ContractJson.encodeToString(method)});")
+        result as? Boolean ?: (result?.toString()?.toBooleanStrictOrNull() ?: false)
+    }
+
     suspend fun getPopular(req: PageRequest = PageRequest()): PagedResult<MediaItem> =
         invokeJson("getPopular", ContractJson.encodeToString(req))
 
     suspend fun getLatest(req: PageRequest = PageRequest()): PagedResult<MediaItem> =
         invokeJson("getLatest", ContractJson.encodeToString(req))
 
-    suspend fun getFeeds(): List<FeedDef> = invokeJson("getFeeds")
+    suspend fun getFeeds(): List<FeedDef> =
+        if (hasMethod("getFeeds")) invokeJson("getFeeds") else emptyList()
 
-    suspend fun getSearchFilters(): List<FilterDef> = invokeJson("getSearchFilters")
+    suspend fun loadFeed(
+        feedId: String,
+        filters: Map<String, JsonElement> = emptyMap(),
+        req: PageRequest = PageRequest(),
+    ): PagedResult<MediaItem> = invokeJson(
+        "loadFeed",
+        ContractJson.encodeToString(feedId),
+        ContractJson.encodeToString(filters),
+        ContractJson.encodeToString(req),
+    )
+
+    suspend fun getSearchFilters(): List<FilterDef> =
+        if (hasMethod("getSearchFilters")) invokeJson("getSearchFilters") else emptyList()
 
     suspend fun search(
         query: String,
@@ -85,6 +110,28 @@ class QuickJsPluginSession private constructor(
         ContractJson.encodeToString(filters),
         ContractJson.encodeToString(req),
     )
+
+    suspend fun resolveTagSearch(namespace: String, tag: String): TagSearchRoute? {
+        if (!hasMethod("resolveTagSearch")) return null
+        val raw = invokeRaw(
+            method = "resolveTagSearch",
+            jsonArgs = listOf(ContractJson.encodeToString(namespace), ContractJson.encodeToString(tag)),
+            passCtx = false,
+        )
+        if (raw == "null") return null
+        return decodeJsonContract("resolveTagSearch", raw)
+    }
+
+    suspend fun resolveDeepLink(urlOrText: String): DeepLinkTarget? {
+        if (!hasMethod("resolveDeepLink")) return null
+        val raw = invokeRaw(
+            method = "resolveDeepLink",
+            jsonArgs = listOf(ContractJson.encodeToString(urlOrText)),
+            passCtx = false,
+        )
+        if (raw == "null") return null
+        return decodeJsonContract("resolveDeepLink", raw)
+    }
 
     suspend fun getDetail(mediaId: String, mediaType: MediaType): MediaDetail = invokeJson(
         "getDetail",
@@ -122,8 +169,64 @@ class QuickJsPluginSession private constructor(
         ContractJson.encodeToString(parentId),
     )
 
+    suspend fun getChapterComments(
+        mediaId: String,
+        chapterId: String,
+        req: PageRequest = PageRequest(),
+        parentId: String? = null,
+    ): PagedResult<Comment> = invokeJson(
+        "getChapterComments",
+        ContractJson.encodeToString(mediaId),
+        ContractJson.encodeToString(chapterId),
+        ContractJson.encodeToString(req),
+        ContractJson.encodeToString(parentId),
+    )
+
+    suspend fun postComment(req: PostCommentRequest): Comment? {
+        val raw = invokeRaw("postComment", listOf(ContractJson.encodeToString(req)))
+        if (raw == "null") return null
+        return decodeJsonContract("postComment", raw)
+    }
+
+    suspend fun likeComment(commentId: String, liked: Boolean) {
+        invokeVoid("likeComment", ContractJson.encodeToString(commentId), liked.toString())
+    }
+
+    suspend fun getSettings(): List<SettingDef> =
+        if (hasMethod("getSettings")) invokeJson("getSettings") else emptyList()
+
+    suspend fun onSettingAction(key: String): String? {
+        if (!hasMethod("onSettingAction")) return null
+        val raw = invokeRaw("onSettingAction", listOf(ContractJson.encodeToString(key)))
+        if (raw == "null") return null
+        return decodeJsonContract("onSettingAction", raw)
+    }
+
+    suspend fun getAuthSchemes(): List<AuthScheme> =
+        if (hasMethod("getAuthSchemes")) invokeJson("getAuthSchemes") else emptyList()
+
+    suspend fun getAuthState(): AuthState? {
+        if (!hasMethod("getAuthState")) return null
+        val raw = invokeRaw("getAuthState", emptyList())
+        if (raw == "null") return null
+        return decodeJsonContract("getAuthState", raw)
+    }
+
+    suspend fun buildOAuthUrl(): String = invokeJson("buildOAuthUrl")
+
+    suspend fun login(payload: Map<String, String>): AuthState =
+        invokeJson("login", ContractJson.encodeToString(payload))
+
+    suspend fun logout() {
+        invokeVoid("logout")
+    }
+
     private suspend inline fun <reified T> invokeJson(method: String, vararg jsonArgs: String): T {
         val raw = invokeRaw(method, jsonArgs.toList())
+        return decodeJsonContract(method, raw)
+    }
+
+    private inline fun <reified T> decodeJsonContract(method: String, raw: String): T {
         return try {
             ContractJson.decodeFromString<T>(raw)
         } catch (t: Throwable) {
@@ -139,13 +242,17 @@ class QuickJsPluginSession private constructor(
         invokeRaw(method, jsonArgs.toList())
     }
 
-    private suspend fun invokeRaw(method: String, jsonArgs: List<String>): String = withContext(dispatcher) {
+    private suspend fun invokeRaw(
+        method: String,
+        jsonArgs: List<String>,
+        passCtx: Boolean = true,
+    ): String = withContext(dispatcher) {
         check(!closed) { "QuickJsPluginSession '${manifest.id}' is already closed" }
         val callId = nextCallId++
         val deferred = CompletableDeferred<String>()
         pendingCalls[callId] = deferred
         val argsArrayJson = "[${jsonArgs.joinToString(",")}]"
-        val script = "globalThis.__host_invoke_to_host($callId, ${ContractJson.encodeToString(method)}, $argsArrayJson);"
+        val script = "globalThis.__host_invoke_to_host($callId, ${ContractJson.encodeToString(method)}, $argsArrayJson, $passCtx);"
         try {
             quickJs.evaluate<Any?>(script)
             deferred.await()
@@ -513,7 +620,12 @@ private const val PLUGIN_BOOTSTRAP_JS = """
     return JSON.stringify(p.manifest);
   };
 
-  globalThis.__host_invoke = async function (method, args) {
+  globalThis.__host_has_method = function (method) {
+    const p = globalThis.__registered_plugin;
+    return Boolean(p && typeof p[method] === "function");
+  };
+
+  globalThis.__host_invoke = async function (method, args, passCtx) {
     const p = globalThis.__registered_plugin;
     if (!p) throw new Error("No plugin registered");
     const fn = p[method];
@@ -521,13 +633,14 @@ private const val PLUGIN_BOOTSTRAP_JS = """
       if (method === "init") return "null";
       throw new Error("Plugin does not implement method: " + method);
     }
-    const res = await fn.apply(p, [ctx, ...args]);
+    const callArgs = passCtx === false ? args : [ctx, ...args];
+    const res = await fn.apply(p, callArgs);
     return JSON.stringify(res === undefined ? null : res);
   };
 
-  globalThis.__host_invoke_to_host = function (callId, method, args) {
+  globalThis.__host_invoke_to_host = function (callId, method, args, passCtx) {
     Promise.resolve()
-      .then(() => globalThis.__host_invoke(method, args))
+      .then(() => globalThis.__host_invoke(method, args, passCtx))
       .then(
         (json) => native.onInvokeSuccess(callId, json),
         (err) => native.onInvokeError(callId, err && err.message ? String(err.message) : String(err))
