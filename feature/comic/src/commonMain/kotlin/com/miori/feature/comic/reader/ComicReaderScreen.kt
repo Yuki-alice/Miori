@@ -43,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,7 +125,7 @@ fun ComicReaderScreen(
         }
     }
 
-    // Lookahead preloading of neighboring pages via Coil 3
+    // Lookahead preloading of neighboring resolved pages via Coil 3
     val platformContext = LocalPlatformContext.current
     LaunchedEffect(state.currentPageIndex, state.pages, state.preferences.preloadPages) {
         if (state.pages.isEmpty()) return@LaunchedEffect
@@ -132,10 +133,11 @@ fun ComicReaderScreen(
         val start = (state.currentPageIndex - 1).coerceAtLeast(0)
         val end = (state.currentPageIndex + state.preferences.preloadPages).coerceAtMost(state.pages.lastIndex)
         for (i in start..end) {
+            val model = state.pages[i].coilModel ?: continue
             if (i != state.currentPageIndex) {
                 imageLoader.enqueue(
                     ImageRequest.Builder(platformContext)
-                        .data(state.pages[i])
+                        .data(model)
                         .build(),
                 )
             }
@@ -220,12 +222,22 @@ fun ComicReaderScreen(
                         ) {
                             Text(text = "无法打开章节", style = MiuixTheme.textStyles.title4)
                             Text(text = state.error, style = MiuixTheme.textStyles.body2)
-                            TextButton(
-                                text = "返回",
-                                onClick = onBack,
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                            )
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                TextButton(
+                                    text = "返回",
+                                    onClick = onBack,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    text = "重试",
+                                    onClick = { onAction(ComicReaderAction.ReloadChapter) },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
@@ -406,14 +418,13 @@ private fun ReaderViewport(
                     beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize(),
                 ) { pageIndex ->
-                    val zoomState = rememberCoilZoomState()
-                    CoilZoomAsyncImage(
-                        model = state.pages[pageIndex],
-                        contentDescription = "第 ${pageIndex + 1} 页",
-                        zoomState = zoomState,
+                    ReaderPageSlot(
+                        item = state.pages[pageIndex],
                         contentScale = contentScale,
+                        webtoonMode = false,
                         modifier = Modifier.fillMaxSize(),
-                        onTap = { offset -> handleTap(offset.x, offset.y) },
+                        onTap = handleTap,
+                        onRetry = { onAction(ComicReaderAction.RetryPage(pageIndex)) },
                     )
                 }
             }
@@ -439,14 +450,13 @@ private fun ReaderViewport(
                     beyondViewportPageCount = 1,
                     modifier = Modifier.fillMaxSize(),
                 ) { pageIndex ->
-                    val zoomState = rememberCoilZoomState()
-                    CoilZoomAsyncImage(
-                        model = state.pages[pageIndex],
-                        contentDescription = "第 ${pageIndex + 1} 页",
-                        zoomState = zoomState,
+                    ReaderPageSlot(
+                        item = state.pages[pageIndex],
                         contentScale = contentScale,
+                        webtoonMode = false,
                         modifier = Modifier.fillMaxSize(),
-                        onTap = { offset -> handleTap(offset.x, offset.y) },
+                        onTap = handleTap,
+                        onRetry = { onAction(ComicReaderAction.RetryPage(pageIndex)) },
                     )
                 }
             }
@@ -496,13 +506,15 @@ private fun ReaderViewport(
 
                     itemsIndexed(
                         items = state.pages,
-                        key = { index, src -> "$index:${src.hashCode()}" },
-                    ) { index, pageSource ->
-                        AsyncImage(
-                            model = pageSource,
-                            contentDescription = "第 ${index + 1} 页",
+                        key = { index, item -> "$index:${item.index}" },
+                    ) { index, pageItem ->
+                        ReaderPageSlot(
+                            item = pageItem,
                             contentScale = ContentScale.FillWidth,
+                            webtoonMode = true,
                             modifier = Modifier.fillMaxWidth(),
+                            onTap = handleTap,
+                            onRetry = { onAction(ComicReaderAction.RetryPage(index)) },
                         )
                     }
 
@@ -522,6 +534,94 @@ private fun ReaderViewport(
                             },
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReaderPageSlot(
+    item: ReaderPageItem,
+    contentScale: ContentScale,
+    webtoonMode: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: (Float, Float) -> Unit,
+    onRetry: () -> Unit,
+) {
+    val retryNonce = when (item) {
+        is ReaderPageItem.RemoteDirect -> item.retryNonce
+        is ReaderPageItem.RemoteLazy -> item.attempt
+        is ReaderPageItem.Local -> 0
+    }
+    val model = item.coilModel
+    when {
+        model != null -> {
+            key(item.index, retryNonce, model) {
+                if (webtoonMode) {
+                    AsyncImage(
+                        model = model,
+                        contentDescription = "第 ${item.index + 1} 页",
+                        contentScale = contentScale,
+                        modifier = modifier,
+                    )
+                } else {
+                    val zoomState = rememberCoilZoomState()
+                    CoilZoomAsyncImage(
+                        model = model,
+                        contentDescription = "第 ${item.index + 1} 页",
+                        zoomState = zoomState,
+                        contentScale = contentScale,
+                        modifier = modifier,
+                        onTap = { offset -> onTap(offset.x, offset.y) },
+                    )
+                }
+            }
+        }
+        item is ReaderPageItem.RemoteLazy && item.error != null -> {
+            Box(
+                modifier = modifier
+                    .then(if (webtoonMode) Modifier.height(260.dp) else Modifier)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Card(modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(text = "第 ${item.index + 1} 页解析失败", style = MiuixTheme.textStyles.title4)
+                        Text(
+                            text = item.error,
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                        TextButton(
+                            text = "重试解析 (第 ${item.attempt + 1} 次)",
+                            onClick = onRetry,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        else -> {
+            Box(
+                modifier = modifier.then(if (webtoonMode) Modifier.height(260.dp) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    InfiniteProgressIndicator()
+                    Text(
+                        text = "正在解析第 ${item.index + 1} 页...",
+                        color = Color.White,
+                        style = MiuixTheme.textStyles.footnote1,
+                    )
                 }
             }
         }
