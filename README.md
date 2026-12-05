@@ -94,6 +94,9 @@ cargo build --manifest-path native/webview-helper/Cargo.toml --release
 ## Documentation
 
 - [Documentation Hub](./docs/README.md)
+- [Product Requirements (PRD)](./docs/prd.md)
+- [Release Roadmap](./docs/roadmap.md)
+- [UI / UX Design Specification](./docs/ui-design.md)
 - [Architecture Overview](./docs/architecture.md)
 - [Development & Build Guide](./docs/development.md)
 - [Database Schema & Migrations](./docs/database.md)

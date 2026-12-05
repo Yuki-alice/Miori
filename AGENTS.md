@@ -62,6 +62,9 @@ This document defines mandatory engineering, naming, architecture, documentation
 
 - [README.md](./README.md) — Project overview, feature matrix, module layout, quick start.
 - [docs/README.md](./docs/README.md) — Documentation hub organized by contributor role.
+- [docs/prd.md](./docs/prd.md) — Functional product requirements, priorities, and explicit non-goals.
+- [docs/roadmap.md](./docs/roadmap.md) — Versioned delivery roadmap (`v0.1` through `v1.0` and beyond).
+- [docs/ui-design.md](./docs/ui-design.md) — Miuix `0.9.4` UI/UX specification, breakpoints, matrix grid, and Desktop input rules.
 - [docs/architecture.md](./docs/architecture.md) — Module graph, UDF/MVI data flow, plugin sandbox, and download pipeline diagrams.
 - [docs/development.md](./docs/development.md) — Toolchain matrix, platform setup, build/test commands, and known library gotchas.
 - [docs/database.md](./docs/database.md) — SQLDelight ER schema, version migrations (`1.sqm`–`2.sqm`), and migration rules.
