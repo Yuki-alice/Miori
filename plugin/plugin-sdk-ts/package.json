@@ -1,0 +1,10 @@
+{
+  "name": "@miori/plugin-sdk",
+  "version": "1.0.0-alpha.1",
+  "description": "Official TypeScript contract and SDK for Miori plugins (Comics & Novels)",
+  "types": "src/index.d.ts",
+  "files": [
+    "src/index.d.ts"
+  ],
+  "license": "Apache-2.0"
+}
