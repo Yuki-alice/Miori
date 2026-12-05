@@ -3,11 +3,14 @@ package com.miori.shared.shell
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.DownloadCacheSummary
+import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.HistoryRecord
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.model.MediaType
 import com.miori.shared.di.PlatformDescriptor
+import com.miori.shared.download.ChapterDownloadManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +55,7 @@ data class AppShellState(
     val darkModeOverride: Boolean? = null,
     val history: List<HistoryRecord> = emptyList(),
     val globalReaderPrefs: ReaderPreferences = ReaderPreferences(),
+    val downloadCacheSummary: DownloadCacheSummary = DownloadCacheSummary(),
 ) {
     val currentRoute: ShellRoute get() = backStack.lastOrNull() ?: ShellRoute.MainTabs
 }
@@ -77,11 +81,14 @@ sealed interface AppShellAction {
     data class UpdateGlobalReaderPrefs(val prefs: ReaderPreferences) : AppShellAction
     data class RemoveHistory(val mediaId: String) : AppShellAction
     data object ClearHistory : AppShellAction
+    data object ClearDownloadCache : AppShellAction
 }
 
 class AppShellViewModel(
     platform: PlatformDescriptor,
     private val libraryRepository: LibraryRepository,
+    downloadRepository: DownloadRepository,
+    private val downloadManager: ChapterDownloadManager,
 ) : ViewModel() {
 
     private val shellControl = MutableStateFlow(ShellControlState(platformName = platform.name))
@@ -90,7 +97,8 @@ class AppShellViewModel(
         shellControl,
         libraryRepository.observeHistory(),
         libraryRepository.observeReaderPreferences(null),
-    ) { ctrl, history, (globalPrefs, _) ->
+        downloadRepository.observeCacheSummary(),
+    ) { ctrl, history, (globalPrefs, _), cacheSummary ->
         AppShellState(
             selectedDestination = ctrl.selectedDestination,
             backStack = ctrl.backStack,
@@ -98,6 +106,7 @@ class AppShellViewModel(
             darkModeOverride = ctrl.darkModeOverride,
             history = history,
             globalReaderPrefs = globalPrefs,
+            downloadCacheSummary = cacheSummary,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -176,6 +185,9 @@ class AppShellViewModel(
             }
             AppShellAction.ClearHistory -> {
                 viewModelScope.launch { libraryRepository.clearHistory() }
+            }
+            AppShellAction.ClearDownloadCache -> {
+                viewModelScope.launch { downloadManager.clearAllDownloads() }
             }
         }
     }

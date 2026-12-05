@@ -7,17 +7,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.feature.comic.local.toCoilCoverModel
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
@@ -44,11 +47,15 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -125,6 +132,47 @@ fun LibraryScreen(
                             modifier = Modifier.weight(1f),
                         )
                     }
+
+                    // Category filter bar
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            CategoryFilterChip(
+                                label = "全部 (${state.totalLibraryCount})",
+                                selected = state.selectedCategoryFilter == CategoryFilter.All,
+                                onClick = { onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.All)) },
+                            )
+                        }
+                        if (state.categories.isNotEmpty()) {
+                            item {
+                                CategoryFilterChip(
+                                    label = "未分类 (${state.uncategorizedCount})",
+                                    selected = state.selectedCategoryFilter == CategoryFilter.Uncategorized,
+                                    onClick = {
+                                        onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.Uncategorized))
+                                    },
+                                )
+                            }
+                        }
+                        items(state.categories, key = { it.id }) { cat ->
+                            CategoryFilterChip(
+                                label = "${cat.name} (${cat.mediaCount})",
+                                selected = state.selectedCategoryFilter == CategoryFilter.ById(cat.id),
+                                onClick = {
+                                    onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.ById(cat.id)))
+                                },
+                            )
+                        }
+                        item {
+                            CategoryFilterChip(
+                                label = "+ 管理分类",
+                                selected = false,
+                                onClick = { onAction(LibraryAction.OpenCategoryManager) },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -162,18 +210,27 @@ fun LibraryScreen(
                             modifier = Modifier.padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            Text(text = "本地书架暂无漫画", style = MiuixTheme.textStyles.title4)
                             Text(
-                                text = "支持标准本地漫画目录结构：\n• 一级子文件夹 = 一部漫画（含 cover.* 与 ComicInfo.xml/details.json 时自动识别元数据）\n• 文件夹内直接放图片 = 单话漫画\n• 文件夹内含二级子文件夹或 .cbz/.zip = 多章节漫画（自然数字排序）",
+                                text = if (state.totalLibraryCount == 0) "书架暂无收藏" else "当前分类/搜索条件下无作品",
+                                style = MiuixTheme.textStyles.title4,
+                            )
+                            Text(
+                                text = if (state.totalLibraryCount == 0) {
+                                    "支持标准本地漫画目录结构（一级子文件夹 = 一部漫画，内含图片或 .cbz/.zip），也可从「浏览」页将远端漫画加入书架。"
+                                } else {
+                                    "可在作品详情页的「分类」按钮中为作品勾选所属分类。"
+                                },
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
-                            TextButton(
-                                text = "立即导入本地漫画目录",
-                                onClick = { directoryLauncher.launch() },
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            if (state.totalLibraryCount == 0) {
+                                TextButton(
+                                    text = "立即导入本地漫画目录",
+                                    onClick = { directoryLauncher.launch() },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
                         }
                     }
                 }
@@ -230,6 +287,193 @@ fun LibraryScreen(
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 modifier = Modifier.weight(1f),
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.showCategoryManager) {
+            CategoryManagerModal(
+                categories = state.categories,
+                onCreate = { name -> onAction(LibraryAction.CreateCategory(name)) },
+                onRename = { id, newName -> onAction(LibraryAction.RenameCategory(id, newName)) },
+                onDelete = { id -> onAction(LibraryAction.DeleteCategory(id)) },
+                onDismiss = { onAction(LibraryAction.CloseCategoryManager) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) {
+        MiuixTheme.colorScheme.primary
+    } else {
+        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+    }
+    val fg = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            color = fg,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+@Composable
+private fun CategoryManagerModal(
+    categories: List<CategoryRecord>,
+    onCreate: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newName by remember { mutableStateOf("") }
+    var editingId by remember { mutableStateOf<String?>(null) }
+    var editingDraft by remember { mutableStateOf("") }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            color = MiuixTheme.colorScheme.surface,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .padding(24.dp)
+                .widthIn(max = 480.dp)
+                .heightIn(max = 580.dp)
+                .fillMaxWidth()
+                .clickable(enabled = false) {},
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = "书架分类管理", style = MiuixTheme.textStyles.title4)
+                    IconButton(onClick = onDismiss) {
+                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = "输入新分类名称",
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        text = "新建",
+                        enabled = newName.isNotBlank(),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = {
+                            onCreate(newName)
+                            newName = ""
+                        },
+                    )
+                }
+
+                if (categories.isEmpty()) {
+                    Text(
+                        text = "暂无自定义分类，可在上方输入名称新建。",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(categories, key = { it.id }) { cat ->
+                            if (editingId == cat.id) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    TextField(
+                                        value = editingDraft,
+                                        onValueChange = { editingDraft = it },
+                                        label = "新名称",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    TextButton(
+                                        text = "保存",
+                                        enabled = editingDraft.isNotBlank(),
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        onClick = {
+                                            onRename(cat.id, editingDraft)
+                                            editingId = null
+                                        },
+                                    )
+                                    TextButton(
+                                        text = "取消",
+                                        onClick = { editingId = null },
+                                    )
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cat.name,
+                                            style = MiuixTheme.textStyles.body1,
+                                            fontWeight = FontWeight.Medium,
+                                        )
+                                        Text(
+                                            text = "${cat.mediaCount} 部作品",
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        TextButton(
+                                            text = "重命名",
+                                            onClick = {
+                                                editingId = cat.id
+                                                editingDraft = cat.name
+                                            },
+                                        )
+                                        TextButton(
+                                            text = "删除",
+                                            onClick = { onDelete(cat.id) },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

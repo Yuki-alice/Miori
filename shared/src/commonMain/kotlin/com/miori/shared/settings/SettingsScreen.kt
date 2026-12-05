@@ -21,11 +21,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LocalRootRecord
 import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.ReadingMode
 import com.miori.core.database.repository.TapZoneMode
+import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -39,10 +41,12 @@ fun SettingsScreen(
     darkModeOverride: Boolean?,
     roots: List<LocalRootRecord>,
     globalPrefs: ReaderPreferences,
+    downloadCacheSummary: DownloadCacheSummary,
     contentPadding: PaddingValues,
     onToggleThemeMode: () -> Unit,
     onDeleteRoot: (String) -> Unit,
     onUpdateGlobalPrefs: (ReaderPreferences) -> Unit,
+    onClearDownloadCache: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -118,6 +122,32 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = "离线章节下载缓存", style = MiuixTheme.textStyles.title4)
+                        Text(
+                            text = "已缓存 ${downloadCacheSummary.completedChapters} 话 · 占用 ${formatBytes(downloadCacheSummary.totalSizeBytes)}",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    TextButton(
+                        text = "清空缓存",
+                        enabled = downloadCacheSummary.completedChapters > 0L || downloadCacheSummary.totalSizeBytes > 0L,
+                        onClick = onClearDownloadCache,
+                    )
                 }
             }
         }

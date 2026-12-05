@@ -3,6 +3,7 @@ package com.miori.shared.library
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.LocalRootRecord
@@ -18,13 +19,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @Immutable
+sealed interface CategoryFilter {
+    data object All : CategoryFilter
+    data object Uncategorized : CategoryFilter
+    data class ById(val categoryId: String) : CategoryFilter
+}
+
+@Immutable
 data class LibraryUiState(
     val items: List<LibraryMediaRecord> = emptyList(),
+    val totalLibraryCount: Int = 0,
+    val uncategorizedCount: Int = 0,
     val roots: List<LocalRootRecord> = emptyList(),
+    val categories: List<CategoryRecord> = emptyList(),
+    val mediaCategoryMap: Map<String, Set<String>> = emptyMap(),
+    val selectedCategoryFilter: CategoryFilter = CategoryFilter.All,
     val searchQuery: String = "",
     val isScanning: Boolean = false,
     val showAddPathDialog: Boolean = false,
     val manualPathInput: String = "",
+    val showCategoryManager: Boolean = false,
 )
 
 sealed interface LibraryAction {
@@ -36,6 +50,12 @@ sealed interface LibraryAction {
     data object CloseManualPathDialog : LibraryAction
     data class ManualPathChanged(val path: String) : LibraryAction
     data object ConfirmManualPath : LibraryAction
+    data class SelectCategoryFilter(val filter: CategoryFilter) : LibraryAction
+    data object OpenCategoryManager : LibraryAction
+    data object CloseCategoryManager : LibraryAction
+    data class CreateCategory(val name: String) : LibraryAction
+    data class RenameCategory(val categoryId: String, val newName: String) : LibraryAction
+    data class DeleteCategory(val categoryId: String) : LibraryAction
 }
 
 sealed interface LibraryEffect {
@@ -54,24 +74,43 @@ class LibraryViewModel(
     val state: StateFlow<LibraryUiState> = combine(
         libraryRepository.observeLibraryMedia(),
         libraryRepository.observeLocalRoots(),
+        libraryRepository.observeCategories(),
+        libraryRepository.observeMediaCategoryMap(),
         localControl,
-    ) { media, roots, ctrl ->
+    ) { media, roots, categories, mediaCatMap, ctrl ->
+        val validFilter = when (val f = ctrl.selectedCategoryFilter) {
+            is CategoryFilter.ById -> if (categories.any { it.id == f.categoryId }) f else CategoryFilter.All
+            else -> f
+        }
+        val byCategory = when (validFilter) {
+            CategoryFilter.All -> media
+            CategoryFilter.Uncategorized -> media.filter { mediaCatMap[it.id].isNullOrEmpty() }
+            is CategoryFilter.ById -> media.filter { validFilter.categoryId in (mediaCatMap[it.id] ?: emptySet()) }
+        }
         val query = ctrl.searchQuery.trim()
         val filtered = if (query.isEmpty()) {
-            media
+            byCategory
         } else {
-            media.filter { item ->
+            byCategory.filter { item ->
                 item.title.contains(query, ignoreCase = true) ||
                     item.authors.any { it.contains(query, ignoreCase = true) }
             }
         }
+        val uncategorizedCount = media.count { mediaCatMap[it.id].isNullOrEmpty() }
+
         LibraryUiState(
             items = filtered,
+            totalLibraryCount = media.size,
+            uncategorizedCount = uncategorizedCount,
             roots = roots,
+            categories = categories,
+            mediaCategoryMap = mediaCatMap,
+            selectedCategoryFilter = validFilter,
             searchQuery = ctrl.searchQuery,
             isScanning = ctrl.isScanning,
             showAddPathDialog = ctrl.showAddPathDialog,
             manualPathInput = ctrl.manualPathInput,
+            showCategoryManager = ctrl.showCategoryManager,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -110,6 +149,34 @@ class LibraryViewModel(
                     addAndScanRoot(path, name)
                 }
             }
+            is LibraryAction.SelectCategoryFilter -> {
+                localControl.update { it.copy(selectedCategoryFilter = action.filter) }
+            }
+            LibraryAction.OpenCategoryManager -> {
+                localControl.update { it.copy(showCategoryManager = true) }
+            }
+            LibraryAction.CloseCategoryManager -> {
+                localControl.update { it.copy(showCategoryManager = false) }
+            }
+            is LibraryAction.CreateCategory -> {
+                viewModelScope.launch {
+                    val created = libraryRepository.createCategory(action.name)
+                    if (created != null) {
+                        _effects.trySend(LibraryEffect.ShowMessage("已创建分类「${created.name}」"))
+                    }
+                }
+            }
+            is LibraryAction.RenameCategory -> {
+                viewModelScope.launch {
+                    libraryRepository.renameCategory(action.categoryId, action.newName)
+                }
+            }
+            is LibraryAction.DeleteCategory -> {
+                viewModelScope.launch {
+                    libraryRepository.deleteCategory(action.categoryId)
+                    _effects.trySend(LibraryEffect.ShowMessage("已删除分类"))
+                }
+            }
         }
     }
 
@@ -145,8 +212,10 @@ class LibraryViewModel(
 
     private data class LibraryControlState(
         val searchQuery: String = "",
+        val selectedCategoryFilter: CategoryFilter = CategoryFilter.All,
         val isScanning: Boolean = false,
         val showAddPathDialog: Boolean = false,
         val manualPathInput: String = "",
+        val showCategoryManager: Boolean = false,
     )
 }

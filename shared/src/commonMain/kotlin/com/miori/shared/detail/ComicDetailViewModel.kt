@@ -3,7 +3,10 @@ package com.miori.shared.detail
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.CategoryRecord
+import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.ChapterRecord
+import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.model.Comment
@@ -15,6 +18,7 @@ import com.miori.core.model.PostCommentRequest
 import com.miori.core.model.TagSearchRoute
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
+import com.miori.shared.download.ChapterDownloadManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -43,6 +48,10 @@ data class ComicDetailUiState(
     val visibleChapters: List<ChapterRecord> = emptyList(),
     val sortDescending: Boolean = false,
     val resumeChapter: ChapterRecord? = null,
+    val categories: List<CategoryRecord> = emptyList(),
+    val assignedCategoryIds: Set<String> = emptySet(),
+    val showCategoryDialog: Boolean = false,
+    val downloadsByChapterId: Map<String, ChapterDownloadRecord> = emptyMap(),
     val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
     val recommendations: List<MediaItem> = emptyList(),
     val comments: List<Comment> = emptyList(),
@@ -65,6 +74,13 @@ sealed interface ComicDetailAction {
     data class SelectSection(val section: DetailSectionTab) : ComicDetailAction
     data object RefreshRemoteDetail : ComicDetailAction
     data object ToggleInLibrary : ComicDetailAction
+    data class SetCategoryDialogVisible(val visible: Boolean) : ComicDetailAction
+    data class ToggleCategoryAssignment(val categoryId: String) : ComicDetailAction
+    data class CreateAndAssignCategory(val name: String) : ComicDetailAction
+    data class DownloadChapter(val chapterId: String) : ComicDetailAction
+    data object DownloadAllUnread : ComicDetailAction
+    data class CancelChapterDownload(val chapterId: String) : ComicDetailAction
+    data class DeleteChapterDownload(val chapterId: String) : ComicDetailAction
     data class ClickTag(val namespace: String, val tag: String) : ComicDetailAction
     data object LoadComments : ComicDetailAction
     data object LoadMoreComments : ComicDetailAction
@@ -90,6 +106,8 @@ class ComicDetailViewModel(
     private val initialExternalId: String?,
     private val initialMediaType: MediaType,
     private val libraryRepository: LibraryRepository,
+    private val downloadRepository: DownloadRepository,
+    private val downloadManager: ChapterDownloadManager,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
 ) : ViewModel() {
@@ -108,11 +126,41 @@ class ComicDetailViewModel(
         if (id == null) flowOf(emptyList()) else libraryRepository.observeChapters(id)
     }
 
-    val state: StateFlow<ComicDetailUiState> = combine(
+    private val categoryIdsFlow = resolvedMediaId.flatMapLatest { id ->
+        if (id == null) flowOf(emptySet()) else libraryRepository.observeCategoryIdsForMedia(id)
+    }
+
+    private val downloadsFlow = resolvedMediaId.flatMapLatest { id ->
+        if (id == null) {
+            flowOf(emptyMap())
+        } else {
+            downloadRepository.observeDownloadsByMedia(id).map { list ->
+                list.associateBy { it.chapterId }
+            }
+        }
+    }
+
+    private val dbSnapshotFlow = combine(
         mediaFlow,
         chaptersFlow,
+        libraryRepository.observeCategories(),
+        categoryIdsFlow,
+        downloadsFlow,
+    ) { media, chapters, categories, assignedCats, downloads ->
+        DbDetailSnapshot(
+            media = media,
+            chapters = chapters,
+            categories = categories,
+            assignedCategoryIds = assignedCats,
+            downloadsByChapterId = downloads,
+        )
+    }
+
+    val state: StateFlow<ComicDetailUiState> = combine(
+        dbSnapshotFlow,
         control,
-    ) { media, chapters, ctrl ->
+    ) { dbSnap, ctrl ->
+        val chapters = dbSnap.chapters
         val groups = chapters.map { it.groupName ?: "正篇" }.distinct()
         val activeGroup = ctrl.selectedGroup?.takeIf { it in groups } ?: groups.firstOrNull()
         val groupFiltered = if (groups.size <= 1 || activeGroup == null) {
@@ -124,13 +172,17 @@ class ComicDetailViewModel(
         val resumeTarget = chapters.firstOrNull { !it.isRead } ?: chapters.firstOrNull()
 
         ComicDetailUiState(
-            media = media,
+            media = dbSnap.media,
             allChapters = chapters,
             groups = groups,
             selectedGroup = activeGroup,
             visibleChapters = displayed,
             sortDescending = ctrl.sortDescending,
             resumeChapter = resumeTarget,
+            categories = dbSnap.categories,
+            assignedCategoryIds = dbSnap.assignedCategoryIds,
+            showCategoryDialog = ctrl.showCategoryDialog,
+            downloadsByChapterId = dbSnap.downloadsByChapterId,
             selectedSection = ctrl.selectedSection,
             recommendations = ctrl.recommendations,
             comments = ctrl.comments,
@@ -234,6 +286,56 @@ class ComicDetailViewModel(
                     )
                 }
             }
+            is ComicDetailAction.SetCategoryDialogVisible -> {
+                control.update { it.copy(showCategoryDialog = action.visible) }
+            }
+            is ComicDetailAction.ToggleCategoryAssignment -> {
+                val m = state.value.media ?: return
+                val nextSet = state.value.assignedCategoryIds.toMutableSet().apply {
+                    if (!add(action.categoryId)) remove(action.categoryId)
+                }
+                viewModelScope.launch {
+                    libraryRepository.setMediaCategories(m.id, nextSet)
+                }
+            }
+            is ComicDetailAction.CreateAndAssignCategory -> {
+                val m = state.value.media ?: return
+                viewModelScope.launch {
+                    val created = libraryRepository.createCategory(action.name)
+                    if (created != null) {
+                        val nextSet = state.value.assignedCategoryIds + created.id
+                        libraryRepository.setMediaCategories(m.id, nextSet)
+                    }
+                }
+            }
+            is ComicDetailAction.DownloadChapter -> {
+                val m = state.value.media ?: return
+                viewModelScope.launch {
+                    downloadManager.enqueueChapter(m.id, action.chapterId)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已加入离线下载队列"))
+                }
+            }
+            ComicDetailAction.DownloadAllUnread -> {
+                val m = state.value.media ?: return
+                val unreadIds = state.value.allChapters.filter { !it.isRead }.map { it.id }
+                if (unreadIds.isEmpty()) {
+                    _effects.trySend(ComicDetailEffect.ShowMessage("没有未读章节需要缓存"))
+                    return
+                }
+                viewModelScope.launch {
+                    downloadManager.enqueueChapters(m.id, unreadIds)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已将 ${unreadIds.size} 个未读章节加入下载队列"))
+                }
+            }
+            is ComicDetailAction.CancelChapterDownload -> {
+                viewModelScope.launch { downloadManager.cancelDownload(action.chapterId) }
+            }
+            is ComicDetailAction.DeleteChapterDownload -> {
+                viewModelScope.launch {
+                    downloadManager.deleteDownloadedChapter(action.chapterId)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已清理章节缓存"))
+                }
+            }
             is ComicDetailAction.ClickTag -> {
                 val m = state.value.media ?: return
                 if (m.sourceId == "local") return
@@ -270,8 +372,8 @@ class ComicDetailViewModel(
             val detail = recoveryUseCase {
                 pluginManager.getSession(sourceId).getDetail(externalId, mediaType)
             }
-            val saved = libraryRepository.upsertRemoteMediaDetail(sourceId, detail)
-            saved to detail.recommendations
+            val synced = libraryRepository.syncRemoteMediaDetail(sourceId, detail)
+            synced.media to detail.recommendations
         }.onSuccess { (saved, recs) ->
             resolvedMediaId.value = saved.id
             control.update {
@@ -389,9 +491,18 @@ class ComicDetailViewModel(
         }
     }
 
+    private data class DbDetailSnapshot(
+        val media: LibraryMediaRecord?,
+        val chapters: List<ChapterRecord>,
+        val categories: List<CategoryRecord>,
+        val assignedCategoryIds: Set<String>,
+        val downloadsByChapterId: Map<String, ChapterDownloadRecord>,
+    )
+
     private data class DetailControlState(
         val selectedGroup: String? = null,
         val sortDescending: Boolean = false,
+        val showCategoryDialog: Boolean = false,
         val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
         val recommendations: List<MediaItem> = emptyList(),
         val comments: List<Comment> = emptyList(),

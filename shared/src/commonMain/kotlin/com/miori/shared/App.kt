@@ -56,6 +56,10 @@ import com.miori.shared.shell.AppShellAction
 import com.miori.shared.shell.AppShellState
 import com.miori.shared.shell.AppShellViewModel
 import com.miori.shared.shell.ShellRoute
+import com.miori.shared.updates.UpdatesAction
+import com.miori.shared.updates.UpdatesScreen
+import com.miori.shared.updates.UpdatesUiState
+import com.miori.shared.updates.UpdatesViewModel
 import kotlinx.coroutines.flow.Flow
 import org.koin.compose.KoinApplication
 import org.koin.compose.koinInject
@@ -115,16 +119,19 @@ fun App(
 
         val shellVm: AppShellViewModel = koinViewModel()
         val libraryVm: LibraryViewModel = koinViewModel()
+        val updatesVm: UpdatesViewModel = koinViewModel()
         val browseHubVm: BrowseHubViewModel = koinViewModel()
 
         val shellState by shellVm.state.collectAsState()
         val libraryState by libraryVm.state.collectAsState()
+        val updatesState by updatesVm.state.collectAsState()
         val browseHubState by browseHubVm.state.collectAsState()
 
         AppRootContent(
             shellState = shellState,
             libraryState = libraryState,
             libraryEffects = libraryVm.effects,
+            updatesState = updatesState,
             browseHubState = browseHubState,
             pluginManager = pluginManager,
             pluginRepository = pluginRepository,
@@ -132,6 +139,7 @@ fun App(
             webViewBroker = webViewBroker,
             onShellAction = shellVm::onAction,
             onLibraryAction = libraryVm::onAction,
+            onUpdatesAction = updatesVm::onAction,
             onBrowseHubAction = browseHubVm::onAction,
         )
     }
@@ -142,6 +150,7 @@ private fun AppRootContent(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    updatesState: UpdatesUiState,
     browseHubState: BrowseHubUiState,
     pluginManager: PluginManager,
     pluginRepository: PluginRepository,
@@ -149,6 +158,7 @@ private fun AppRootContent(
     webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     val colorMode = when (shellState.darkModeOverride) {
@@ -242,6 +252,7 @@ private fun AppRootContent(
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
+                            updatesState = updatesState,
                             browseHubState = browseHubState,
                             pluginManager = pluginManager,
                             pluginRepository = pluginRepository,
@@ -249,6 +260,7 @@ private fun AppRootContent(
                             webViewBroker = webViewBroker,
                             onShellAction = onShellAction,
                             onLibraryAction = onLibraryAction,
+                            onUpdatesAction = onUpdatesAction,
                             onBrowseHubAction = onBrowseHubAction,
                         )
                     } else {
@@ -256,6 +268,7 @@ private fun AppRootContent(
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
+                            updatesState = updatesState,
                             browseHubState = browseHubState,
                             pluginManager = pluginManager,
                             pluginRepository = pluginRepository,
@@ -263,6 +276,7 @@ private fun AppRootContent(
                             webViewBroker = webViewBroker,
                             onShellAction = onShellAction,
                             onLibraryAction = onLibraryAction,
+                            onUpdatesAction = onUpdatesAction,
                             onBrowseHubAction = onBrowseHubAction,
                         )
                     }
@@ -277,6 +291,7 @@ private fun CompactAppShell(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    updatesState: UpdatesUiState,
     browseHubState: BrowseHubUiState,
     pluginManager: PluginManager,
     pluginRepository: PluginRepository,
@@ -284,6 +299,7 @@ private fun CompactAppShell(
     webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     Scaffold(
@@ -307,6 +323,7 @@ private fun CompactAppShell(
             shellState = shellState,
             libraryState = libraryState,
             libraryEffects = libraryEffects,
+            updatesState = updatesState,
             browseHubState = browseHubState,
             pluginManager = pluginManager,
             pluginRepository = pluginRepository,
@@ -314,6 +331,7 @@ private fun CompactAppShell(
             webViewBroker = webViewBroker,
             onShellAction = onShellAction,
             onLibraryAction = onLibraryAction,
+            onUpdatesAction = onUpdatesAction,
             onBrowseHubAction = onBrowseHubAction,
             contentPadding = innerPadding,
         )
@@ -325,6 +343,7 @@ private fun WideAppShell(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    updatesState: UpdatesUiState,
     browseHubState: BrowseHubUiState,
     pluginManager: PluginManager,
     pluginRepository: PluginRepository,
@@ -332,6 +351,7 @@ private fun WideAppShell(
     webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
     val railState = rememberNavigationRailState(initialValue = NavigationRailValue.Expanded)
@@ -361,6 +381,7 @@ private fun WideAppShell(
                 shellState = shellState,
                 libraryState = libraryState,
                 libraryEffects = libraryEffects,
+                updatesState = updatesState,
                 browseHubState = browseHubState,
                 pluginManager = pluginManager,
                 pluginRepository = pluginRepository,
@@ -368,6 +389,7 @@ private fun WideAppShell(
                 webViewBroker = webViewBroker,
                 onShellAction = onShellAction,
                 onLibraryAction = onLibraryAction,
+                onUpdatesAction = onUpdatesAction,
                 onBrowseHubAction = onBrowseHubAction,
                 contentPadding = innerPadding,
             )
@@ -380,6 +402,7 @@ private fun DestinationContent(
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
+    updatesState: UpdatesUiState,
     browseHubState: BrowseHubUiState,
     pluginManager: PluginManager,
     pluginRepository: PluginRepository,
@@ -387,6 +410,7 @@ private fun DestinationContent(
     webViewBroker: WebViewBroker,
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
+    onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -445,39 +469,29 @@ private fun DestinationContent(
                 darkModeOverride = shellState.darkModeOverride,
                 roots = libraryState.roots,
                 globalPrefs = shellState.globalReaderPrefs,
+                downloadCacheSummary = shellState.downloadCacheSummary,
                 contentPadding = contentPadding,
                 onToggleThemeMode = { onShellAction(AppShellAction.ToggleThemeMode) },
                 onDeleteRoot = { rootId -> onLibraryAction(LibraryAction.DeleteRoot(rootId)) },
                 onUpdateGlobalPrefs = { prefs ->
                     onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
                 },
+                onClearDownloadCache = { onShellAction(AppShellAction.ClearDownloadCache) },
             )
         }
 
         AppDestination.UPDATES -> {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = contentPadding.calculateTopPadding() + 12.dp,
-                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(text = "追更中心", style = MiuixTheme.textStyles.title4)
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "已将远端作品加入书架后，多源章节差异检测与统一追更时间线将在此展示。",
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                        }
-                    }
-                }
-            }
+            UpdatesScreen(
+                state = updatesState,
+                contentPadding = contentPadding,
+                onAction = onUpdatesAction,
+                onReadChapter = { mediaId, chapterId ->
+                    onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                },
+                onOpenDetail = { mediaId ->
+                    onShellAction(AppShellAction.OpenComicDetail(mediaId))
+                },
+            )
         }
     }
 }
