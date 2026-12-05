@@ -102,7 +102,9 @@ actual class LocalFileAccessor actual constructor(
                         ?.map { LocalComicPageSource.FilePage(it.canonicalPath) }
                         .orEmpty()
                 }
-                ChapterStorageType.REMOTE -> emptyList()
+                ChapterStorageType.REMOTE,
+                ChapterStorageType.EPUB,
+                ChapterStorageType.TXT -> emptyList()
             }
         }
 
@@ -114,6 +116,24 @@ actual class LocalFileAccessor actual constructor(
                     ?: error("Zip entry not found: $entryName in $archivePath")
                 zip.getInputStream(entry).use { it.readBytes() }
             }
+        }
+
+    actual suspend fun readFileBytes(path: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            resolveLocalFile(path).readBytes()
+        }
+
+    actual suspend fun listZipEntries(archivePath: String): List<String> =
+        withContext(Dispatchers.IO) {
+            val file = resolveLocalFile(archivePath)
+            runCatching {
+                ZipFile(file).use { zip ->
+                    zip.entries().asSequence()
+                        .filter { !it.isDirectory }
+                        .map { it.name }
+                        .toList()
+                }
+            }.getOrDefault(emptyList())
         }
 
     private fun scanSeriesDirectory(seriesDir: File): ScannedComic? {

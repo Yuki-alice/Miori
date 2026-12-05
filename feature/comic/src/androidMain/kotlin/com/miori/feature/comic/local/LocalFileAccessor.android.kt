@@ -109,7 +109,9 @@ actual class LocalFileAccessor actual constructor(
                         }
                         .map { LocalComicPageSource.FilePage(it.uri.toString()) }
                 }
-                ChapterStorageType.REMOTE -> emptyList()
+                ChapterStorageType.REMOTE,
+                ChapterStorageType.EPUB,
+                ChapterStorageType.TXT -> emptyList()
             }
         }
 
@@ -135,6 +137,45 @@ actual class LocalFileAccessor actual constructor(
                 }
             }
             error("Zip entry not found: $entryName in $archivePath")
+        }
+
+    actual suspend fun readFileBytes(path: String): ByteArray =
+        withContext(Dispatchers.IO) {
+            if (path.startsWith("content://")) {
+                resolver.openInputStream(Uri.parse(path))?.use { it.readBytes() }
+                    ?: error("Unable to open content URI: $path")
+            } else {
+                File(path).readBytes()
+            }
+        }
+
+    actual suspend fun listZipEntries(archivePath: String): List<String> =
+        withContext(Dispatchers.IO) {
+            if (!archivePath.startsWith("content://")) {
+                return@withContext runCatching {
+                    ZipFile(File(archivePath)).use { zip ->
+                        zip.entries().asSequence()
+                            .filter { !it.isDirectory }
+                            .map { it.name }
+                            .toList()
+                    }
+                }.getOrDefault(emptyList())
+            }
+            runCatching {
+                val names = mutableListOf<String>()
+                resolver.openInputStream(Uri.parse(archivePath))?.use { stream ->
+                    ZipInputStream(stream).use { zis ->
+                        var entry = zis.nextEntry
+                        while (entry != null) {
+                            if (!entry.isDirectory) {
+                                names.add(entry.name)
+                            }
+                            entry = zis.nextEntry
+                        }
+                    }
+                }
+                names
+            }.getOrDefault(emptyList())
         }
 
     private fun scanSafSeriesDirectory(
@@ -404,7 +445,9 @@ actual class LocalFileAccessor actual constructor(
                     ?.map { LocalComicPageSource.FilePage(it.canonicalPath) }
                     .orEmpty()
             }
-            ChapterStorageType.REMOTE -> emptyList()
+            ChapterStorageType.REMOTE,
+            ChapterStorageType.EPUB,
+            ChapterStorageType.TXT -> emptyList()
         }
     }
 }

@@ -1,6 +1,7 @@
 package com.miori.feature.comic.reader
 
 import com.miori.core.database.createInMemoryAppDatabase
+import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
@@ -96,5 +97,48 @@ class ComicReaderLazyResolutionTest {
         assertEquals(1, p2Retried.attempt)
         assertNull(p2Retried.error)
         assertEquals("https://img.invalid/resolved/ref-2?a=1", p2Retried.resolved?.url)
+    }
+
+    @Test
+    fun `incognito mode skips progress writes and reports wide spreads`() = runTest {
+        val db = createInMemoryAppDatabase()
+        val library = LibraryRepository(db, testDispatcher)
+        val settingsRepo = AppSettingsRepository(db, testDispatcher)
+        settingsRepo.update { it.copy(incognitoMode = true) }
+
+        val saved = library.upsertRemoteMediaDetail(
+            sourceId = "org.test.remote",
+            detail = MediaDetail(
+                id = "m-incognito",
+                mediaType = MediaType.COMIC,
+                title = "Incognito Comic",
+                chapters = listOf(Chapter(id = "c-1", title = "Chapter 1")),
+            ),
+        )
+        val ch1 = library.getChapters(saved.id).first()
+        val loader = object : ChapterPageLoader {
+            override suspend fun loadPages(media: LibraryMediaRecord, chapter: ChapterRecord) = listOf(
+                ReaderPageItem.RemoteDirect(0, ImageRequest(url = "https://img.invalid/0.jpg")),
+                ReaderPageItem.RemoteDirect(1, ImageRequest(url = "https://img.invalid/1.jpg")),
+            )
+
+            override suspend fun resolveLazyPage(
+                media: LibraryMediaRecord,
+                page: ComicPage,
+                attempt: Int,
+                lastError: String?,
+            ) = ImageRequest(url = "https://img.invalid/0.jpg")
+        }
+
+        val vm = ComicReaderViewModel(saved.id, ch1.id, library, loader, appSettingsRepository = settingsRepo)
+        advanceUntilIdle()
+
+        vm.onAction(ComicReaderAction.PageChanged(1))
+        vm.onAction(ComicReaderAction.ReportPageSize(1, width = 1600, height = 900))
+        advanceUntilIdle()
+
+        val updatedChapter = library.getChapter(ch1.id)!!
+        assertEquals(0, updatedChapter.lastPageRead)
+        assertEquals(setOf(1), vm.state.value.widePageIndices)
     }
 }
