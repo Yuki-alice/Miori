@@ -39,6 +39,22 @@ actual object PixelImageTransformer {
                     val h = transform.height.coerceIn(1, (current.height - y).coerceAtLeast(1))
                     Bitmap.createBitmap(current, x, y, w, h)
                 }
+                is ImageTransform.AutoCropBorders -> {
+                    val pixels = IntArray(current.width * current.height)
+                    current.getPixels(pixels, 0, current.width, 0, 0, current.width, current.height)
+                    val bounds = AutoBorderCropCalculator.detectCropBounds(
+                        pixelsArgb = pixels,
+                        width = current.width,
+                        height = current.height,
+                        tolerance = transform.tolerance,
+                        minRetainRatio = transform.minRetainRatio,
+                    )
+                    if (bounds == null) {
+                        current
+                    } else {
+                        Bitmap.createBitmap(current, bounds.x, bounds.y, bounds.width, bounds.height)
+                    }
+                }
                 is ImageTransform.AesDecrypt, is ImageTransform.XorDecrypt -> current
             }
             if (next !== current) {

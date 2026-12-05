@@ -42,6 +42,31 @@ actual object PixelImageTransformer {
                     g.dispose()
                     out
                 }
+                is ImageTransform.AutoCropBorders -> {
+                    val pixels = IntArray(current.width * current.height)
+                    current.getRGB(0, 0, current.width, current.height, pixels, 0, current.width)
+                    val bounds = AutoBorderCropCalculator.detectCropBounds(
+                        pixelsArgb = pixels,
+                        width = current.width,
+                        height = current.height,
+                        tolerance = transform.tolerance,
+                        minRetainRatio = transform.minRetainRatio,
+                    )
+                    if (bounds == null) {
+                        current
+                    } else {
+                        val out = BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB)
+                        val g = out.createGraphics()
+                        g.drawImage(
+                            current,
+                            0, 0, bounds.width, bounds.height,
+                            bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
+                            null,
+                        )
+                        g.dispose()
+                        out
+                    }
+                }
                 is ImageTransform.AesDecrypt, is ImageTransform.XorDecrypt -> current
             }
         }
