@@ -1,0 +1,521 @@
+package com.miori.plugin.engine
+
+import co.touchlab.kermit.Logger
+import com.dokar.quickjs.QuickJs
+import com.dokar.quickjs.binding.asyncFunction
+import com.dokar.quickjs.binding.define
+import com.dokar.quickjs.binding.function
+import com.miori.core.model.ComicPage
+import com.miori.core.model.Comment
+import com.miori.core.model.CookieItem
+import com.miori.core.model.FeedDef
+import com.miori.core.model.FilterDef
+import com.miori.core.model.HttpRequestOptions
+import com.miori.core.model.ImageRequest
+import com.miori.core.model.MediaDetail
+import com.miori.core.model.MediaItem
+import com.miori.core.model.MediaType
+import com.miori.core.model.ContractJson
+import com.miori.core.model.PluginException
+import com.miori.core.model.PageRequest
+import com.miori.core.model.PagedResult
+import com.miori.core.model.PluginErrorCode
+import com.miori.core.model.PluginManifest
+import com.miori.plugin.engine.bridge.AesBridgeRequest
+import com.miori.plugin.engine.bridge.HostCryptoBridge
+import com.miori.plugin.engine.bridge.HostHtmlBridge
+import com.miori.plugin.engine.bridge.HostHttpBridge
+import com.miori.plugin.engine.bridge.HostStorageBridge
+import com.miori.plugin.engine.bridge.InMemoryHostStorageBridge
+import com.miori.plugin.engine.bridge.KtorHostHttpBridge
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonElement
+
+data class HostAppInfo(
+    val version: String = "0.1.0-alpha",
+    val platform: String = "desktop",
+    val locale: String = "zh-CN",
+)
+
+/**
+ * Isolated single-threaded QuickJS-kt runtime bound to a single source plugin instance.
+ *
+ * Thread-safety rule: ALL QuickJS native invocations are serialized on a dedicated
+ * single-thread dispatcher (`limitedParallelism(1)`) to eliminate C-level concurrency crashes.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class QuickJsPluginSession private constructor(
+    private val quickJs: QuickJs,
+    private val dispatcher: CoroutineDispatcher,
+    val manifest: PluginManifest,
+    private val httpBridge: HostHttpBridge,
+    private val ownHttpBridge: Boolean,
+    private val pendingCalls: MutableMap<Long, CompletableDeferred<String>>,
+) : AutoCloseable {
+
+    private var closed = false
+    private var nextCallId = 1L
+
+    suspend fun init() {
+        invokeVoid("init")
+    }
+
+    suspend fun getPopular(req: PageRequest = PageRequest()): PagedResult<MediaItem> =
+        invokeJson("getPopular", ContractJson.encodeToString(req))
+
+    suspend fun getLatest(req: PageRequest = PageRequest()): PagedResult<MediaItem> =
+        invokeJson("getLatest", ContractJson.encodeToString(req))
+
+    suspend fun getFeeds(): List<FeedDef> = invokeJson("getFeeds")
+
+    suspend fun getSearchFilters(): List<FilterDef> = invokeJson("getSearchFilters")
+
+    suspend fun search(
+        query: String,
+        filters: Map<String, JsonElement> = emptyMap(),
+        req: PageRequest = PageRequest(),
+    ): PagedResult<MediaItem> = invokeJson(
+        "search",
+        ContractJson.encodeToString(query),
+        ContractJson.encodeToString(filters),
+        ContractJson.encodeToString(req),
+    )
+
+    suspend fun getDetail(mediaId: String, mediaType: MediaType): MediaDetail = invokeJson(
+        "getDetail",
+        ContractJson.encodeToString(mediaId),
+        ContractJson.encodeToString(mediaType),
+    )
+
+    suspend fun getComicPages(mediaId: String, chapterId: String): List<ComicPage> = invokeJson(
+        "getComicPages",
+        ContractJson.encodeToString(mediaId),
+        ContractJson.encodeToString(chapterId),
+    )
+
+    suspend fun resolveComicPage(
+        page: ComicPage,
+        attempt: Int = 0,
+        lastError: String? = null,
+    ): ImageRequest = invokeJson(
+        "resolveComicPage",
+        ContractJson.encodeToString(page),
+        attempt.toString(),
+        ContractJson.encodeToString(lastError),
+    )
+
+    suspend fun getComments(
+        mediaId: String,
+        mediaType: MediaType,
+        req: PageRequest = PageRequest(),
+        parentId: String? = null,
+    ): PagedResult<Comment> = invokeJson(
+        "getComments",
+        ContractJson.encodeToString(mediaId),
+        ContractJson.encodeToString(mediaType),
+        ContractJson.encodeToString(req),
+        ContractJson.encodeToString(parentId),
+    )
+
+    private suspend inline fun <reified T> invokeJson(method: String, vararg jsonArgs: String): T {
+        val raw = invokeRaw(method, jsonArgs.toList())
+        return try {
+            ContractJson.decodeFromString<T>(raw)
+        } catch (t: Throwable) {
+            throw PluginException(
+                code = PluginErrorCode.CONTRACT_VIOLATION,
+                message = "Plugin '${manifest.id}' returned invalid JSON for $method(): ${t.message}\nRaw: ${raw.take(400)}",
+                cause = t,
+            )
+        }
+    }
+
+    private suspend fun invokeVoid(method: String, vararg jsonArgs: String) {
+        invokeRaw(method, jsonArgs.toList())
+    }
+
+    private suspend fun invokeRaw(method: String, jsonArgs: List<String>): String = withContext(dispatcher) {
+        check(!closed) { "QuickJsPluginSession '${manifest.id}' is already closed" }
+        val callId = nextCallId++
+        val deferred = CompletableDeferred<String>()
+        pendingCalls[callId] = deferred
+        val argsArrayJson = "[${jsonArgs.joinToString(",")}]"
+        val script = "globalThis.__host_invoke_to_host($callId, ${ContractJson.encodeToString(method)}, $argsArrayJson);"
+        try {
+            quickJs.evaluate<Any?>(script)
+            deferred.await()
+        } catch (t: Throwable) {
+            throw mapPluginThrowable(t)
+        } finally {
+            pendingCalls.remove(callId)
+        }
+    }
+
+    private fun mapPluginThrowable(t: Throwable): PluginException {
+        if (t is PluginException) return t
+        val msg = t.message.orEmpty()
+        return when {
+            msg.contains("PLUGIN_ERR::CHALLENGE_REQUIRED::") -> {
+                val payload = msg.substringAfter("PLUGIN_ERR::CHALLENGE_REQUIRED::")
+                val url = payload.substringBefore("|")
+                val detail = payload.substringAfter("|", "Challenge required")
+                PluginException(PluginErrorCode.CHALLENGE_REQUIRED, detail, challengeUrl = url, cause = t)
+            }
+            msg.contains("PLUGIN_ERR::AUTH_EXPIRED::") -> {
+                PluginException(
+                    PluginErrorCode.AUTH_EXPIRED,
+                    msg.substringAfter("PLUGIN_ERR::AUTH_EXPIRED::"),
+                    cause = t,
+                )
+            }
+            msg.contains("PLUGIN_ERR::RATE_LIMITED::") -> {
+                val retry = msg.substringAfter("PLUGIN_ERR::RATE_LIMITED::").toLongOrNull()
+                PluginException(PluginErrorCode.RATE_LIMITED, "Rate limited by source", retryAfterMs = retry, cause = t)
+            }
+            msg.contains("PLUGIN_ERR::NETWORK_ERROR::") -> {
+                PluginException(
+                    PluginErrorCode.NETWORK_ERROR,
+                    msg.substringAfter("PLUGIN_ERR::NETWORK_ERROR::"),
+                    cause = t,
+                )
+            }
+            else -> PluginException(
+                PluginErrorCode.SCRIPT_EXECUTION_ERROR,
+                "Plugin '${manifest.id}' execution error: $msg",
+                cause = t,
+            )
+        }
+    }
+
+    override fun close() {
+        if (closed) return
+        closed = true
+        quickJs.close()
+        if (ownHttpBridge) {
+            httpBridge.close()
+        }
+    }
+
+    companion object {
+        private val logger = Logger.withTag("PluginEngine")
+
+        /**
+         * Creates an isolated QuickJS-kt session, injects `HostContext`, loads the plugin bundle,
+         * and validates its `PluginManifest`.
+         */
+        suspend fun load(
+            scriptCode: String,
+            scriptName: String = "plugin.js",
+            appInfo: HostAppInfo = HostAppInfo(),
+            httpBridge: HostHttpBridge? = null,
+            storageBridge: HostStorageBridge = InMemoryHostStorageBridge(),
+            isEsModule: Boolean = false,
+        ): QuickJsPluginSession {
+            val dispatcher = Dispatchers.Default.limitedParallelism(1)
+            val resolvedHttp = httpBridge ?: KtorHostHttpBridge()
+            val ownHttp = httpBridge == null
+
+            return withContext(dispatcher) {
+                val qjs = QuickJs.create(jobDispatcher = dispatcher)
+                val pendingCalls = mutableMapOf<Long, CompletableDeferred<String>>()
+                try {
+                    installHostBridge(qjs, appInfo, resolvedHttp, storageBridge, pendingCalls)
+                    qjs.evaluate<Any?>(PLUGIN_BOOTSTRAP_JS, filename = "plugin_bootstrap.js")
+
+                    if (isEsModule) {
+                        qjs.evaluate<Any?>(scriptCode, filename = scriptName, asModule = true)
+                    } else {
+                        qjs.evaluate<Any?>(scriptCode, filename = scriptName)
+                    }
+
+                    val manifestJson = qjs.evaluate<String>("globalThis.__host_get_manifest();")
+                    val manifest = ContractJson.decodeFromString<PluginManifest>(manifestJson)
+                    validateManifest(manifest)
+
+                    QuickJsPluginSession(
+                        quickJs = qjs,
+                        dispatcher = dispatcher,
+                        manifest = manifest,
+                        httpBridge = resolvedHttp,
+                        ownHttpBridge = ownHttp,
+                        pendingCalls = pendingCalls,
+                    )
+                } catch (t: Throwable) {
+                    qjs.close()
+                    if (ownHttp) resolvedHttp.close()
+                    if (t is PluginException) throw t
+                    throw PluginException(
+                        code = PluginErrorCode.SCRIPT_EXECUTION_ERROR,
+                        message = "Failed to load plugin '$scriptName': ${t.message}",
+                        cause = t,
+                    )
+                }
+            }
+        }
+
+        private fun validateManifest(manifest: PluginManifest) {
+            if (manifest.id.isBlank()) {
+                throw PluginException(PluginErrorCode.CONTRACT_VIOLATION, "manifest.id must not be blank")
+            }
+            if (manifest.name.isBlank()) {
+                throw PluginException(PluginErrorCode.CONTRACT_VIOLATION, "manifest.name must not be blank")
+            }
+            if (manifest.apiVersion != 1) {
+                throw PluginException(
+                    PluginErrorCode.CONTRACT_VIOLATION,
+                    "Unsupported manifest.apiVersion=${manifest.apiVersion}, expected 1",
+                )
+            }
+            if (manifest.mediaTypes.isEmpty()) {
+                throw PluginException(
+                    PluginErrorCode.CONTRACT_VIOLATION,
+                    "manifest.mediaTypes must declare at least one media type",
+                )
+            }
+        }
+
+        private fun installHostBridge(
+            qjs: QuickJs,
+            appInfo: HostAppInfo,
+            http: HostHttpBridge,
+            storage: HostStorageBridge,
+            pendingCalls: MutableMap<Long, CompletableDeferred<String>>,
+        ) {
+            qjs.define("__host_native") {
+                function("onInvokeSuccess") { args ->
+                    val callId = (args[0] as Number).toLong()
+                    val json = (args[1] as? String) ?: "null"
+                    pendingCalls.remove(callId)?.complete(json)
+                }
+                function("onInvokeError") { args ->
+                    val callId = (args[0] as Number).toLong()
+                    val message = (args[1] as? String) ?: "Unknown plugin error"
+                    pendingCalls.remove(callId)?.completeExceptionally(RuntimeException(message))
+                }
+                function("appInfoJson") {
+                    """{"version":${ContractJson.encodeToString(appInfo.version)},"platform":${ContractJson.encodeToString(appInfo.platform)},"locale":${ContractJson.encodeToString(appInfo.locale)}}"""
+                }
+                asyncFunction("httpRequest") { args ->
+                    val reqJson = args[0] as String
+                    val options = ContractJson.decodeFromString<HttpRequestOptions>(reqJson)
+                    val res = http.request(options)
+                    ContractJson.encodeToString(res)
+                }
+                asyncFunction("httpGetCookies") { args ->
+                    val url = args[0] as String
+                    ContractJson.encodeToString(http.getCookies(url))
+                }
+                asyncFunction("httpSetCookies") { args ->
+                    val url = args[0] as String
+                    val cookies = ContractJson.decodeFromString<List<CookieItem>>(args[1] as String)
+                    http.setCookies(url, cookies)
+                    "ok"
+                }
+                asyncFunction("httpClearCookies") { args ->
+                    val domain = args.getOrNull(0) as? String
+                    http.clearCookies(domain)
+                    "ok"
+                }
+                function("htmlSelect") { args ->
+                    HostHtmlBridge.selectJson(args[0] as String, args[1] as String, args[2] as String)
+                }
+                function("htmlText") { args ->
+                    HostHtmlBridge.documentText(args[0] as String, args[1] as String)
+                }
+                function("md5Hex") { args -> HostCryptoBridge.md5Hex(args[0] as String) }
+                function("sha256Hex") { args -> HostCryptoBridge.sha256Hex(args[0] as String) }
+                function("sha256Base64Url") { args -> HostCryptoBridge.sha256Base64Url(args[0] as String) }
+                function("hmacHex") { args ->
+                    HostCryptoBridge.hmacHex(args[0] as String, args[1] as String, args[2] as String)
+                }
+                function("aesEncrypt") { args ->
+                    HostCryptoBridge.aesEncrypt(ContractJson.decodeFromString<AesBridgeRequest>(args[0] as String))
+                }
+                function("aesDecrypt") { args ->
+                    HostCryptoBridge.aesDecrypt(ContractJson.decodeFromString<AesBridgeRequest>(args[0] as String))
+                }
+                function("base64Encode") { args -> HostCryptoBridge.base64Encode(args[0] as String) }
+                function("base64Decode") { args -> HostCryptoBridge.base64Decode(args[0] as String) }
+                function("randomBytesHex") { args -> HostCryptoBridge.randomBytesHex((args[0] as Number).toInt()) }
+
+                asyncFunction("storageGet") { args -> storage.get(args[0] as String) }
+                asyncFunction("storageSet") { args ->
+                    storage.set(args[0] as String, args[1] as String)
+                    "ok"
+                }
+                asyncFunction("storageRemove") { args ->
+                    storage.remove(args[0] as String)
+                    "ok"
+                }
+                asyncFunction("secretGet") { args -> storage.getSecret(args[0] as String) }
+                asyncFunction("secretSet") { args ->
+                    storage.setSecret(args[0] as String, args[1] as String)
+                    "ok"
+                }
+                asyncFunction("secretRemove") { args ->
+                    storage.removeSecret(args[0] as String)
+                    "ok"
+                }
+                function("settingGetJson") { args -> storage.getSettingJson(args[0] as String) }
+
+                function("log") { args ->
+                    val level = args[0] as String
+                    val message = args[1] as String
+                    when (level) {
+                        "debug" -> logger.d { message }
+                        "info" -> logger.i { message }
+                        "warn" -> logger.w { message }
+                        else -> logger.e { message }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val PLUGIN_BOOTSTRAP_JS = """
+(function () {
+  const native = globalThis.__host_native;
+
+  function wrapNode(raw, baseUrl) {
+    if (!raw) return null;
+    return {
+      tagName: raw.tagName,
+      text: raw.text,
+      ownText: raw.ownText,
+      html: raw.html,
+      attr(name) {
+        return Object.prototype.hasOwnProperty.call(raw.attrs, name) ? raw.attrs[name] : null;
+      },
+      absUrl(attrName) {
+        return Object.prototype.hasOwnProperty.call(raw.absAttrs, attrName) ? raw.absAttrs[attrName] : null;
+      },
+      select(cssQuery) {
+        const list = JSON.parse(native.htmlSelect(raw.html, baseUrl, cssQuery));
+        return list.map(n => wrapNode(n, baseUrl));
+      },
+      selectFirst(cssQuery) {
+        const list = JSON.parse(native.htmlSelect(raw.html, baseUrl, cssQuery));
+        return list.length > 0 ? wrapNode(list[0], baseUrl) : null;
+      }
+    };
+  }
+
+  const ctx = {
+    app: JSON.parse(native.appInfoJson()),
+    http: {
+      async request(req) {
+        const normalized = Object.assign({}, req);
+        if (normalized.body && typeof normalized.body === "object") {
+          normalized.formBody = normalized.body;
+          delete normalized.body;
+        }
+        const raw = await native.httpRequest(JSON.stringify(normalized));
+        return JSON.parse(raw);
+      },
+      async getCookies(url) {
+        return JSON.parse(await native.httpGetCookies(url));
+      },
+      async setCookies(url, cookies) {
+        await native.httpSetCookies(url, JSON.stringify(cookies));
+      },
+      async clearCookies(domain) {
+        await native.httpClearCookies(domain ?? null);
+      }
+    },
+    html: {
+      parse(html, baseUrl) {
+        const base = baseUrl || "";
+        return {
+          select(cssQuery) {
+            const list = JSON.parse(native.htmlSelect(html, base, cssQuery));
+            return list.map(n => wrapNode(n, base));
+          },
+          selectFirst(cssQuery) {
+            const list = JSON.parse(native.htmlSelect(html, base, cssQuery));
+            return list.length > 0 ? wrapNode(list[0], base) : null;
+          },
+          text() {
+            return native.htmlText(html, base);
+          }
+        };
+      }
+    },
+    crypto: {
+      md5Hex: (s) => native.md5Hex(String(s)),
+      sha256Hex: (s) => native.sha256Hex(String(s)),
+      sha256Base64Url: (s) => native.sha256Base64Url(String(s)),
+      hmacHex: (algo, key, data) => native.hmacHex(algo, String(key), String(data)),
+      aesEncrypt: (opts) => native.aesEncrypt(JSON.stringify(opts)),
+      aesDecrypt: (opts) => native.aesDecrypt(JSON.stringify(opts)),
+      base64Encode: (s) => native.base64Encode(String(s)),
+      base64Decode: (s) => native.base64Decode(String(s)),
+      randomBytesHex: (len) => native.randomBytesHex(len)
+    },
+    storage: {
+      get: (k) => native.storageGet(k),
+      set: (k, v) => native.storageSet(k, String(v)),
+      remove: (k) => native.storageRemove(k),
+      getSecret: (k) => native.secretGet(k),
+      setSecret: (k, v) => native.secretSet(k, String(v)),
+      removeSecret: (k) => native.secretRemove(k),
+      getSetting: (k) => {
+        const raw = native.settingGetJson(k);
+        return raw == null ? undefined : JSON.parse(raw);
+      }
+    },
+    log: {
+      debug: (m) => native.log("debug", String(m)),
+      info: (m) => native.log("info", String(m)),
+      warn: (m) => native.log("warn", String(m)),
+      error: (m) => native.log("error", String(m))
+    },
+    errors: {
+      challengeRequired: (url, msg) => new Error("PLUGIN_ERR::CHALLENGE_REQUIRED::" + url + "|" + (msg || "Challenge required")),
+      authExpired: (msg) => new Error("PLUGIN_ERR::AUTH_EXPIRED::" + (msg || "Auth expired")),
+      rateLimited: (retryAfterMs) => new Error("PLUGIN_ERR::RATE_LIMITED::" + (retryAfterMs ?? "")),
+      networkError: (msg) => new Error("PLUGIN_ERR::NETWORK_ERROR::" + (msg || "Network error"))
+    }
+  };
+
+  globalThis.__registered_plugin = null;
+  globalThis.definePlugin = function (plugin) {
+    globalThis.__registered_plugin = plugin;
+    return plugin;
+  };
+
+  globalThis.__host_get_manifest = function () {
+    const p = globalThis.__registered_plugin;
+    if (!p || !p.manifest) {
+      throw new Error("Plugin did not register itself via definePlugin(...)");
+    }
+    return JSON.stringify(p.manifest);
+  };
+
+  globalThis.__host_invoke = async function (method, args) {
+    const p = globalThis.__registered_plugin;
+    if (!p) throw new Error("No plugin registered");
+    const fn = p[method];
+    if (typeof fn !== "function") {
+      if (method === "init") return "null";
+      throw new Error("Plugin does not implement method: " + method);
+    }
+    const res = await fn.apply(p, [ctx, ...args]);
+    return JSON.stringify(res === undefined ? null : res);
+  };
+
+  globalThis.__host_invoke_to_host = function (callId, method, args) {
+    Promise.resolve()
+      .then(() => globalThis.__host_invoke(method, args))
+      .then(
+        (json) => native.onInvokeSuccess(callId, json),
+        (err) => native.onInvokeError(callId, err && err.message ? String(err.message) : String(err))
+      );
+  };
+})();
+"""
