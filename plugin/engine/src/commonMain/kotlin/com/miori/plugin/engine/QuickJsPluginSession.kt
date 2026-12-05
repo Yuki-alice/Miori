@@ -18,6 +18,7 @@ import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaDetail
 import com.miori.core.model.MediaItem
 import com.miori.core.model.MediaType
+import com.miori.core.model.NovelContent
 import com.miori.core.model.ContractJson
 import com.miori.core.model.PluginException
 import com.miori.core.model.PageRequest
@@ -154,6 +155,12 @@ class QuickJsPluginSession private constructor(
         ContractJson.encodeToString(page),
         attempt.toString(),
         ContractJson.encodeToString(lastError),
+    )
+
+    suspend fun getNovelChapter(mediaId: String, chapterId: String): NovelContent = invokeJson(
+        "getNovelChapter",
+        ContractJson.encodeToString(mediaId),
+        ContractJson.encodeToString(chapterId),
     )
 
     suspend fun getComments(

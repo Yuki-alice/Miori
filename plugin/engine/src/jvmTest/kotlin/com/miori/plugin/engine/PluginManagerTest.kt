@@ -3,6 +3,8 @@ package com.miori.plugin.engine
 import com.miori.core.database.createInMemoryAppDatabase
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaType
+import com.miori.core.model.NovelBlock
+import com.miori.core.model.NovelContentFormat
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PostCommentRequest
 import com.miori.core.network.ManagedNetworkClient
@@ -49,7 +51,7 @@ class PluginManagerTest {
             assertEquals("科幻", tagRoute.query)
 
             val feeds = session.getFeeds()
-            assertEquals(2, feeds.size)
+            assertEquals(3, feeds.size)
             val completedFeed = session.loadFeed("completed_picks")
             assertEquals(1, completedFeed.items.size)
 
@@ -69,6 +71,24 @@ class PluginManagerTest {
 
             val comments = reloadedSession.getComments("demo-001", MediaType.COMIC, PageRequest())
             assertEquals("Saved in SQLite", comments.items.first().content)
+
+            // Verify novel chapter, chapter comments, and deep link resolution
+            val novel = reloadedSession.getNovelChapter("demo-novel-001", "nov-1")
+            assertEquals(NovelContentFormat.BLOCKS, novel.format)
+            val blocks = assertNotNull(novel.blocks)
+            assertTrue(blocks.any { it is NovelBlock.Heading })
+            assertTrue(blocks.any { it is NovelBlock.Image })
+
+            val chComments = reloadedSession.getChapterComments("demo-001", "ch-1")
+            assertTrue(chComments.items.isNotEmpty())
+
+            val deepComic = reloadedSession.resolveDeepLink("https://example.invalid/series/demo-001")
+            assertEquals("demo-001", deepComic?.mediaId)
+            assertEquals(MediaType.COMIC, deepComic?.mediaType)
+
+            val deepNovel = reloadedSession.resolveDeepLink("demo-novel-001")
+            assertEquals("demo-novel-001", deepNovel?.mediaId)
+            assertEquals(MediaType.NOVEL, deepNovel?.mediaType)
         } finally {
             manager.closeAll()
         }
