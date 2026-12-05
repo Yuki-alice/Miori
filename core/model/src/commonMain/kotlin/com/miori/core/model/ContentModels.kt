@@ -75,6 +75,13 @@ sealed interface ImageTransform {
     data class XorDecrypt(
         val keyHex: String,
     ) : ImageTransform
+
+    @Serializable
+    @SerialName("auto_crop_borders")
+    data class AutoCropBorders(
+        val tolerance: Int = 18,
+        val minRetainRatio: Double = 0.55,
+    ) : ImageTransform
 }
 
 @Serializable

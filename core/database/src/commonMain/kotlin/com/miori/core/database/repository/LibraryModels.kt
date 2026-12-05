@@ -38,6 +38,8 @@ enum class ChapterStorageType {
     REMOTE,
     DIRECTORY,
     ZIP_ARCHIVE,
+    EPUB,
+    TXT,
 }
 
 data class ReaderPreferences(
@@ -49,6 +51,36 @@ data class ReaderPreferences(
     val webtoonPaddingDp: Int = 0,
     val preloadPages: Int = 3,
     val keepScreenOn: Boolean = true,
+    val doublePageMode: Boolean = false,
+    val autoCropBorders: Boolean = false,
+    val volumeKeyPaging: Boolean = false,
+    val brightnessDim: Float = 0f,
+) {
+    companion object {
+        const val GLOBAL_SCOPE_ID = "__global__"
+    }
+}
+
+enum class NovelReadingMode(val label: String) {
+    SCROLL("上下滚动"),
+    PAGED("左右分页"),
+}
+
+enum class NovelTheme(val label: String) {
+    PAPER("宣纸"),
+    SEPIA("护眼"),
+    DARK("暗黑"),
+    AMOLED("纯黑"),
+}
+
+data class NovelPreferences(
+    val readingMode: NovelReadingMode = NovelReadingMode.SCROLL,
+    val fontSizeSp: Int = 18,
+    val lineHeightMultiplier: Float = 1.6f,
+    val paragraphSpacingDp: Int = 12,
+    val paddingHorizontalDp: Int = 20,
+    val firstLineIndent: Boolean = true,
+    val theme: NovelTheme = NovelTheme.PAPER,
 ) {
     companion object {
         const val GLOBAL_SCOPE_ID = "__global__"
@@ -178,6 +210,7 @@ data class DownloadCacheSummary(
 data class UpdateTimelineRecord(
     val mediaId: String,
     val sourceId: String,
+    val mediaType: MediaType = MediaType.COMIC,
     val mediaTitle: String,
     val mediaCoverUri: String?,
     val mediaCoverRequest: ImageRequest? = null,
@@ -201,6 +234,7 @@ data class RemoteSyncResult(
 
 data class LocalComicUpsertPayload(
     val externalId: String,
+    val mediaType: MediaType = MediaType.COMIC,
     val title: String,
     val subtitle: String? = null,
     val coverUri: String? = null,

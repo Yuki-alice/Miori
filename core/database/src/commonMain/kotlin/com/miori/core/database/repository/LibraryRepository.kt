@@ -6,6 +6,7 @@ import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.miori.core.database.AppDatabase
 import com.miori.core.database.Chapter
 import com.miori.core.database.Local_root
+import com.miori.core.database.Novel_preference
 import com.miori.core.database.Reader_preference
 import com.miori.core.database.SelectAllCategories
 import com.miori.core.database.SelectHistoryWithMediaAndChapter
@@ -230,7 +231,7 @@ class LibraryRepository(
                     id = mediaId,
                     source_id = "local",
                     external_id = comic.externalId,
-                    media_type = MediaType.COMIC.name,
+                    media_type = comic.mediaType.name,
                     title = comic.title,
                     subtitle = comic.subtitle,
                     cover_uri = comic.coverUri,
@@ -292,6 +293,75 @@ class LibraryRepository(
             queries.updateRootScannedAt(last_scanned_at = now, id = rootId)
         }
     }
+
+    /**
+     * Upserts a standalone local comic or novel without tying its lifetime to a scanned folder root.
+     */
+    suspend fun upsertLocalMedia(payload: LocalComicUpsertPayload): LibraryMediaRecord =
+        withContext(ioDispatcher) {
+            val now = nowMillis()
+            val mediaId = database.transactionWithResult {
+                val existingMedia = queries.selectMediaByExternalKey("local", payload.externalId).executeAsOneOrNull()
+                val resolvedId = existingMedia?.id ?: stableId("local", payload.externalId)
+                queries.upsertMedia(
+                    id = resolvedId,
+                    source_id = "local",
+                    external_id = payload.externalId,
+                    media_type = payload.mediaType.name,
+                    title = payload.title,
+                    subtitle = payload.subtitle,
+                    cover_uri = payload.coverUri,
+                    authors_json = ContractJson.encodeToString(payload.authors),
+                    tags_json = ContractJson.encodeToString(payload.tags),
+                    tag_groups_json = ContractJson.encodeToString(payload.tagGroups),
+                    description = payload.description,
+                    status = payload.status.name,
+                    in_library = existingMedia?.in_library ?: 1L,
+                    added_at = existingMedia?.added_at ?: now,
+                    updated_at = now,
+                    last_read_at = existingMedia?.last_read_at,
+                    local_path = payload.localPath,
+                    local_root_id = null,
+                    cover_request_json = null,
+                )
+
+                val existingChapters = queries.selectChaptersByMediaId(resolvedId).executeAsList()
+                val existingByExternal = existingChapters.associateBy { it.external_id }
+                val activeChapterIds = HashSet<String>(payload.chapters.size)
+
+                for (ch in payload.chapters) {
+                    val prev = existingByExternal[ch.externalId]
+                    val chapterId = prev?.id ?: stableId(resolvedId, ch.externalId)
+                    activeChapterIds.add(chapterId)
+                    queries.upsertChapter(
+                        id = chapterId,
+                        media_id = resolvedId,
+                        external_id = ch.externalId,
+                        title = ch.title,
+                        group_name = ch.groupName,
+                        chapter_number = ch.chapterNumber,
+                        published_at = prev?.published_at,
+                        scanlator = prev?.scanlator,
+                        page_count = ch.pageCount.toLong(),
+                        sort_index = ch.sortIndex.toLong(),
+                        last_page_read = prev?.last_page_read ?: 0L,
+                        is_read = prev?.is_read ?: 0L,
+                        read_at = prev?.read_at,
+                        local_path = ch.localPath,
+                        storage_type = ch.storageType.name,
+                        discovered_at = prev?.discovered_at ?: now,
+                    )
+                }
+
+                for (old in existingChapters) {
+                    if (old.id !in activeChapterIds) {
+                        queries.deleteChapterById(old.id)
+                    }
+                }
+                resolvedId
+            }
+            queries.selectMediaById(mediaId).executeAsOne().toRecord()
+        }
 
     suspend fun upsertRemoteMediaDetail(
         sourceId: String,
@@ -423,6 +493,21 @@ class LibraryRepository(
         )
     }
 
+    suspend fun setChaptersRead(chapterIds: List<String>, isRead: Boolean) = withContext(ioDispatcher) {
+        if (chapterIds.isEmpty()) return@withContext
+        val flag = if (isRead) 1L else 0L
+        val readAt = if (isRead) nowMillis() else null
+        database.transaction {
+            chapterIds.forEach { chapterId ->
+                queries.markChapterRead(
+                    is_read = flag,
+                    read_at = readAt,
+                    id = chapterId,
+                )
+            }
+        }
+    }
+
     fun observeReaderPreferences(mediaId: String? = null): Flow<Pair<ReaderPreferences, Boolean>> {
         val globalFlow = queries.selectPreferenceByScope(ReaderPreferences.GLOBAL_SCOPE_ID)
             .asFlow()
@@ -466,12 +551,67 @@ class LibraryRepository(
             webtoon_padding_dp = prefs.webtoonPaddingDp.toLong(),
             preload_pages = prefs.preloadPages.toLong(),
             keep_screen_on = if (prefs.keepScreenOn) 1L else 0L,
+            double_page_mode = if (prefs.doublePageMode) 1L else 0L,
+            auto_crop_borders = if (prefs.autoCropBorders) 1L else 0L,
+            volume_key_paging = if (prefs.volumeKeyPaging) 1L else 0L,
+            brightness_dim = prefs.brightnessDim.toDouble(),
         )
     }
 
     suspend fun clearPerComicPreferences(mediaId: String) = withContext(ioDispatcher) {
         if (mediaId != ReaderPreferences.GLOBAL_SCOPE_ID) {
             queries.deletePreferenceByScope(mediaId)
+        }
+    }
+
+    fun observeNovelPreferences(mediaId: String? = null): Flow<Pair<NovelPreferences, Boolean>> {
+        val globalFlow = queries.selectNovelPreferenceByScope(NovelPreferences.GLOBAL_SCOPE_ID)
+            .asFlow()
+            .mapToOneOrNull(ioDispatcher)
+        if (mediaId == null) {
+            return globalFlow.map { row -> (row?.toPrefs() ?: NovelPreferences()) to false }
+        }
+        val mediaFlow = queries.selectNovelPreferenceByScope(mediaId)
+            .asFlow()
+            .mapToOneOrNull(ioDispatcher)
+        return combine(globalFlow, mediaFlow) { globalRow, mediaRow ->
+            if (mediaRow != null) {
+                mediaRow.toPrefs() to true
+            } else {
+                (globalRow?.toPrefs() ?: NovelPreferences()) to false
+            }
+        }
+    }
+
+    suspend fun getNovelPreferences(mediaId: String? = null): Pair<NovelPreferences, Boolean> =
+        withContext(ioDispatcher) {
+            if (mediaId != null) {
+                val perBook = queries.selectNovelPreferenceByScope(mediaId).executeAsOneOrNull()
+                if (perBook != null) return@withContext perBook.toPrefs() to true
+            }
+            val global = queries.selectNovelPreferenceByScope(NovelPreferences.GLOBAL_SCOPE_ID).executeAsOneOrNull()
+            (global?.toPrefs() ?: NovelPreferences()) to false
+        }
+
+    suspend fun saveNovelPreferences(
+        scopeId: String,
+        prefs: NovelPreferences,
+    ) = withContext(ioDispatcher) {
+        queries.upsertNovelPreference(
+            scope_id = scopeId,
+            reading_mode = prefs.readingMode.name,
+            font_size_sp = prefs.fontSizeSp.toLong(),
+            line_height_mult = prefs.lineHeightMultiplier.toDouble(),
+            paragraph_spacing_dp = prefs.paragraphSpacingDp.toLong(),
+            padding_horizontal_dp = prefs.paddingHorizontalDp.toLong(),
+            first_line_indent = if (prefs.firstLineIndent) 1L else 0L,
+            theme = prefs.theme.name,
+        )
+    }
+
+    suspend fun clearPerBookNovelPreferences(mediaId: String) = withContext(ioDispatcher) {
+        if (mediaId != NovelPreferences.GLOBAL_SCOPE_ID) {
+            queries.deleteNovelPreferenceByScope(mediaId)
         }
     }
 
@@ -621,6 +761,7 @@ private fun SelectAllCategories.toRecord() = CategoryRecord(
 private fun SelectUpdateTimeline.toRecord() = UpdateTimelineRecord(
     mediaId = media_id,
     sourceId = source_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
     mediaTitle = media_title,
     mediaCoverUri = media_cover_uri,
     mediaCoverRequest = media_cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
@@ -680,6 +821,20 @@ private fun Reader_preference.toPrefs() = ReaderPreferences(
     webtoonPaddingDp = webtoon_padding_dp.toInt(),
     preloadPages = preload_pages.toInt(),
     keepScreenOn = keep_screen_on == 1L,
+    doublePageMode = double_page_mode == 1L,
+    autoCropBorders = auto_crop_borders == 1L,
+    volumeKeyPaging = volume_key_paging == 1L,
+    brightnessDim = brightness_dim.toFloat().coerceIn(0f, 0.85f),
+)
+
+private fun Novel_preference.toPrefs() = NovelPreferences(
+    readingMode = parseEnumOrDefault(reading_mode, NovelReadingMode.SCROLL),
+    fontSizeSp = font_size_sp.toInt().coerceIn(12, 36),
+    lineHeightMultiplier = line_height_mult.toFloat().coerceIn(1.1f, 2.5f),
+    paragraphSpacingDp = paragraph_spacing_dp.toInt().coerceIn(0, 48),
+    paddingHorizontalDp = padding_horizontal_dp.toInt().coerceIn(8, 64),
+    firstLineIndent = first_line_indent == 1L,
+    theme = parseEnumOrDefault(theme, NovelTheme.PAPER),
 )
 
 private inline fun <reified T : Enum<T>> parseEnumOrDefault(raw: String, fallback: T): T =

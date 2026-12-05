@@ -116,7 +116,7 @@ class CategoryAndDownloadRepositoryTest {
     }
 
     @Test
-    fun `schema migrates cleanly from v1 to v3`() {
+    fun `schema migrates cleanly from v1 to v4`() {
         val driver = JdbcSqliteDriver(
             url = JdbcSqliteDriver.IN_MEMORY,
             properties = Properties().apply { put("foreign_keys", "true") },
@@ -126,13 +126,15 @@ class CategoryAndDownloadRepositoryTest {
         driver.execute(null, "CREATE TABLE category (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL UNIQUE, sort_order INTEGER NOT NULL DEFAULT 0);", 0)
         driver.execute(null, "CREATE TABLE media_category (media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE, category_id TEXT NOT NULL REFERENCES category(id) ON DELETE CASCADE, PRIMARY KEY(media_id, category_id));", 0)
         driver.execute(null, "CREATE TABLE chapter (id TEXT NOT NULL PRIMARY KEY, media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE, external_id TEXT NOT NULL, title TEXT NOT NULL, group_name TEXT, chapter_number REAL, published_at INTEGER, scanlator TEXT, page_count INTEGER NOT NULL DEFAULT 0, sort_index INTEGER NOT NULL DEFAULT 0, last_page_read INTEGER NOT NULL DEFAULT 0, is_read INTEGER NOT NULL DEFAULT 0, read_at INTEGER, local_path TEXT, storage_type TEXT NOT NULL DEFAULT 'DIRECTORY', UNIQUE(media_id, external_id));", 0)
+        driver.execute(null, "CREATE TABLE reader_preference (scope_id TEXT NOT NULL PRIMARY KEY, reading_mode TEXT NOT NULL DEFAULT 'LTR', scale_type TEXT NOT NULL DEFAULT 'FIT_SCREEN', background_theme TEXT NOT NULL DEFAULT 'BLACK', tap_zone_mode TEXT NOT NULL DEFAULT 'EDGE', show_page_number INTEGER NOT NULL DEFAULT 1, webtoon_padding_dp INTEGER NOT NULL DEFAULT 0, preload_pages INTEGER NOT NULL DEFAULT 3, keep_screen_on INTEGER NOT NULL DEFAULT 1);", 0)
         driver.execute(null, "PRAGMA user_version = 1;", 0)
 
         AppDatabase.Schema.migrate(driver, 1L, AppDatabase.Schema.version)
         driver.execute(null, "PRAGMA user_version = ${AppDatabase.Schema.version};", 0)
 
         val db = AppDatabase(driver)
-        assertEquals(3L, AppDatabase.Schema.version)
+        assertEquals(4L, AppDatabase.Schema.version)
         assertTrue(db.appDatabaseQueries.selectAllDownloads().executeAsList().isEmpty())
+        assertTrue(db.appDatabaseQueries.selectAllAppSettings().executeAsList().isEmpty())
     }
 }

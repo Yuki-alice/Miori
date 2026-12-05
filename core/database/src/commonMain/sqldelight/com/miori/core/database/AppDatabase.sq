@@ -93,7 +93,27 @@ CREATE TABLE IF NOT EXISTS reader_preference (
     show_page_number INTEGER NOT NULL DEFAULT 1,
     webtoon_padding_dp INTEGER NOT NULL DEFAULT 0,
     preload_pages INTEGER NOT NULL DEFAULT 3,
-    keep_screen_on INTEGER NOT NULL DEFAULT 1
+    keep_screen_on INTEGER NOT NULL DEFAULT 1,
+    double_page_mode INTEGER NOT NULL DEFAULT 0,
+    auto_crop_borders INTEGER NOT NULL DEFAULT 0,
+    volume_key_paging INTEGER NOT NULL DEFAULT 0,
+    brightness_dim REAL NOT NULL DEFAULT 0.0
+);
+
+CREATE TABLE IF NOT EXISTS app_setting (
+    key TEXT NOT NULL PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS novel_preference (
+    scope_id TEXT NOT NULL PRIMARY KEY,
+    reading_mode TEXT NOT NULL DEFAULT 'SCROLL',
+    font_size_sp INTEGER NOT NULL DEFAULT 18,
+    line_height_mult REAL NOT NULL DEFAULT 1.6,
+    paragraph_spacing_dp INTEGER NOT NULL DEFAULT 12,
+    padding_horizontal_dp INTEGER NOT NULL DEFAULT 20,
+    first_line_indent INTEGER NOT NULL DEFAULT 1,
+    theme TEXT NOT NULL DEFAULT 'PAPER'
 );
 
 CREATE TABLE IF NOT EXISTS plugin_repo (
@@ -321,12 +341,42 @@ upsertPreference:
 INSERT OR REPLACE INTO reader_preference(
     scope_id, reading_mode, scale_type, background_theme,
     tap_zone_mode, show_page_number, webtoon_padding_dp,
-    preload_pages, keep_screen_on
+    preload_pages, keep_screen_on, double_page_mode,
+    auto_crop_borders, volume_key_paging, brightness_dim
 )
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deletePreferenceByScope:
 DELETE FROM reader_preference WHERE scope_id = ?;
+
+-- ============================================================================
+-- App Settings & Novel Preferences Queries
+-- ============================================================================
+
+selectAllAppSettings:
+SELECT * FROM app_setting;
+
+selectAppSetting:
+SELECT value FROM app_setting WHERE key = ?;
+
+upsertAppSetting:
+INSERT OR REPLACE INTO app_setting(key, value) VALUES (?, ?);
+
+deleteAppSetting:
+DELETE FROM app_setting WHERE key = ?;
+
+selectNovelPreferenceByScope:
+SELECT * FROM novel_preference WHERE scope_id = ?;
+
+upsertNovelPreference:
+INSERT OR REPLACE INTO novel_preference(
+    scope_id, reading_mode, font_size_sp, line_height_mult,
+    paragraph_spacing_dp, padding_horizontal_dp, first_line_indent, theme
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+
+deleteNovelPreferenceByScope:
+DELETE FROM novel_preference WHERE scope_id = ?;
 
 -- ============================================================================
 -- Plugin Repository & Source Management Queries
@@ -478,6 +528,7 @@ selectUpdateTimeline:
 SELECT
     m.id AS media_id,
     m.source_id AS source_id,
+    m.media_type AS media_type,
     m.title AS media_title,
     m.cover_uri AS media_cover_uri,
     m.cover_request_json AS media_cover_request_json,
