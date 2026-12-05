@@ -303,7 +303,11 @@ class QuickJsPluginSession private constructor(
                 asyncFunction("httpRequest") { args ->
                     val reqJson = args[0] as String
                     val options = ContractJson.decodeFromString<HttpRequestOptions>(reqJson)
-                    val res = http.request(options)
+                    val res = try {
+                        http.request(options)
+                    } catch (ex: PluginException) {
+                        throw RuntimeException(encodePluginException(ex), ex)
+                    }
                     ContractJson.encodeToString(res)
                 }
                 asyncFunction("httpGetCookies") { args ->
@@ -374,6 +378,18 @@ class QuickJsPluginSession private constructor(
                     }
                 }
             }
+        }
+
+        private fun encodePluginException(ex: PluginException): String = when (ex.code) {
+            PluginErrorCode.CHALLENGE_REQUIRED ->
+                "PLUGIN_ERR::CHALLENGE_REQUIRED::${ex.challengeUrl.orEmpty()}|${ex.message}"
+            PluginErrorCode.AUTH_EXPIRED ->
+                "PLUGIN_ERR::AUTH_EXPIRED::${ex.message}"
+            PluginErrorCode.RATE_LIMITED ->
+                "PLUGIN_ERR::RATE_LIMITED::${ex.retryAfterMs?.toString().orEmpty()}"
+            PluginErrorCode.NETWORK_ERROR ->
+                "PLUGIN_ERR::NETWORK_ERROR::${ex.message}"
+            else -> ex.message
         }
     }
 }
