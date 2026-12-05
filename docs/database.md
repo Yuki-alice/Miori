@@ -7,7 +7,7 @@ Persistence uses **SQLDelight `2.4.1`** with SQLite 3.18 dialect (`minSdk 26`).
 - **Foreign keys**: `PRAGMA foreign_keys = ON;` enforced on both platforms.
 - **Schema files**:
   - Current schema & queries: [AppDatabase.sq](../core/database/src/commonMain/sqldelight/com/miori/core/database/AppDatabase.sq)
-  - Incremental migrations: [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm), [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm)
+  - Incremental migrations: [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm), [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm), [3.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/3.sqm)
 
 ---
 
@@ -99,6 +99,26 @@ erDiagram
         TEXT background_theme
         TEXT tap_zone_mode
         INTEGER preload_pages
+        INTEGER double_page_mode
+        INTEGER auto_crop_borders
+        INTEGER volume_key_paging
+        REAL brightness_dim
+    }
+
+    novel_preference {
+        TEXT scope_id PK
+        TEXT reading_mode
+        INTEGER font_size_sp
+        REAL line_height_mult
+        INTEGER paragraph_spacing_dp
+        INTEGER padding_horizontal_dp
+        INTEGER first_line_indent
+        TEXT theme
+    }
+
+    app_setting {
+        TEXT key PK
+        TEXT value
     }
 
     plugin_repo {
@@ -135,15 +155,18 @@ erDiagram
 | **v1** | *(initial)* | `local_root`, `media`, `category`, `media_category`, `chapter`, `reading_history`, `reader_preference` |
 | **v2** | [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm) | Added `media.cover_request_json`, `plugin_repo`, `installed_plugin`, `plugin_kv` |
 | **v3** | [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm) | Added `chapter.discovered_at` and `chapter_download` |
+| **v4** | [3.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/3.sqm) | Added `reader_preference` double-page/crop/volume/dim columns, `app_setting`, and `novel_preference` |
 
 ---
 
 ## 3. Repositories & Semantics
 
 - **`LibraryRepository`** ([LibraryRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/LibraryRepository.kt)):
-  - Local rescan (`syncLocalRootComics`) runs inside one transaction and preserves `last_page_read`, `is_read`, `read_at`, `in_library`, and `discovered_at`.
+  - Local rescan (`syncLocalRootComics`, `upsertLocalMedia`) runs inside transactions and preserves `last_page_read`, `is_read`, `read_at`, `in_library`, and `discovered_at`.
   - Remote sync (`syncRemoteMediaDetail`) sets `in_library = 0` for newly browsed remote media, preserves `in_library = 1` if bookmarked, preserves `discovered_at` on existing chapters, and returns newly added `newChapters` for updates tracking.
-  - Preferences fall back cleanly from `scope_id = mediaId` (per-comic override) to `scope_id = "__global__"`.
+  - Supports batch chapter read toggling (`setChaptersRead`) and falls back cleanly from `scope_id = mediaId` to `scope_id = "__global__"` for both comic `reader_preference` and `novel_preference`.
+- **`AppSettingsRepository`** ([AppSettingsRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/AppSettingsRepository.kt)):
+  - Mutex-guarded reactive KV store backed by `app_setting` for global app theme (`SYSTEM` / `LIGHT` / `DARK` / `AMOLED_DARK`), library display preferences, incognito mode, NSFW filter, and cache/update policies.
 - **`PluginRepository`** ([PluginRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/PluginRepository.kt)):
   - Persists repo subscriptions, plugin bundles, settings (`settings_json`), and per-plugin key-value storage (`plugin_kv`, partitioned by `is_secret`), preserving `enabled` and `settings_json` across plugin upgrades.
 - **`DownloadRepository`** ([DownloadRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/DownloadRepository.kt)):
