@@ -1,7 +1,10 @@
 package com.miori.core.database.repository
 
+import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
+import com.miori.core.model.PluginManifest
+import kotlinx.serialization.json.JsonElement
 
 enum class ReadingMode(val label: String) {
     LTR("从左到右"),
@@ -68,6 +71,7 @@ data class LibraryMediaRecord(
     val title: String,
     val subtitle: String?,
     val coverUri: String?,
+    val coverRequest: ImageRequest? = null,
     val authors: List<String>,
     val tags: List<String>,
     val tagGroups: Map<String, List<String>>,
@@ -106,6 +110,7 @@ data class HistoryRecord(
     val chapterId: String,
     val mediaTitle: String,
     val mediaCoverUri: String?,
+    val mediaCoverRequest: ImageRequest? = null,
     val mediaType: MediaType,
     val sourceId: String,
     val chapterTitle: String,
@@ -113,6 +118,25 @@ data class HistoryRecord(
     val lastPage: Int,
     val totalPages: Int,
     val readAt: Long,
+)
+
+data class PluginRepoRecord(
+    val id: String,
+    val url: String,
+    val name: String,
+    val addedAt: Long,
+    val lastSyncedAt: Long?,
+)
+
+data class InstalledPluginRecord(
+    val manifest: PluginManifest,
+    val repoUrl: String?,
+    val scriptUrl: String?,
+    val scriptCode: String,
+    val settingsJson: Map<String, JsonElement> = emptyMap(),
+    val enabled: Boolean = true,
+    val installedAt: Long,
+    val updatedAt: Long,
 )
 
 data class LocalComicUpsertPayload(

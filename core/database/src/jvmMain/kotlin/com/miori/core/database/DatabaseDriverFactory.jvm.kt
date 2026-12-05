@@ -47,5 +47,8 @@ private fun initializeSchemaIfNeeded(driver: SqlDriver) {
     if (version == 0L) {
         AppDatabase.Schema.create(driver)
         driver.execute(null, "PRAGMA user_version = ${AppDatabase.Schema.version};", 0)
+    } else if (version < AppDatabase.Schema.version) {
+        AppDatabase.Schema.migrate(driver, version, AppDatabase.Schema.version)
+        driver.execute(null, "PRAGMA user_version = ${AppDatabase.Schema.version};", 0)
     }
 }

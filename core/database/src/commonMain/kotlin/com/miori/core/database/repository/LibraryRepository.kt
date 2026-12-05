@@ -9,8 +9,11 @@ import com.miori.core.database.Local_root
 import com.miori.core.database.Reader_preference
 import com.miori.core.database.SelectHistoryWithMediaAndChapter
 import com.miori.core.database.SelectLibraryMedia
+import com.miori.core.database.SelectMediaByExternalKeyWithCounts
 import com.miori.core.database.SelectMediaById
 import com.miori.core.model.ContractJson
+import com.miori.core.model.ImageRequest
+import com.miori.core.model.MediaDetail
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
 import kotlinx.coroutines.CoroutineDispatcher
@@ -81,6 +84,17 @@ class LibraryRepository(
         queries.selectMediaById(mediaId).executeAsOneOrNull()?.toRecord()
     }
 
+    suspend fun getMediaByExternalKey(sourceId: String, externalId: String): LibraryMediaRecord? =
+        withContext(ioDispatcher) {
+            queries.selectMediaByExternalKeyWithCounts(sourceId, externalId)
+                .executeAsOneOrNull()
+                ?.toRecord()
+        }
+
+    suspend fun setInLibrary(mediaId: String, inLibrary: Boolean) = withContext(ioDispatcher) {
+        queries.updateInLibrary(in_library = if (inLibrary) 1L else 0L, id = mediaId)
+    }
+
     fun observeChapters(mediaId: String): Flow<List<ChapterRecord>> =
         queries.selectChaptersByMediaId(mediaId)
             .asFlow()
@@ -144,6 +158,7 @@ class LibraryRepository(
                     last_read_at = existingMedia?.last_read_at,
                     local_path = comic.localPath,
                     local_root_id = rootId,
+                    cover_request_json = null,
                 )
 
                 val existingChapters = queries.selectChaptersByMediaId(mediaId).executeAsList()
@@ -188,6 +203,80 @@ class LibraryRepository(
             }
             queries.updateRootScannedAt(last_scanned_at = now, id = rootId)
         }
+    }
+
+    /**
+     * Upserts remote media metadata and chapter list into the local database inside a single
+     * transaction, preserving `in_library` bookmark status and chapter reading progress.
+     */
+    suspend fun upsertRemoteMediaDetail(
+        sourceId: String,
+        detail: MediaDetail,
+    ): LibraryMediaRecord = withContext(ioDispatcher) {
+        val now = nowMillis()
+        val mediaId = database.transactionWithResult {
+            val existingMedia = queries.selectMediaByExternalKey(sourceId, detail.id).executeAsOneOrNull()
+            val resolvedId = existingMedia?.id ?: stableId("remote", "$sourceId::${detail.id}")
+            val mergedAuthors = (detail.authors + detail.artists).distinct()
+            val coverJson = detail.cover?.let { ContractJson.encodeToString(it) }
+
+            queries.upsertMedia(
+                id = resolvedId,
+                source_id = sourceId,
+                external_id = detail.id,
+                media_type = detail.mediaType.name,
+                title = detail.title,
+                subtitle = detail.subtitle,
+                cover_uri = detail.cover?.url,
+                authors_json = ContractJson.encodeToString(mergedAuthors),
+                tags_json = ContractJson.encodeToString(detail.tags),
+                tag_groups_json = ContractJson.encodeToString(detail.tagGroups),
+                description = detail.description,
+                status = detail.status.name,
+                in_library = existingMedia?.in_library ?: 0L,
+                added_at = existingMedia?.added_at ?: now,
+                updated_at = detail.updatedAt ?: now,
+                last_read_at = existingMedia?.last_read_at,
+                local_path = null,
+                local_root_id = null,
+                cover_request_json = coverJson,
+            )
+
+            val existingChapters = queries.selectChaptersByMediaId(resolvedId).executeAsList()
+            val existingByExternal = existingChapters.associateBy { it.external_id }
+            val activeChapterIds = HashSet<String>(detail.chapters.size)
+
+            detail.chapters.forEachIndexed { index, ch ->
+                val prev = existingByExternal[ch.id]
+                val chapterId = prev?.id ?: stableId(resolvedId, ch.id)
+                activeChapterIds.add(chapterId)
+                queries.upsertChapter(
+                    id = chapterId,
+                    media_id = resolvedId,
+                    external_id = ch.id,
+                    title = ch.title,
+                    group_name = ch.group,
+                    chapter_number = ch.number,
+                    published_at = ch.publishedAt,
+                    scanlator = ch.scanlator,
+                    page_count = (ch.pageCount ?: prev?.page_count?.toInt() ?: 0).toLong(),
+                    sort_index = index.toLong(),
+                    last_page_read = prev?.last_page_read ?: 0L,
+                    is_read = prev?.is_read ?: 0L,
+                    read_at = prev?.read_at,
+                    local_path = null,
+                    storage_type = ChapterStorageType.REMOTE.name,
+                )
+            }
+
+            for (old in existingChapters) {
+                if (old.id !in activeChapterIds) {
+                    queries.deleteChapterById(old.id)
+                }
+            }
+            resolvedId
+        }
+        queries.selectMediaById(mediaId).executeAsOne().toRecord()
     }
 
     suspend fun saveReadingProgress(
@@ -303,6 +392,7 @@ private fun SelectLibraryMedia.toRecord() = LibraryMediaRecord(
     title = title,
     subtitle = subtitle,
     coverUri = cover_uri,
+    coverRequest = cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
     authors = decodeJsonOrDefault(authors_json, emptyList()),
     tags = decodeJsonOrDefault(tags_json, emptyList()),
     tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
@@ -326,6 +416,31 @@ private fun SelectMediaById.toRecord() = LibraryMediaRecord(
     title = title,
     subtitle = subtitle,
     coverUri = cover_uri,
+    coverRequest = cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
+    authors = decodeJsonOrDefault(authors_json, emptyList()),
+    tags = decodeJsonOrDefault(tags_json, emptyList()),
+    tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
+    description = description,
+    status = parseEnumOrDefault(status, MediaStatus.UNKNOWN),
+    inLibrary = in_library == 1L,
+    addedAt = added_at,
+    updatedAt = updated_at,
+    lastReadAt = last_read_at,
+    localPath = local_path,
+    localRootId = local_root_id,
+    totalChapters = total_chapters,
+    unreadChapters = unread_chapters,
+)
+
+private fun SelectMediaByExternalKeyWithCounts.toRecord() = LibraryMediaRecord(
+    id = id,
+    sourceId = source_id,
+    externalId = external_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    title = title,
+    subtitle = subtitle,
+    coverUri = cover_uri,
+    coverRequest = cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
     authors = decodeJsonOrDefault(authors_json, emptyList()),
     tags = decodeJsonOrDefault(tags_json, emptyList()),
     tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
@@ -364,6 +479,7 @@ private fun SelectHistoryWithMediaAndChapter.toRecord() = HistoryRecord(
     chapterId = chapter_id,
     mediaTitle = media_title,
     mediaCoverUri = media_cover_uri,
+    mediaCoverRequest = media_cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
     mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
     sourceId = source_id,
     chapterTitle = chapter_title,

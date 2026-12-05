@@ -1,4 +1,4 @@
--- Miori Unified Offline-First Schema (Comics + Future Novels)
+-- Unified Offline-First Schema (Comics, Plugins & Future Novels)
 
 CREATE TABLE IF NOT EXISTS local_root (
     id TEXT NOT NULL PRIMARY KEY,
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS media (
     last_read_at INTEGER,
     local_path TEXT,
     local_root_id TEXT REFERENCES local_root(id) ON DELETE CASCADE,
+    cover_request_json TEXT,
     UNIQUE(source_id, external_id)
 );
 
@@ -82,6 +83,45 @@ CREATE TABLE IF NOT EXISTS reader_preference (
     keep_screen_on INTEGER NOT NULL DEFAULT 1
 );
 
+CREATE TABLE IF NOT EXISTS plugin_repo (
+    id TEXT NOT NULL PRIMARY KEY,
+    url TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    added_at INTEGER NOT NULL,
+    last_synced_at INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS installed_plugin (
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    api_version INTEGER NOT NULL DEFAULT 1,
+    min_app_version TEXT NOT NULL DEFAULT '0.1.0',
+    lang TEXT NOT NULL DEFAULT 'zh-CN',
+    media_types_json TEXT NOT NULL DEFAULT '["comic"]',
+    nsfw INTEGER NOT NULL DEFAULT 0,
+    base_urls_json TEXT NOT NULL DEFAULT '[]',
+    icon_url TEXT,
+    description TEXT,
+    capabilities_json TEXT NOT NULL DEFAULT '[]',
+    rate_limit_json TEXT,
+    repo_url TEXT,
+    script_url TEXT,
+    script_code TEXT NOT NULL,
+    settings_json TEXT NOT NULL DEFAULT '{}',
+    enabled INTEGER NOT NULL DEFAULT 1,
+    installed_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS plugin_kv (
+    plugin_id TEXT NOT NULL REFERENCES installed_plugin(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    is_secret INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(plugin_id, key, is_secret)
+);
+
 -- ============================================================================
 -- Local Root Queries
 -- ============================================================================
@@ -128,15 +168,23 @@ WHERE m.id = ?;
 selectMediaByExternalKey:
 SELECT * FROM media WHERE source_id = ? AND external_id = ?;
 
+selectMediaByExternalKeyWithCounts:
+SELECT
+    m.*,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 0) AS unread_chapters
+FROM media m
+WHERE m.source_id = ? AND m.external_id = ?;
+
 upsertMedia {
     INSERT OR IGNORE INTO media(
         id, source_id, external_id, media_type, title, subtitle, cover_uri,
         authors_json, tags_json, tag_groups_json, description, status,
-        in_library, added_at, updated_at, last_read_at, local_path, local_root_id
+        in_library, added_at, updated_at, last_read_at, local_path, local_root_id, cover_request_json
     )
     VALUES (:id, :source_id, :external_id, :media_type, :title, :subtitle, :cover_uri,
             :authors_json, :tags_json, :tag_groups_json, :description, :status,
-            :in_library, :added_at, :updated_at, :last_read_at, :local_path, :local_root_id);
+            :in_library, :added_at, :updated_at, :last_read_at, :local_path, :local_root_id, :cover_request_json);
     UPDATE media SET
         title = :title,
         subtitle = :subtitle,
@@ -148,7 +196,8 @@ upsertMedia {
         status = :status,
         updated_at = :updated_at,
         local_path = :local_path,
-        local_root_id = :local_root_id
+        local_root_id = :local_root_id,
+        cover_request_json = :cover_request_json
     WHERE source_id = :source_id AND external_id = :external_id;
 }
 
@@ -228,6 +277,7 @@ SELECT
     h.read_at,
     m.title AS media_title,
     m.cover_uri AS media_cover_uri,
+    m.cover_request_json AS media_cover_request_json,
     m.media_type AS media_type,
     m.source_id AS source_id,
     c.title AS chapter_title,
@@ -264,3 +314,87 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 deletePreferenceByScope:
 DELETE FROM reader_preference WHERE scope_id = ?;
+
+-- ============================================================================
+-- Plugin Repository & Source Management Queries
+-- ============================================================================
+
+selectAllPluginRepos:
+SELECT * FROM plugin_repo ORDER BY added_at DESC;
+
+upsertPluginRepo {
+    INSERT OR IGNORE INTO plugin_repo(id, url, name, added_at, last_synced_at)
+    VALUES (:id, :url, :name, :added_at, :last_synced_at);
+    UPDATE plugin_repo
+    SET name = :name,
+        last_synced_at = COALESCE(:last_synced_at, last_synced_at)
+    WHERE url = :url;
+}
+
+updatePluginRepoSynced:
+UPDATE plugin_repo SET last_synced_at = ?, name = ? WHERE id = ?;
+
+deletePluginRepoById:
+DELETE FROM plugin_repo WHERE id = ?;
+
+selectAllPlugins:
+SELECT * FROM installed_plugin ORDER BY name COLLATE NOCASE ASC;
+
+selectEnabledPlugins:
+SELECT * FROM installed_plugin WHERE enabled = 1 ORDER BY name COLLATE NOCASE ASC;
+
+selectPluginById:
+SELECT * FROM installed_plugin WHERE id = ?;
+
+upsertPlugin {
+    INSERT OR IGNORE INTO installed_plugin(
+        id, name, version, api_version, min_app_version, lang, media_types_json, nsfw,
+        base_urls_json, icon_url, description, capabilities_json, rate_limit_json,
+        repo_url, script_url, script_code, settings_json, enabled, installed_at, updated_at
+    )
+    VALUES (
+        :id, :name, :version, :api_version, :min_app_version, :lang, :media_types_json, :nsfw,
+        :base_urls_json, :icon_url, :description, :capabilities_json, :rate_limit_json,
+        :repo_url, :script_url, :script_code, :settings_json, :enabled, :installed_at, :updated_at
+    );
+    UPDATE installed_plugin SET
+        name = :name,
+        version = :version,
+        api_version = :api_version,
+        min_app_version = :min_app_version,
+        lang = :lang,
+        media_types_json = :media_types_json,
+        nsfw = :nsfw,
+        base_urls_json = :base_urls_json,
+        icon_url = :icon_url,
+        description = :description,
+        capabilities_json = :capabilities_json,
+        rate_limit_json = :rate_limit_json,
+        repo_url = COALESCE(:repo_url, repo_url),
+        script_url = COALESCE(:script_url, script_url),
+        script_code = :script_code,
+        updated_at = :updated_at
+    WHERE id = :id;
+}
+
+updatePluginEnabled:
+UPDATE installed_plugin SET enabled = ?, updated_at = ? WHERE id = ?;
+
+updatePluginSettings:
+UPDATE installed_plugin SET settings_json = ?, updated_at = ? WHERE id = ?;
+
+deletePluginById:
+DELETE FROM installed_plugin WHERE id = ?;
+
+selectPluginKv:
+SELECT value FROM plugin_kv WHERE plugin_id = ? AND key = ? AND is_secret = ?;
+
+upsertPluginKv:
+INSERT OR REPLACE INTO plugin_kv(plugin_id, key, value, is_secret)
+VALUES (?, ?, ?, ?);
+
+deletePluginKv:
+DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ? AND is_secret = ?;
+
+deleteAllPluginKvByPlugin:
+DELETE FROM plugin_kv WHERE plugin_id = ?;
