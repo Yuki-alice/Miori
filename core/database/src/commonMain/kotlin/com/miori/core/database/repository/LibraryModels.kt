@@ -103,6 +103,7 @@ data class ChapterRecord(
     val readAt: Long?,
     val localPath: String?,
     val storageType: ChapterStorageType,
+    val discoveredAt: Long = 0L,
 )
 
 data class HistoryRecord(
@@ -137,6 +138,65 @@ data class InstalledPluginRecord(
     val enabled: Boolean = true,
     val installedAt: Long,
     val updatedAt: Long,
+)
+
+data class CategoryRecord(
+    val id: String,
+    val name: String,
+    val sortOrder: Int,
+    val mediaCount: Long = 0L,
+)
+
+enum class DownloadStatus {
+    QUEUED,
+    DOWNLOADING,
+    COMPLETED,
+    FAILED,
+    PAUSED,
+}
+
+data class ChapterDownloadRecord(
+    val chapterId: String,
+    val mediaId: String,
+    val status: DownloadStatus,
+    val totalPages: Int,
+    val downloadedPages: Int,
+    val localDir: String?,
+    val sizeBytes: Long,
+    val errorMessage: String?,
+    val updatedAt: Long,
+    val mediaTitle: String = "",
+    val chapterTitle: String = "",
+    val sourceId: String = "",
+)
+
+data class DownloadCacheSummary(
+    val completedChapters: Long = 0L,
+    val totalSizeBytes: Long = 0L,
+)
+
+data class UpdateTimelineRecord(
+    val mediaId: String,
+    val sourceId: String,
+    val mediaTitle: String,
+    val mediaCoverUri: String?,
+    val mediaCoverRequest: ImageRequest? = null,
+    val chapterId: String,
+    val chapterTitle: String,
+    val chapterGroup: String?,
+    val isRead: Boolean,
+    val lastPageRead: Int,
+    val pageCount: Int,
+    val discoveredAt: Long,
+    val publishedAt: Long?,
+    val downloadStatus: DownloadStatus? = null,
+    val downloadedPages: Int = 0,
+    val totalDownloadPages: Int = 0,
+)
+
+data class RemoteSyncResult(
+    val media: LibraryMediaRecord,
+    val newChapters: List<ChapterRecord>,
 )
 
 data class LocalComicUpsertPayload(

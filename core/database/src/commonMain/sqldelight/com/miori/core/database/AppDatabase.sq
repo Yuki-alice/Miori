@@ -60,7 +60,20 @@ CREATE TABLE IF NOT EXISTS chapter (
     read_at INTEGER,
     local_path TEXT,
     storage_type TEXT NOT NULL DEFAULT 'DIRECTORY',
+    discovered_at INTEGER NOT NULL DEFAULT 0,
     UNIQUE(media_id, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS chapter_download (
+    chapter_id TEXT NOT NULL PRIMARY KEY REFERENCES chapter(id) ON DELETE CASCADE,
+    media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'QUEUED',
+    total_pages INTEGER NOT NULL DEFAULT 0,
+    downloaded_pages INTEGER NOT NULL DEFAULT 0,
+    local_dir TEXT,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS reading_history (
@@ -230,11 +243,11 @@ upsertChapter {
     INSERT OR IGNORE INTO chapter(
         id, media_id, external_id, title, group_name, chapter_number,
         published_at, scanlator, page_count, sort_index,
-        last_page_read, is_read, read_at, local_path, storage_type
+        last_page_read, is_read, read_at, local_path, storage_type, discovered_at
     )
     VALUES (:id, :media_id, :external_id, :title, :group_name, :chapter_number,
             :published_at, :scanlator, :page_count, :sort_index,
-            :last_page_read, :is_read, :read_at, :local_path, :storage_type);
+            :last_page_read, :is_read, :read_at, :local_path, :storage_type, :discovered_at);
     UPDATE chapter SET
         title = :title,
         group_name = :group_name,
@@ -398,3 +411,185 @@ DELETE FROM plugin_kv WHERE plugin_id = ? AND key = ? AND is_secret = ?;
 
 deleteAllPluginKvByPlugin:
 DELETE FROM plugin_kv WHERE plugin_id = ?;
+
+-- ============================================================================
+-- Category Queries
+-- ============================================================================
+
+selectAllCategories:
+SELECT
+    c.id,
+    c.name,
+    c.sort_order,
+    (SELECT COUNT(*) FROM media_category mc
+     INNER JOIN media m ON m.id = mc.media_id
+     WHERE mc.category_id = c.id AND m.in_library = 1) AS media_count
+FROM category c
+ORDER BY c.sort_order ASC, c.name COLLATE NOCASE ASC;
+
+insertCategory:
+INSERT OR IGNORE INTO category(id, name, sort_order) VALUES (?, ?, ?);
+
+renameCategory:
+UPDATE category SET name = ? WHERE id = ?;
+
+updateCategorySortOrder:
+UPDATE category SET sort_order = ? WHERE id = ?;
+
+deleteCategoryById:
+DELETE FROM category WHERE id = ?;
+
+selectAllMediaCategoryLinks:
+SELECT media_id, category_id FROM media_category;
+
+selectCategoryIdsByMediaId:
+SELECT category_id FROM media_category WHERE media_id = ?;
+
+deleteMediaCategoriesByMediaId:
+DELETE FROM media_category WHERE media_id = ?;
+
+insertMediaCategory:
+INSERT OR IGNORE INTO media_category(media_id, category_id) VALUES (?, ?);
+
+-- ============================================================================
+-- Updates Timeline & Remote Library Queries
+-- ============================================================================
+
+selectRemoteLibraryMedia:
+SELECT
+    m.*,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 0) AS unread_chapters
+FROM media m
+WHERE m.in_library = 1 AND m.source_id != 'local'
+ORDER BY m.title COLLATE NOCASE ASC;
+
+selectRemoteLibraryMediaByCategory:
+SELECT
+    m.*,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 0) AS unread_chapters
+FROM media m
+INNER JOIN media_category mc ON mc.media_id = m.id
+WHERE m.in_library = 1 AND m.source_id != 'local' AND mc.category_id = ?
+ORDER BY m.title COLLATE NOCASE ASC;
+
+selectUpdateTimeline:
+SELECT
+    m.id AS media_id,
+    m.source_id AS source_id,
+    m.title AS media_title,
+    m.cover_uri AS media_cover_uri,
+    m.cover_request_json AS media_cover_request_json,
+    c.id AS chapter_id,
+    c.title AS chapter_title,
+    c.group_name AS chapter_group,
+    c.is_read AS is_read,
+    c.last_page_read AS last_page_read,
+    c.page_count AS page_count,
+    c.discovered_at AS discovered_at,
+    c.published_at AS published_at,
+    d.status AS download_status,
+    d.downloaded_pages AS downloaded_pages,
+    d.total_pages AS total_download_pages
+FROM chapter c
+INNER JOIN media m ON m.id = c.media_id
+LEFT JOIN chapter_download d ON d.chapter_id = c.id
+WHERE m.in_library = 1 AND m.source_id != 'local'
+ORDER BY
+    CASE WHEN c.discovered_at > 0 THEN c.discovered_at ELSE COALESCE(c.published_at, m.updated_at) END DESC,
+    c.sort_index DESC
+LIMIT ?;
+
+-- ============================================================================
+-- Chapter Download Queries
+-- ============================================================================
+
+selectAllDownloads:
+SELECT
+    d.*,
+    m.title AS media_title,
+    m.source_id AS source_id,
+    c.title AS chapter_title
+FROM chapter_download d
+INNER JOIN media m ON m.id = d.media_id
+INNER JOIN chapter c ON c.id = d.chapter_id
+ORDER BY d.updated_at DESC;
+
+selectDownloadsByMediaId:
+SELECT
+    d.*,
+    m.title AS media_title,
+    m.source_id AS source_id,
+    c.title AS chapter_title
+FROM chapter_download d
+INNER JOIN media m ON m.id = d.media_id
+INNER JOIN chapter c ON c.id = d.chapter_id
+WHERE d.media_id = ?;
+
+selectDownloadByChapterId:
+SELECT
+    d.*,
+    m.title AS media_title,
+    m.source_id AS source_id,
+    c.title AS chapter_title
+FROM chapter_download d
+INNER JOIN media m ON m.id = d.media_id
+INNER JOIN chapter c ON c.id = d.chapter_id
+WHERE d.chapter_id = ?;
+
+selectQueuedDownloads:
+SELECT
+    d.*,
+    m.title AS media_title,
+    m.source_id AS source_id,
+    c.title AS chapter_title
+FROM chapter_download d
+INNER JOIN media m ON m.id = d.media_id
+INNER JOIN chapter c ON c.id = d.chapter_id
+WHERE d.status = 'QUEUED'
+ORDER BY d.updated_at ASC;
+
+upsertDownload:
+INSERT OR REPLACE INTO chapter_download(
+    chapter_id, media_id, status, total_pages, downloaded_pages,
+    local_dir, size_bytes, error_message, updated_at
+)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updateDownloadProgress:
+UPDATE chapter_download
+SET status = ?, total_pages = ?, downloaded_pages = ?, updated_at = ?
+WHERE chapter_id = ?;
+
+markDownloadCompleted:
+UPDATE chapter_download
+SET status = 'COMPLETED', total_pages = ?, downloaded_pages = ?,
+    local_dir = ?, size_bytes = ?, error_message = NULL, updated_at = ?
+WHERE chapter_id = ?;
+
+markDownloadFailed:
+UPDATE chapter_download
+SET status = 'FAILED', error_message = ?, updated_at = ?
+WHERE chapter_id = ?;
+
+resetDownloadingToQueued:
+UPDATE chapter_download
+SET status = 'QUEUED', updated_at = ?
+WHERE status = 'DOWNLOADING';
+
+deleteDownloadByChapterId:
+DELETE FROM chapter_download WHERE chapter_id = ?;
+
+deleteDownloadsByMediaId:
+DELETE FROM chapter_download WHERE media_id = ?;
+
+deleteAllDownloads:
+DELETE FROM chapter_download;
+
+selectDownloadCacheSummary:
+SELECT
+    COUNT(*) AS completed_chapters,
+    COALESCE(SUM(size_bytes), 0) AS total_size_bytes
+FROM chapter_download
+WHERE status = 'COMPLETED';

@@ -7,10 +7,14 @@ import com.miori.core.database.AppDatabase
 import com.miori.core.database.Chapter
 import com.miori.core.database.Local_root
 import com.miori.core.database.Reader_preference
+import com.miori.core.database.SelectAllCategories
 import com.miori.core.database.SelectHistoryWithMediaAndChapter
 import com.miori.core.database.SelectLibraryMedia
 import com.miori.core.database.SelectMediaByExternalKeyWithCounts
 import com.miori.core.database.SelectMediaById
+import com.miori.core.database.SelectRemoteLibraryMedia
+import com.miori.core.database.SelectRemoteLibraryMediaByCategory
+import com.miori.core.database.SelectUpdateTimeline
 import com.miori.core.model.ContractJson
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaDetail
@@ -94,6 +98,89 @@ class LibraryRepository(
     suspend fun setInLibrary(mediaId: String, inLibrary: Boolean) = withContext(ioDispatcher) {
         queries.updateInLibrary(in_library = if (inLibrary) 1L else 0L, id = mediaId)
     }
+
+    suspend fun getRemoteLibraryMedia(categoryId: String? = null): List<LibraryMediaRecord> =
+        withContext(ioDispatcher) {
+            if (categoryId == null) {
+                queries.selectRemoteLibraryMedia().executeAsList().map { it.toRecord() }
+            } else {
+                queries.selectRemoteLibraryMediaByCategory(categoryId).executeAsList().map { it.toRecord() }
+            }
+        }
+
+    fun observeUpdateTimeline(limit: Long = 200L): Flow<List<UpdateTimelineRecord>> =
+        queries.selectUpdateTimeline(limit)
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    // ========================================================================
+    // Categories
+    // ========================================================================
+
+    fun observeCategories(): Flow<List<CategoryRecord>> =
+        queries.selectAllCategories()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows -> rows.map { it.toRecord() } }
+
+    suspend fun getCategories(): List<CategoryRecord> = withContext(ioDispatcher) {
+        queries.selectAllCategories().executeAsList().map { it.toRecord() }
+    }
+
+    fun observeMediaCategoryMap(): Flow<Map<String, Set<String>>> =
+        queries.selectAllMediaCategoryLinks()
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { rows ->
+                rows.groupBy(
+                    keySelector = { it.media_id },
+                    valueTransform = { it.category_id },
+                ).mapValues { (_, ids) -> ids.toSet() }
+            }
+
+    fun observeCategoryIdsForMedia(mediaId: String): Flow<Set<String>> =
+        queries.selectCategoryIdsByMediaId(mediaId)
+            .asFlow()
+            .mapToList(ioDispatcher)
+            .map { it.toSet() }
+
+    suspend fun createCategory(name: String): CategoryRecord? = withContext(ioDispatcher) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return@withContext null
+        val existing = queries.selectAllCategories().executeAsList()
+        val match = existing.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+        if (match != null) return@withContext match.toRecord()
+        val id = stableId("cat", "${clean.lowercase()}_${nowMillis()}")
+        val nextOrder = (existing.maxOfOrNull { it.sort_order } ?: -1L) + 1L
+        queries.insertCategory(id = id, name = clean, sort_order = nextOrder)
+        queries.selectAllCategories().executeAsList().firstOrNull { it.id == id }?.toRecord()
+    }
+
+    suspend fun renameCategory(categoryId: String, newName: String) = withContext(ioDispatcher) {
+        val clean = newName.trim()
+        if (clean.isNotEmpty()) {
+            queries.renameCategory(name = clean, id = categoryId)
+        }
+    }
+
+    suspend fun deleteCategory(categoryId: String) = withContext(ioDispatcher) {
+        queries.deleteCategoryById(categoryId)
+    }
+
+    suspend fun setMediaCategories(mediaId: String, categoryIds: Set<String>) =
+        withContext(ioDispatcher) {
+            database.transaction {
+                queries.deleteMediaCategoriesByMediaId(mediaId)
+                categoryIds.forEach { catId ->
+                    queries.insertMediaCategory(media_id = mediaId, category_id = catId)
+                }
+            }
+        }
+
+    // ========================================================================
+    // Chapters & History
+    // ========================================================================
 
     fun observeChapters(mediaId: String): Flow<List<ChapterRecord>> =
         queries.selectChaptersByMediaId(mediaId)
@@ -185,6 +272,7 @@ class LibraryRepository(
                         read_at = prev?.read_at,
                         local_path = ch.localPath,
                         storage_type = ch.storageType.name,
+                        discovered_at = prev?.discovered_at ?: now,
                     )
                 }
 
@@ -205,16 +293,22 @@ class LibraryRepository(
         }
     }
 
-    /**
-     * Upserts remote media metadata and chapter list into the local database inside a single
-     * transaction, preserving `in_library` bookmark status and chapter reading progress.
-     */
     suspend fun upsertRemoteMediaDetail(
         sourceId: String,
         detail: MediaDetail,
-    ): LibraryMediaRecord = withContext(ioDispatcher) {
+    ): LibraryMediaRecord = syncRemoteMediaDetail(sourceId, detail).media
+
+    /**
+     * Upserts remote media metadata and chapter list into the local database inside a single
+     * transaction, preserving `in_library`, reading progress, and existing `discovered_at`
+     * timestamps while returning any newly discovered chapters.
+     */
+    suspend fun syncRemoteMediaDetail(
+        sourceId: String,
+        detail: MediaDetail,
+    ): RemoteSyncResult = withContext(ioDispatcher) {
         val now = nowMillis()
-        val mediaId = database.transactionWithResult {
+        val (mediaId, newChapterIds) = database.transactionWithResult {
             val existingMedia = queries.selectMediaByExternalKey(sourceId, detail.id).executeAsOneOrNull()
             val resolvedId = existingMedia?.id ?: stableId("remote", "$sourceId::${detail.id}")
             val mergedAuthors = (detail.authors + detail.artists).distinct()
@@ -245,11 +339,15 @@ class LibraryRepository(
             val existingChapters = queries.selectChaptersByMediaId(resolvedId).executeAsList()
             val existingByExternal = existingChapters.associateBy { it.external_id }
             val activeChapterIds = HashSet<String>(detail.chapters.size)
+            val discoveredNewIds = mutableListOf<String>()
 
             detail.chapters.forEachIndexed { index, ch ->
                 val prev = existingByExternal[ch.id]
                 val chapterId = prev?.id ?: stableId(resolvedId, ch.id)
                 activeChapterIds.add(chapterId)
+                if (prev == null) {
+                    discoveredNewIds.add(chapterId)
+                }
                 queries.upsertChapter(
                     id = chapterId,
                     media_id = resolvedId,
@@ -266,6 +364,7 @@ class LibraryRepository(
                     read_at = prev?.read_at,
                     local_path = null,
                     storage_type = ChapterStorageType.REMOTE.name,
+                    discovered_at = prev?.discovered_at ?: now,
                 )
             }
 
@@ -274,9 +373,17 @@ class LibraryRepository(
                     queries.deleteChapterById(old.id)
                 }
             }
-            resolvedId
+            resolvedId to discoveredNewIds.toSet()
         }
-        queries.selectMediaById(mediaId).executeAsOne().toRecord()
+        val media = queries.selectMediaById(mediaId).executeAsOne().toRecord()
+        val newChapters = if (newChapterIds.isEmpty()) {
+            emptyList()
+        } else {
+            queries.selectChaptersByMediaId(mediaId).executeAsList()
+                .filter { it.id in newChapterIds }
+                .map { it.toRecord() }
+        }
+        RemoteSyncResult(media = media, newChapters = newChapters)
     }
 
     suspend fun saveReadingProgress(
@@ -456,6 +563,80 @@ private fun SelectMediaByExternalKeyWithCounts.toRecord() = LibraryMediaRecord(
     unreadChapters = unread_chapters,
 )
 
+private fun SelectRemoteLibraryMedia.toRecord() = LibraryMediaRecord(
+    id = id,
+    sourceId = source_id,
+    externalId = external_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    title = title,
+    subtitle = subtitle,
+    coverUri = cover_uri,
+    coverRequest = cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
+    authors = decodeJsonOrDefault(authors_json, emptyList()),
+    tags = decodeJsonOrDefault(tags_json, emptyList()),
+    tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
+    description = description,
+    status = parseEnumOrDefault(status, MediaStatus.UNKNOWN),
+    inLibrary = in_library == 1L,
+    addedAt = added_at,
+    updatedAt = updated_at,
+    lastReadAt = last_read_at,
+    localPath = local_path,
+    localRootId = local_root_id,
+    totalChapters = total_chapters,
+    unreadChapters = unread_chapters,
+)
+
+private fun SelectRemoteLibraryMediaByCategory.toRecord() = LibraryMediaRecord(
+    id = id,
+    sourceId = source_id,
+    externalId = external_id,
+    mediaType = parseEnumOrDefault(media_type, MediaType.COMIC),
+    title = title,
+    subtitle = subtitle,
+    coverUri = cover_uri,
+    coverRequest = cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
+    authors = decodeJsonOrDefault(authors_json, emptyList()),
+    tags = decodeJsonOrDefault(tags_json, emptyList()),
+    tagGroups = decodeJsonOrDefault(tag_groups_json, emptyMap()),
+    description = description,
+    status = parseEnumOrDefault(status, MediaStatus.UNKNOWN),
+    inLibrary = in_library == 1L,
+    addedAt = added_at,
+    updatedAt = updated_at,
+    lastReadAt = last_read_at,
+    localPath = local_path,
+    localRootId = local_root_id,
+    totalChapters = total_chapters,
+    unreadChapters = unread_chapters,
+)
+
+private fun SelectAllCategories.toRecord() = CategoryRecord(
+    id = id,
+    name = name,
+    sortOrder = sort_order.toInt(),
+    mediaCount = media_count,
+)
+
+private fun SelectUpdateTimeline.toRecord() = UpdateTimelineRecord(
+    mediaId = media_id,
+    sourceId = source_id,
+    mediaTitle = media_title,
+    mediaCoverUri = media_cover_uri,
+    mediaCoverRequest = media_cover_request_json?.let { decodeJsonOrDefault<ImageRequest?>(it, null) },
+    chapterId = chapter_id,
+    chapterTitle = chapter_title,
+    chapterGroup = chapter_group,
+    isRead = is_read == 1L,
+    lastPageRead = last_page_read.toInt(),
+    pageCount = page_count.toInt(),
+    discoveredAt = discovered_at,
+    publishedAt = published_at,
+    downloadStatus = download_status?.let { parseEnumOrDefault(it, DownloadStatus.QUEUED) },
+    downloadedPages = downloaded_pages?.toInt() ?: 0,
+    totalDownloadPages = total_download_pages?.toInt() ?: 0,
+)
+
 private fun Chapter.toRecord() = ChapterRecord(
     id = id,
     mediaId = media_id,
@@ -472,6 +653,7 @@ private fun Chapter.toRecord() = ChapterRecord(
     readAt = read_at,
     localPath = local_path,
     storageType = parseEnumOrDefault(storage_type, ChapterStorageType.DIRECTORY),
+    discoveredAt = discovered_at,
 )
 
 private fun SelectHistoryWithMediaAndChapter.toRecord() = HistoryRecord(
