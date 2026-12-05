@@ -2,6 +2,7 @@ package com.miori.feature.comic.local
 
 import com.miori.core.database.repository.ChapterRecord
 import okio.FileSystem
+import okio.Path
 
 expect class PlatformFileContext
 
@@ -12,3 +13,5 @@ expect class LocalFileAccessor(context: PlatformFileContext) {
 }
 
 expect fun platformOkioFileSystem(): FileSystem
+
+expect fun platformDownloadCacheDir(context: PlatformFileContext): Path

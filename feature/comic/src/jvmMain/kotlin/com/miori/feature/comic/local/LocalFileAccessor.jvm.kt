@@ -5,6 +5,8 @@ import com.miori.core.database.repository.ChapterStorageType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.FileSystem
+import okio.Path
+import okio.Path.Companion.toPath
 import java.io.File
 import java.util.zip.ZipFile
 
@@ -301,3 +303,6 @@ actual class LocalFileAccessor actual constructor(
 }
 
 actual fun platformOkioFileSystem(): FileSystem = FileSystem.SYSTEM
+
+actual fun platformDownloadCacheDir(context: PlatformFileContext): Path =
+    File(System.getProperty("user.home"), ".miori/downloads").absolutePath.toPath()
