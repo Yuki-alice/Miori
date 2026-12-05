@@ -1,9 +1,12 @@
 package com.miori.shared.updates
 
 import androidx.compose.runtime.Immutable
+import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
+import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.download.NetworkConnectivityChecker
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,16 +29,21 @@ data class LibraryUpdateSummary(
     val checkedCount: Int,
     val newChaptersCount: Int,
     val failures: List<Pair<String, String>>,
+    val autoQueuedCount: Int = 0,
 )
 
 /**
- * Checks remote in-library media against installed plugins using bounded concurrency and
- * records newly discovered chapters with preserved `discovered_at` timestamps.
+ * Checks remote in-library media against installed plugins using bounded concurrency,
+ * records newly discovered chapters with preserved `discovered_at` timestamps, and
+ * optionally enqueues new chapters for offline download according to app settings.
  */
 class CheckLibraryUpdatesUseCase(
     private val libraryRepository: LibraryRepository,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
+    private val appSettingsRepository: AppSettingsRepository? = null,
+    private val downloadManager: ChapterDownloadManager? = null,
+    private val connectivityChecker: NetworkConnectivityChecker? = null,
 ) {
     suspend fun execute(
         categoryId: String? = null,
@@ -49,10 +57,16 @@ class CheckLibraryUpdatesUseCase(
             return@coroutineScope LibraryUpdateSummary(0, 0, emptyList())
         }
 
+        val settings = appSettingsRepository?.getSettings()
+        val shouldAutoDownload = settings?.autoDownloadOnUpdate == true &&
+            downloadManager != null &&
+            (!settings.autoDownloadWifiOnly || connectivityChecker?.isUnmeteredOrWifi() != false)
+
         val semaphore = Semaphore(maxConcurrency.coerceAtLeast(1))
         val mutex = Mutex()
         var completed = 0
         var newChapters = 0
+        var autoQueued = 0
         val failures = mutableListOf<Pair<String, String>>()
 
         onProgress(
@@ -72,12 +86,22 @@ class CheckLibraryUpdatesUseCase(
                             pluginManager.getSession(media.sourceId)
                                 .getDetail(media.externalId, media.mediaType)
                         }
-                        libraryRepository.syncRemoteMediaDetail(media.sourceId, detail)
+                        val synced = libraryRepository.syncRemoteMediaDetail(media.sourceId, detail)
+                        if (shouldAutoDownload && synced.newChapters.isNotEmpty()) {
+                            downloadManager?.enqueueChapters(
+                                mediaId = media.id,
+                                chapterIds = synced.newChapters.map { it.id },
+                            )
+                        }
+                        synced
                     }
                     mutex.withLock {
                         completed++
                         result.onSuccess { synced ->
                             newChapters += synced.newChapters.size
+                            if (shouldAutoDownload) {
+                                autoQueued += synced.newChapters.size
+                            }
                         }.onFailure { err ->
                             failures += media.title to (err.message ?: "更新检查失败")
                         }
@@ -100,6 +124,7 @@ class CheckLibraryUpdatesUseCase(
             checkedCount = targets.size,
             newChaptersCount = newChapters,
             failures = failures.toList(),
+            autoQueuedCount = autoQueued,
         )
     }
 }

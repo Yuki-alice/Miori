@@ -4,6 +4,7 @@ import com.miori.core.database.AppDatabase
 import com.miori.core.database.DatabaseDriverFactory
 import com.miori.core.database.PlatformDatabaseContext
 import com.miori.core.database.createAppDatabase
+import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.PluginRepository
@@ -18,17 +19,25 @@ import com.miori.core.webview.createPlatformWebViewBroker
 import com.miori.feature.browse.hub.BrowseHubViewModel
 import com.miori.feature.browse.source.SourceBrowseViewModel
 import com.miori.feature.comic.local.LocalFileAccessor
+import com.miori.feature.comic.local.PageBytesResolver
+import com.miori.feature.comic.local.PageImageExporter
 import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.feature.comic.local.ScanLocalLibraryUseCase
 import com.miori.feature.comic.local.platformDownloadCacheDir
+import com.miori.feature.comic.reader.ChapterCommentsProvider
 import com.miori.feature.comic.reader.ChapterPageLoader
 import com.miori.feature.comic.reader.ComicReaderViewModel
 import com.miori.feature.comic.reader.LocalChapterPageLoader
+import com.miori.feature.novel.parser.ScanLocalNovelsUseCase
+import com.miori.feature.novel.reader.NovelChapterLoader
+import com.miori.feature.novel.reader.NovelReaderViewModel
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.HostAppInfo
 import com.miori.plugin.engine.PluginManager
 import com.miori.shared.detail.ComicDetailViewModel
+import com.miori.shared.download.ChapterCbzExporter
 import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.download.NetworkConnectivityChecker
 import com.miori.shared.library.LibraryViewModel
 import com.miori.shared.reader.CompositeChapterPageLoader
 import com.miori.shared.reader.PluginChapterPageLoader
@@ -74,6 +83,7 @@ fun sharedAppModule(
     single { LibraryRepository(get()) }
     single { PluginRepository(get()) }
     single { DownloadRepository(get()) }
+    single { AppSettingsRepository(get()) }
 
     single { createCookiePersistence(get()) }
     single { PersistentCookieStore(get()) }
@@ -83,8 +93,14 @@ fun sharedAppModule(
     single { PluginManager(get(), get(), HostAppInfo(platform = platformName)) }
 
     single { LocalFileAccessor(get()) }
+    single { PageBytesResolver(get(), get()) }
+    single { PageImageExporter(get()) }
+    single { ChapterCbzExporter(get()) }
+    single { NetworkConnectivityChecker(get()) }
     single { ScanLocalLibraryUseCase(get(), get()) }
-    single { CheckLibraryUpdatesUseCase(get(), get(), get()) }
+    single { ScanLocalNovelsUseCase(get(), get()) }
+    single { com.miori.shared.library.LocalNovelImporter { uri, name -> get<ScanLocalNovelsUseCase>().importFile(uri, name) } }
+    single { NovelChapterLoader(get(), get(), get(), get()) }
     single {
         ChapterDownloadManager(
             libraryRepository = get(),
@@ -95,14 +111,57 @@ fun sharedAppModule(
             downloadRoot = platformDownloadCacheDir(get()),
         )
     }
+    single { CheckLibraryUpdatesUseCase(get(), get(), get(), get(), get(), get()) }
     single { LocalChapterPageLoader(get()) }
     single { PluginChapterPageLoader(get(), get()) }
     single<ChapterPageLoader> { CompositeChapterPageLoader(get(), get(), get()) }
+    single<ChapterCommentsProvider> {
+        val pluginManager: PluginManager = get()
+        val recoveryUseCase: ExecutePluginWithRecoveryUseCase = get()
+        object : ChapterCommentsProvider {
+            override suspend fun loadChapterComments(
+                sourceId: String,
+                externalMediaId: String,
+                externalChapterId: String,
+                page: Int,
+            ) = recoveryUseCase {
+                val session = pluginManager.getSession(sourceId)
+                if (session.hasMethod("getChapterComments")) {
+                    session.getChapterComments(
+                        mediaId = externalMediaId,
+                        chapterId = externalChapterId,
+                        req = com.miori.core.model.PageRequest(page = page),
+                    ).items
+                } else {
+                    session.getComments(
+                        mediaId = externalMediaId,
+                        mediaType = MediaType.COMIC,
+                        req = com.miori.core.model.PageRequest(page = page),
+                    ).items
+                }
+            }
+        }
+    }
 
     viewModelOf(::AppShellViewModel)
-    viewModelOf(::LibraryViewModel)
+    viewModel {
+        LibraryViewModel(
+            libraryRepository = get(),
+            scanLocalLibraryUseCase = get(),
+            appSettingsRepository = get(),
+            downloadRepository = get(),
+            localNovelImporter = getOrNull(),
+        )
+    }
     viewModelOf(::UpdatesViewModel)
-    viewModelOf(::BrowseHubViewModel)
+    viewModel {
+        BrowseHubViewModel(
+            pluginRepository = get(),
+            pluginManager = get(),
+            recoveryUseCase = get(),
+            appSettingsRepository = get(),
+        )
+    }
     viewModel { (params: SourceBrowseRouteParams) ->
         SourceBrowseViewModel(
             sourceId = params.sourceId,
@@ -123,9 +182,33 @@ fun sharedAppModule(
             downloadManager = get(),
             pluginManager = get(),
             recoveryUseCase = get(),
+            cbzExporter = get(),
         )
     }
     viewModel { (mediaId: String, chapterId: String) ->
-        ComicReaderViewModel(mediaId, chapterId, get(), get())
+        val dm: ChapterDownloadManager = get()
+        ComicReaderViewModel(
+            mediaId = mediaId,
+            initialChapterId = chapterId,
+            libraryRepository = get(),
+            pageLoader = get(),
+            appSettingsRepository = get(),
+            chapterCommentsProvider = get(),
+            pageBytesResolver = get(),
+            pageImageExporter = get(),
+            onChapterReadAutoCleanup = { completedChapterId ->
+                dm.deleteDownloadedChapter(completedChapterId)
+            },
+        )
+    }
+    viewModel { (mediaId: String, chapterId: String) ->
+        NovelReaderViewModel(
+            mediaId = mediaId,
+            initialChapterId = chapterId,
+            libraryRepository = get(),
+            chapterLoader = get(),
+            appSettingsRepository = get(),
+            chapterCommentsProvider = get(),
+        )
     }
 }

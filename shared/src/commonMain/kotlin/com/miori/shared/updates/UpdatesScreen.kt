@@ -30,11 +30,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.UpdateTimelineRecord
 import com.miori.core.model.ImageRequest
+import com.miori.core.model.MediaType
 import com.miori.feature.comic.local.LocalComicPageSource
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -59,7 +62,7 @@ fun UpdatesScreen(
     state: UpdatesUiState,
     contentPadding: PaddingValues,
     onAction: (UpdatesAction) -> Unit,
-    onReadChapter: (mediaId: String, chapterId: String) -> Unit,
+    onReadChapter: (mediaId: String, chapterId: String, mediaType: MediaType) -> Unit,
     onOpenDetail: (mediaId: String) -> Unit,
 ) {
     val grouped = remember(state.entries) {
@@ -220,7 +223,7 @@ fun UpdatesScreen(
                     items(list, key = { it.chapterId }) { entry ->
                         UpdateTimelineCard(
                             entry = entry,
-                            onRead = { onReadChapter(entry.mediaId, entry.chapterId) },
+                            onRead = { onReadChapter(entry.mediaId, entry.chapterId, entry.mediaType) },
                             onOpenDetail = { onOpenDetail(entry.mediaId) },
                             onDownload = { onAction(UpdatesAction.DownloadChapter(entry.mediaId, entry.chapterId)) },
                             onCancel = { onAction(UpdatesAction.CancelDownload(entry.chapterId)) },
@@ -341,23 +344,27 @@ private fun DownloadQueueModal(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
+        Box(
             modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 520.dp)
-                .heightIn(max = 600.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 520.dp)
+                    .heightIn(max = 600.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
+            ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -454,6 +461,7 @@ private fun DownloadQueueModal(
                     }
                 }
             }
+        }
         }
     }
 }

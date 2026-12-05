@@ -30,11 +30,13 @@ kotlin {
             api(projects.core.webview)
             api(projects.feature.comic)
             api(projects.feature.browse)
+            api(projects.feature.novel)
             implementation(projects.plugin.engine)
 
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
+            implementation(libs.compose.ui.tooling.preview)
             implementation(libs.miuix.ui)
             implementation(libs.miuix.preference)
             implementation(libs.miuix.icons)

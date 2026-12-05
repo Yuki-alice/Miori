@@ -3,10 +3,14 @@ package com.miori.shared.shell
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.AppSettings
+import com.miori.core.database.repository.AppSettingsRepository
+import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.HistoryRecord
 import com.miori.core.database.repository.LibraryRepository
+import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.model.MediaType
 import com.miori.shared.di.PlatformDescriptor
@@ -45,6 +49,8 @@ sealed interface ShellRoute {
     ) : ShellRoute
 
     data class ComicReader(val mediaId: String, val chapterId: String) : ShellRoute
+
+    data class NovelReader(val mediaId: String, val chapterId: String) : ShellRoute
 }
 
 @Immutable
@@ -52,9 +58,10 @@ data class AppShellState(
     val selectedDestination: AppDestination = AppDestination.LIBRARY,
     val backStack: List<ShellRoute> = listOf(ShellRoute.MainTabs),
     val platformName: String = "unknown",
-    val darkModeOverride: Boolean? = null,
+    val appSettings: AppSettings = AppSettings(),
     val history: List<HistoryRecord> = emptyList(),
     val globalReaderPrefs: ReaderPreferences = ReaderPreferences(),
+    val globalNovelPrefs: NovelPreferences = NovelPreferences(),
     val downloadCacheSummary: DownloadCacheSummary = DownloadCacheSummary(),
 ) {
     val currentRoute: ShellRoute get() = backStack.lastOrNull() ?: ShellRoute.MainTabs
@@ -76,9 +83,16 @@ sealed interface AppShellAction {
     ) : AppShellAction
 
     data class OpenComicReader(val mediaId: String, val chapterId: String) : AppShellAction
+    data class OpenNovelReader(val mediaId: String, val chapterId: String) : AppShellAction
     data object NavigateBack : AppShellAction
-    data object ToggleThemeMode : AppShellAction
+    data class SetThemeMode(val mode: AppThemeMode) : AppShellAction
+    data class SetIncognitoMode(val enabled: Boolean) : AppShellAction
+    data class SetShowNsfw(val enabled: Boolean) : AppShellAction
+    data class UpdateAutoDownload(val enabled: Boolean, val wifiOnly: Boolean) : AppShellAction
+    data class SetAutoDeleteReadCache(val enabled: Boolean) : AppShellAction
+    data class SetCacheLimitMb(val limitMb: Int) : AppShellAction
     data class UpdateGlobalReaderPrefs(val prefs: ReaderPreferences) : AppShellAction
+    data class UpdateGlobalNovelPrefs(val prefs: NovelPreferences) : AppShellAction
     data class RemoveHistory(val mediaId: String) : AppShellAction
     data object ClearHistory : AppShellAction
     data object ClearDownloadCache : AppShellAction
@@ -89,23 +103,37 @@ class AppShellViewModel(
     private val libraryRepository: LibraryRepository,
     downloadRepository: DownloadRepository,
     private val downloadManager: ChapterDownloadManager,
+    private val appSettingsRepository: AppSettingsRepository,
 ) : ViewModel() {
 
     private val shellControl = MutableStateFlow(ShellControlState(platformName = platform.name))
 
     val state: StateFlow<AppShellState> = combine(
         shellControl,
+        appSettingsRepository.observeSettings(),
         libraryRepository.observeHistory(),
         libraryRepository.observeReaderPreferences(null),
+        libraryRepository.observeNovelPreferences(null),
         downloadRepository.observeCacheSummary(),
-    ) { ctrl, history, (globalPrefs, _), cacheSummary ->
+    ) { values ->
+        val ctrl = values[0] as ShellControlState
+        val settings = values[1] as AppSettings
+        @Suppress("UNCHECKED_CAST")
+        val history = values[2] as List<HistoryRecord>
+        @Suppress("UNCHECKED_CAST")
+        val (globalPrefs, _) = values[3] as Pair<ReaderPreferences, Boolean>
+        @Suppress("UNCHECKED_CAST")
+        val (globalNovelPrefs, _) = values[4] as Pair<NovelPreferences, Boolean>
+        val cacheSummary = values[5] as DownloadCacheSummary
+
         AppShellState(
             selectedDestination = ctrl.selectedDestination,
             backStack = ctrl.backStack,
             platformName = ctrl.platformName,
-            darkModeOverride = ctrl.darkModeOverride,
+            appSettings = settings,
             history = history,
             globalReaderPrefs = globalPrefs,
+            globalNovelPrefs = globalNovelPrefs,
             downloadCacheSummary = cacheSummary,
         )
     }.stateIn(
@@ -156,6 +184,11 @@ class AppShellViewModel(
                     it.copy(backStack = it.backStack + ShellRoute.ComicReader(action.mediaId, action.chapterId))
                 }
             }
+            is AppShellAction.OpenNovelReader -> {
+                shellControl.update {
+                    it.copy(backStack = it.backStack + ShellRoute.NovelReader(action.mediaId, action.chapterId))
+                }
+            }
             AppShellAction.NavigateBack -> {
                 shellControl.update {
                     if (it.backStack.size > 1) {
@@ -165,19 +198,40 @@ class AppShellViewModel(
                     }
                 }
             }
-            AppShellAction.ToggleThemeMode -> {
-                shellControl.update { current ->
-                    val next = when (current.darkModeOverride) {
-                        null -> true
-                        true -> false
-                        false -> null
+            is AppShellAction.SetThemeMode -> {
+                viewModelScope.launch { appSettingsRepository.update { it.copy(themeMode = action.mode) } }
+            }
+            is AppShellAction.SetIncognitoMode -> {
+                viewModelScope.launch { appSettingsRepository.update { it.copy(incognitoMode = action.enabled) } }
+            }
+            is AppShellAction.SetShowNsfw -> {
+                viewModelScope.launch { appSettingsRepository.update { it.copy(showNsfw = action.enabled) } }
+            }
+            is AppShellAction.UpdateAutoDownload -> {
+                viewModelScope.launch {
+                    appSettingsRepository.update {
+                        it.copy(autoDownloadOnUpdate = action.enabled, autoDownloadWifiOnly = action.wifiOnly)
                     }
-                    current.copy(darkModeOverride = next)
+                }
+            }
+            is AppShellAction.SetAutoDeleteReadCache -> {
+                viewModelScope.launch {
+                    appSettingsRepository.update { it.copy(autoDeleteReadCache = action.enabled) }
+                }
+            }
+            is AppShellAction.SetCacheLimitMb -> {
+                viewModelScope.launch {
+                    appSettingsRepository.update { it.copy(cacheLimitMb = action.limitMb) }
                 }
             }
             is AppShellAction.UpdateGlobalReaderPrefs -> {
                 viewModelScope.launch {
                     libraryRepository.saveReaderPreferences(ReaderPreferences.GLOBAL_SCOPE_ID, action.prefs)
+                }
+            }
+            is AppShellAction.UpdateGlobalNovelPrefs -> {
+                viewModelScope.launch {
+                    libraryRepository.saveNovelPreferences(NovelPreferences.GLOBAL_SCOPE_ID, action.prefs)
                 }
             }
             is AppShellAction.RemoveHistory -> {
@@ -196,6 +250,5 @@ class AppShellViewModel(
         val selectedDestination: AppDestination = AppDestination.LIBRARY,
         val backStack: List<ShellRoute> = listOf(ShellRoute.MainTabs),
         val platformName: String = "unknown",
-        val darkModeOverride: Boolean? = null,
     )
 }

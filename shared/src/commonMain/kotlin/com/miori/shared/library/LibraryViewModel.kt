@@ -3,20 +3,35 @@ package com.miori.shared.library
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.AppSettings
+import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.CategoryRecord
+import com.miori.core.database.repository.DownloadRepository
+import com.miori.core.database.repository.DownloadStatus
+import com.miori.core.database.repository.LibraryBadgeFlags
+import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryMediaRecord
+import com.miori.core.database.repository.LibraryMediaTypeFilter
 import com.miori.core.database.repository.LibraryRepository
+import com.miori.core.database.repository.LibrarySortBy
 import com.miori.core.database.repository.LocalRootRecord
+import com.miori.core.model.MediaStatus
+import com.miori.core.model.MediaType
 import com.miori.feature.comic.local.ScanLocalLibraryUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+fun interface LocalNovelImporter {
+    suspend fun importLocalNovel(fileUriOrPath: String, displayName: String?): LibraryMediaRecord
+}
 
 @Immutable
 sealed interface CategoryFilter {
@@ -28,6 +43,8 @@ sealed interface CategoryFilter {
 @Immutable
 data class LibraryUiState(
     val items: List<LibraryMediaRecord> = emptyList(),
+    val cachedCountsByMediaId: Map<String, Int> = emptyMap(),
+    val availableSources: List<String> = emptyList(),
     val totalLibraryCount: Int = 0,
     val uncategorizedCount: Int = 0,
     val roots: List<LocalRootRecord> = emptyList(),
@@ -35,15 +52,42 @@ data class LibraryUiState(
     val mediaCategoryMap: Map<String, Set<String>> = emptyMap(),
     val selectedCategoryFilter: CategoryFilter = CategoryFilter.All,
     val searchQuery: String = "",
+    val isSearchExpanded: Boolean = false,
     val isScanning: Boolean = false,
+    val isIncognito: Boolean = false,
+    val showFilterSheet: Boolean = false,
+    val showOverflowMenu: Boolean = false,
     val showAddPathDialog: Boolean = false,
     val manualPathInput: String = "",
     val showCategoryManager: Boolean = false,
-)
+    val contextMenuMedia: LibraryMediaRecord? = null,
+    val cardStyle: LibraryCardStyle = LibraryCardStyle.OUTSIDE_TITLE,
+    val sortBy: LibrarySortBy = LibrarySortBy.LAST_READ,
+    val sortAscending: Boolean = false,
+    val badgeFlags: LibraryBadgeFlags = LibraryBadgeFlags(),
+    val unreadOnly: Boolean = false,
+    val downloadedOnly: Boolean = false,
+    val mediaTypeFilter: LibraryMediaTypeFilter = LibraryMediaTypeFilter.ALL,
+    val statusFilter: String? = null,
+    val sourceFilter: String? = null,
+) {
+    val activeFilterCount: Int
+        get() = listOfNotNull(
+            unreadOnly.takeIf { it },
+            downloadedOnly.takeIf { it },
+            (mediaTypeFilter != LibraryMediaTypeFilter.ALL).takeIf { it },
+            statusFilter,
+            sourceFilter,
+        ).size
+}
 
 sealed interface LibraryAction {
     data class SearchQueryChanged(val query: String) : LibraryAction
+    data class SetSearchExpanded(val expanded: Boolean) : LibraryAction
+    data class SetFilterSheetVisible(val visible: Boolean) : LibraryAction
+    data class SetOverflowMenuVisible(val visible: Boolean) : LibraryAction
     data class AddAndScanRoot(val uri: String, val displayName: String) : LibraryAction
+    data class ImportLocalNovel(val uriOrPath: String, val displayName: String?) : LibraryAction
     data object RescanAll : LibraryAction
     data class DeleteRoot(val rootId: String) : LibraryAction
     data object OpenManualPathDialog : LibraryAction
@@ -56,6 +100,17 @@ sealed interface LibraryAction {
     data class CreateCategory(val name: String) : LibraryAction
     data class RenameCategory(val categoryId: String, val newName: String) : LibraryAction
     data class DeleteCategory(val categoryId: String) : LibraryAction
+    data class SetCardStyle(val style: LibraryCardStyle) : LibraryAction
+    data class SelectSort(val sortBy: LibrarySortBy) : LibraryAction
+    data class ToggleBadgeFlag(val flag: String, val enabled: Boolean) : LibraryAction
+    data class SetUnreadOnly(val enabled: Boolean) : LibraryAction
+    data class SetDownloadedOnly(val enabled: Boolean) : LibraryAction
+    data class SetMediaTypeFilter(val filter: LibraryMediaTypeFilter) : LibraryAction
+    data class SetStatusFilter(val status: String?) : LibraryAction
+    data class SetSourceFilter(val sourceId: String?) : LibraryAction
+    data object ResetLibraryFilters : LibraryAction
+    data class SetContextMenuMedia(val media: LibraryMediaRecord?) : LibraryAction
+    data class MarkAllChaptersRead(val mediaId: String, val isRead: Boolean) : LibraryAction
 }
 
 sealed interface LibraryEffect {
@@ -65,19 +120,45 @@ sealed interface LibraryEffect {
 class LibraryViewModel(
     private val libraryRepository: LibraryRepository,
     private val scanLocalLibraryUseCase: ScanLocalLibraryUseCase,
+    private val appSettingsRepository: AppSettingsRepository? = null,
+    downloadRepository: DownloadRepository? = null,
+    private val localNovelImporter: LocalNovelImporter? = null,
 ) : ViewModel() {
 
     private val localControl = MutableStateFlow(LibraryControlState())
     private val _effects = Channel<LibraryEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private val settingsFlow = appSettingsRepository?.observeSettings() ?: flowOf(AppSettings())
+    private val downloadsFlow = downloadRepository?.observeAllDownloads() ?: flowOf(emptyList())
+
     val state: StateFlow<LibraryUiState> = combine(
         libraryRepository.observeLibraryMedia(),
         libraryRepository.observeLocalRoots(),
         libraryRepository.observeCategories(),
         libraryRepository.observeMediaCategoryMap(),
+        downloadsFlow,
+        settingsFlow,
         localControl,
-    ) { media, roots, categories, mediaCatMap, ctrl ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val media = values[0] as List<LibraryMediaRecord>
+        @Suppress("UNCHECKED_CAST")
+        val roots = values[1] as List<LocalRootRecord>
+        @Suppress("UNCHECKED_CAST")
+        val categories = values[2] as List<CategoryRecord>
+        @Suppress("UNCHECKED_CAST")
+        val mediaCatMap = values[3] as Map<String, Set<String>>
+        @Suppress("UNCHECKED_CAST")
+        val downloads = values[4] as List<com.miori.core.database.repository.ChapterDownloadRecord>
+        val settings = values[5] as AppSettings
+        val ctrl = values[6] as LibraryControlState
+
+        val cachedCounts = downloads
+            .filter { it.status == DownloadStatus.COMPLETED }
+            .groupingBy { it.mediaId }
+            .eachCount()
+
         val validFilter = when (val f = ctrl.selectedCategoryFilter) {
             is CategoryFilter.ById -> if (categories.any { it.id == f.categoryId }) f else CategoryFilter.All
             else -> f
@@ -87,30 +168,73 @@ class LibraryViewModel(
             CategoryFilter.Uncategorized -> media.filter { mediaCatMap[it.id].isNullOrEmpty() }
             is CategoryFilter.ById -> media.filter { validFilter.categoryId in (mediaCatMap[it.id] ?: emptySet()) }
         }
+
+        val filteredByTraits = byCategory.filter { item ->
+            val unreadMatch = !settings.libraryUnreadOnly || item.unreadChapters > 0L
+            val dlCount = cachedCounts[item.id] ?: 0
+            val dlMatch = !settings.libraryDownloadedOnly || item.sourceId == "local" || dlCount > 0
+            val mediaMatch = when (settings.libraryMediaTypeFilter) {
+                LibraryMediaTypeFilter.ALL -> true
+                LibraryMediaTypeFilter.COMIC -> item.mediaType == MediaType.COMIC
+                LibraryMediaTypeFilter.NOVEL -> item.mediaType == MediaType.NOVEL
+            }
+            val statusMatch = settings.libraryStatusFilter == null || item.status.name == settings.libraryStatusFilter
+            val sourceMatch = settings.librarySourceFilter == null || item.sourceId == settings.librarySourceFilter
+            unreadMatch && dlMatch && mediaMatch && statusMatch && sourceMatch
+        }
+
         val query = ctrl.searchQuery.trim()
-        val filtered = if (query.isEmpty()) {
-            byCategory
+        val afterSearch = if (query.isEmpty()) {
+            filteredByTraits
         } else {
-            byCategory.filter { item ->
+            filteredByTraits.filter { item ->
                 item.title.contains(query, ignoreCase = true) ||
                     item.authors.any { it.contains(query, ignoreCase = true) }
             }
         }
-        val uncategorizedCount = media.count { mediaCatMap[it.id].isNullOrEmpty() }
+
+        val comparator: Comparator<LibraryMediaRecord> = when (settings.librarySortBy) {
+            LibrarySortBy.LAST_READ -> compareBy { it.lastReadAt ?: it.updatedAt }
+            LibrarySortBy.UPDATED_AT -> compareBy { it.updatedAt }
+            LibrarySortBy.UNREAD_COUNT -> compareBy { it.unreadChapters }
+            LibrarySortBy.TITLE -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+            LibrarySortBy.ADDED_AT -> compareBy { it.addedAt }
+        }
+        val sorted = if (settings.librarySortAscending) {
+            afterSearch.sortedWith(comparator)
+        } else {
+            afterSearch.sortedWith(comparator.reversed())
+        }
 
         LibraryUiState(
-            items = filtered,
+            items = sorted,
+            cachedCountsByMediaId = cachedCounts,
+            availableSources = media.map { it.sourceId }.distinct().sorted(),
             totalLibraryCount = media.size,
-            uncategorizedCount = uncategorizedCount,
+            uncategorizedCount = media.count { mediaCatMap[it.id].isNullOrEmpty() },
             roots = roots,
             categories = categories,
             mediaCategoryMap = mediaCatMap,
             selectedCategoryFilter = validFilter,
             searchQuery = ctrl.searchQuery,
+            isSearchExpanded = ctrl.isSearchExpanded,
             isScanning = ctrl.isScanning,
+            isIncognito = settings.incognitoMode,
+            showFilterSheet = ctrl.showFilterSheet,
+            showOverflowMenu = ctrl.showOverflowMenu,
             showAddPathDialog = ctrl.showAddPathDialog,
             manualPathInput = ctrl.manualPathInput,
             showCategoryManager = ctrl.showCategoryManager,
+            contextMenuMedia = ctrl.contextMenuMedia,
+            cardStyle = settings.libraryCardStyle,
+            sortBy = settings.librarySortBy,
+            sortAscending = settings.librarySortAscending,
+            badgeFlags = settings.libraryBadgeFlags,
+            unreadOnly = settings.libraryUnreadOnly,
+            downloadedOnly = settings.libraryDownloadedOnly,
+            mediaTypeFilter = settings.libraryMediaTypeFilter,
+            statusFilter = settings.libraryStatusFilter,
+            sourceFilter = settings.librarySourceFilter,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -123,8 +247,29 @@ class LibraryViewModel(
             is LibraryAction.SearchQueryChanged -> {
                 localControl.update { it.copy(searchQuery = action.query) }
             }
-            is LibraryAction.AddAndScanRoot -> addAndScanRoot(action.uri, action.displayName)
-            LibraryAction.RescanAll -> rescanAll()
+            is LibraryAction.SetSearchExpanded -> {
+                localControl.update {
+                    it.copy(
+                        isSearchExpanded = action.expanded,
+                        searchQuery = if (!action.expanded) "" else it.searchQuery,
+                    )
+                }
+            }
+            is LibraryAction.SetFilterSheetVisible -> {
+                localControl.update { it.copy(showFilterSheet = action.visible, showOverflowMenu = false) }
+            }
+            is LibraryAction.SetOverflowMenuVisible -> {
+                localControl.update { it.copy(showOverflowMenu = action.visible, showFilterSheet = false) }
+            }
+            is LibraryAction.AddAndScanRoot -> {
+                localControl.update { it.copy(showOverflowMenu = false) }
+                addAndScanRoot(action.uri, action.displayName)
+            }
+            is LibraryAction.ImportLocalNovel -> importLocalNovel(action.uriOrPath, action.displayName)
+            LibraryAction.RescanAll -> {
+                localControl.update { it.copy(showOverflowMenu = false) }
+                rescanAll()
+            }
             is LibraryAction.DeleteRoot -> {
                 viewModelScope.launch {
                     libraryRepository.deleteLocalRoot(action.rootId)
@@ -132,7 +277,9 @@ class LibraryViewModel(
                 }
             }
             LibraryAction.OpenManualPathDialog -> {
-                localControl.update { it.copy(showAddPathDialog = true, manualPathInput = "") }
+                localControl.update {
+                    it.copy(showAddPathDialog = true, showOverflowMenu = false, manualPathInput = "")
+                }
             }
             LibraryAction.CloseManualPathDialog -> {
                 localControl.update { it.copy(showAddPathDialog = false) }
@@ -144,16 +291,21 @@ class LibraryViewModel(
                 val path = localControl.value.manualPathInput.trim()
                 if (path.isNotEmpty()) {
                     localControl.update { it.copy(showAddPathDialog = false) }
+                    val lower = path.lowercase()
                     val name = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
                         .ifBlank { path }
-                    addAndScanRoot(path, name)
+                    if ((lower.endsWith(".epub") || lower.endsWith(".txt")) && localNovelImporter != null) {
+                        importLocalNovel(path, name)
+                    } else {
+                        addAndScanRoot(path, name)
+                    }
                 }
             }
             is LibraryAction.SelectCategoryFilter -> {
                 localControl.update { it.copy(selectedCategoryFilter = action.filter) }
             }
             LibraryAction.OpenCategoryManager -> {
-                localControl.update { it.copy(showCategoryManager = true) }
+                localControl.update { it.copy(showCategoryManager = true, showOverflowMenu = false) }
             }
             LibraryAction.CloseCategoryManager -> {
                 localControl.update { it.copy(showCategoryManager = false) }
@@ -167,9 +319,7 @@ class LibraryViewModel(
                 }
             }
             is LibraryAction.RenameCategory -> {
-                viewModelScope.launch {
-                    libraryRepository.renameCategory(action.categoryId, action.newName)
-                }
+                viewModelScope.launch { libraryRepository.renameCategory(action.categoryId, action.newName) }
             }
             is LibraryAction.DeleteCategory -> {
                 viewModelScope.launch {
@@ -177,6 +327,78 @@ class LibraryViewModel(
                     _effects.trySend(LibraryEffect.ShowMessage("已删除分类"))
                 }
             }
+            is LibraryAction.SetCardStyle -> updateSettings { it.copy(libraryCardStyle = action.style) }
+            is LibraryAction.SelectSort -> updateSettings { current ->
+                if (current.librarySortBy == action.sortBy) {
+                    current.copy(librarySortAscending = !current.librarySortAscending)
+                } else {
+                    current.copy(
+                        librarySortBy = action.sortBy,
+                        librarySortAscending = action.sortBy == LibrarySortBy.TITLE,
+                    )
+                }
+            }
+            is LibraryAction.ToggleBadgeFlag -> updateSettings { current ->
+                val b = current.libraryBadgeFlags
+                val next = when (action.flag) {
+                    "unread" -> b.copy(showUnread = action.enabled)
+                    "cached" -> b.copy(showCached = action.enabled)
+                    "source" -> b.copy(showSource = action.enabled)
+                    "mediaType" -> b.copy(showMediaType = action.enabled)
+                    else -> b
+                }
+                current.copy(libraryBadgeFlags = next)
+            }
+            is LibraryAction.SetUnreadOnly -> updateSettings { it.copy(libraryUnreadOnly = action.enabled) }
+            is LibraryAction.SetDownloadedOnly -> updateSettings { it.copy(libraryDownloadedOnly = action.enabled) }
+            is LibraryAction.SetMediaTypeFilter -> updateSettings { it.copy(libraryMediaTypeFilter = action.filter) }
+            is LibraryAction.SetStatusFilter -> updateSettings { it.copy(libraryStatusFilter = action.status) }
+            is LibraryAction.SetSourceFilter -> updateSettings { it.copy(librarySourceFilter = action.sourceId) }
+            LibraryAction.ResetLibraryFilters -> updateSettings {
+                it.copy(
+                    libraryUnreadOnly = false,
+                    libraryDownloadedOnly = false,
+                    libraryMediaTypeFilter = LibraryMediaTypeFilter.ALL,
+                    libraryStatusFilter = null,
+                    librarySourceFilter = null,
+                )
+            }
+            is LibraryAction.SetContextMenuMedia -> {
+                localControl.update { it.copy(contextMenuMedia = action.media) }
+            }
+            is LibraryAction.MarkAllChaptersRead -> {
+                localControl.update { it.copy(contextMenuMedia = null) }
+                viewModelScope.launch {
+                    val chapters = libraryRepository.getChapters(action.mediaId)
+                    libraryRepository.setChaptersRead(chapters.map { it.id }, action.isRead)
+                    _effects.trySend(
+                        LibraryEffect.ShowMessage(if (action.isRead) "已将该作品全部标为已读" else "已重置为未读"),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val repo = appSettingsRepository ?: return
+        viewModelScope.launch { repo.update(transform) }
+    }
+
+    private fun importLocalNovel(uriOrPath: String, displayName: String?) {
+        val importer = localNovelImporter ?: run {
+            _effects.trySend(LibraryEffect.ShowMessage("小说解析服务暂未就绪"))
+            return
+        }
+        viewModelScope.launch {
+            localControl.update { it.copy(isScanning = true, showOverflowMenu = false) }
+            runCatching {
+                importer.importLocalNovel(uriOrPath, displayName)
+            }.onSuccess { saved ->
+                _effects.trySend(LibraryEffect.ShowMessage("已导入本地小说「${saved.title}」(${saved.totalChapters} 章)"))
+            }.onFailure { err ->
+                _effects.trySend(LibraryEffect.ShowMessage("导入小说失败：${err.message ?: err}"))
+            }
+            localControl.update { it.copy(isScanning = false) }
         }
     }
 
@@ -187,7 +409,7 @@ class LibraryViewModel(
             runCatching {
                 scanLocalLibraryUseCase.addAndScanRoot(uri, displayName)
             }.onSuccess { (root, count) ->
-                _effects.trySend(LibraryEffect.ShowMessage("已扫描「${root.displayName}」，发现 $count 部本地漫画"))
+                _effects.trySend(LibraryEffect.ShowMessage("已扫描「${root.displayName}」，发现 $count 部本地作品"))
             }.onFailure { err ->
                 _effects.trySend(LibraryEffect.ShowMessage("扫描失败: ${err.message}"))
             }
@@ -202,7 +424,7 @@ class LibraryViewModel(
             runCatching {
                 scanLocalLibraryUseCase.scanAllRoots()
             }.onSuccess { count ->
-                _effects.trySend(LibraryEffect.ShowMessage("刷新完成，共索引 $count 部本地漫画"))
+                _effects.trySend(LibraryEffect.ShowMessage("刷新完成，共索引 $count 部本地作品"))
             }.onFailure { err ->
                 _effects.trySend(LibraryEffect.ShowMessage("刷新失败: ${err.message}"))
             }
@@ -212,10 +434,14 @@ class LibraryViewModel(
 
     private data class LibraryControlState(
         val searchQuery: String = "",
+        val isSearchExpanded: Boolean = false,
         val selectedCategoryFilter: CategoryFilter = CategoryFilter.All,
         val isScanning: Boolean = false,
+        val showFilterSheet: Boolean = false,
+        val showOverflowMenu: Boolean = false,
         val showAddPathDialog: Boolean = false,
         val manualPathInput: String = "",
         val showCategoryManager: Boolean = false,
+        val contextMenuMedia: LibraryMediaRecord? = null,
     )
 }

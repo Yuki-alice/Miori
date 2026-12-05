@@ -7,6 +7,7 @@ import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.DownloadRepository
+import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.model.Comment
@@ -18,6 +19,7 @@ import com.miori.core.model.PostCommentRequest
 import com.miori.core.model.TagSearchRoute
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
+import com.miori.shared.download.ChapterCbzExporter
 import com.miori.shared.download.ChapterDownloadManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -33,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
+import okio.Path.Companion.toPath
 
 enum class DetailSectionTab(val title: String) {
     CHAPTERS("章节列表"),
@@ -52,6 +55,7 @@ data class ComicDetailUiState(
     val assignedCategoryIds: Set<String> = emptySet(),
     val showCategoryDialog: Boolean = false,
     val downloadsByChapterId: Map<String, ChapterDownloadRecord> = emptyMap(),
+    val selectedChapterIds: Set<String> = emptySet(),
     val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
     val recommendations: List<MediaItem> = emptyList(),
     val comments: List<Comment> = emptyList(),
@@ -65,12 +69,21 @@ data class ComicDetailUiState(
     val canPostComment: Boolean = false,
     val isRefreshing: Boolean = false,
     val error: String? = null,
-)
+) {
+    val isMultiSelectActive: Boolean get() = selectedChapterIds.isNotEmpty()
+}
 
 sealed interface ComicDetailAction {
     data class SelectGroup(val group: String) : ComicDetailAction
     data object ToggleSortOrder : ComicDetailAction
     data class ToggleChapterRead(val chapter: ChapterRecord) : ComicDetailAction
+    data class ToggleChapterSelection(val chapterId: String) : ComicDetailAction
+    data object SelectAllVisibleChapters : ComicDetailAction
+    data object ClearChapterSelection : ComicDetailAction
+    data class MarkSelectedChaptersRead(val isRead: Boolean) : ComicDetailAction
+    data object MarkPreviousChaptersRead : ComicDetailAction
+    data object DownloadSelectedChapters : ComicDetailAction
+    data class ExportChapterCbz(val chapter: ChapterRecord) : ComicDetailAction
     data class SelectSection(val section: DetailSectionTab) : ComicDetailAction
     data object RefreshRemoteDetail : ComicDetailAction
     data object ToggleInLibrary : ComicDetailAction
@@ -110,6 +123,7 @@ class ComicDetailViewModel(
     private val downloadManager: ChapterDownloadManager,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
+    private val cbzExporter: ChapterCbzExporter? = null,
 ) : ViewModel() {
 
     private val resolvedMediaId = MutableStateFlow(initialMediaId)
@@ -170,6 +184,7 @@ class ComicDetailViewModel(
         }
         val displayed = if (ctrl.sortDescending) groupFiltered.reversed() else groupFiltered
         val resumeTarget = chapters.firstOrNull { !it.isRead } ?: chapters.firstOrNull()
+        val chapterIdSet = chapters.map { it.id }.toSet()
 
         ComicDetailUiState(
             media = dbSnap.media,
@@ -183,6 +198,7 @@ class ComicDetailViewModel(
             assignedCategoryIds = dbSnap.assignedCategoryIds,
             showCategoryDialog = ctrl.showCategoryDialog,
             downloadsByChapterId = dbSnap.downloadsByChapterId,
+            selectedChapterIds = ctrl.selectedChapterIds.intersect(chapterIdSet),
             selectedSection = ctrl.selectedSection,
             recommendations = ctrl.recommendations,
             comments = ctrl.comments,
@@ -248,7 +264,7 @@ class ComicDetailViewModel(
     fun onAction(action: ComicDetailAction) {
         when (action) {
             is ComicDetailAction.SelectGroup -> {
-                control.update { it.copy(selectedGroup = action.group) }
+                control.update { it.copy(selectedGroup = action.group, selectedChapterIds = emptySet()) }
             }
             ComicDetailAction.ToggleSortOrder -> {
                 control.update { it.copy(sortDescending = !it.sortDescending) }
@@ -258,6 +274,56 @@ class ComicDetailViewModel(
                     libraryRepository.setChapterRead(action.chapter.id, !action.chapter.isRead)
                 }
             }
+            is ComicDetailAction.ToggleChapterSelection -> {
+                control.update { current ->
+                    val next = current.selectedChapterIds.toMutableSet().apply {
+                        if (!add(action.chapterId)) remove(action.chapterId)
+                    }
+                    current.copy(selectedChapterIds = next)
+                }
+            }
+            ComicDetailAction.SelectAllVisibleChapters -> {
+                val visibleIds = state.value.visibleChapters.map { it.id }.toSet()
+                control.update { it.copy(selectedChapterIds = visibleIds) }
+            }
+            ComicDetailAction.ClearChapterSelection -> {
+                control.update { it.copy(selectedChapterIds = emptySet()) }
+            }
+            is ComicDetailAction.MarkSelectedChaptersRead -> {
+                val ids = state.value.selectedChapterIds.toList()
+                control.update { it.copy(selectedChapterIds = emptySet()) }
+                viewModelScope.launch {
+                    libraryRepository.setChaptersRead(ids, action.isRead)
+                    _effects.trySend(
+                        ComicDetailEffect.ShowMessage(
+                            if (action.isRead) "已将 ${ids.size} 话标为已读" else "已将 ${ids.size} 话标为未读",
+                        ),
+                    )
+                }
+            }
+            ComicDetailAction.MarkPreviousChaptersRead -> {
+                val s = state.value
+                val firstSelectedId = s.selectedChapterIds.firstOrNull() ?: return
+                val ordered = s.allChapters
+                val targetSortIndex = ordered.firstOrNull { it.id == firstSelectedId }?.sortIndex ?: return
+                val previousIds = ordered.filter { it.sortIndex <= targetSortIndex }.map { it.id }
+                control.update { it.copy(selectedChapterIds = emptySet()) }
+                viewModelScope.launch {
+                    libraryRepository.setChaptersRead(previousIds, true)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已将此前共 ${previousIds.size} 话标为已读"))
+                }
+            }
+            ComicDetailAction.DownloadSelectedChapters -> {
+                val m = state.value.media ?: return
+                val ids = state.value.selectedChapterIds.toList()
+                control.update { it.copy(selectedChapterIds = emptySet()) }
+                if (ids.isEmpty()) return
+                viewModelScope.launch {
+                    downloadManager.enqueueChapters(m.id, ids)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已将所选 ${ids.size} 话加入下载队列"))
+                }
+            }
+            is ComicDetailAction.ExportChapterCbz -> exportChapterCbz(action.chapter)
             is ComicDetailAction.SelectSection -> {
                 control.update { it.copy(selectedSection = action.section) }
                 if (action.section == DetailSectionTab.COMMENTS &&
@@ -294,9 +360,7 @@ class ComicDetailViewModel(
                 val nextSet = state.value.assignedCategoryIds.toMutableSet().apply {
                     if (!add(action.categoryId)) remove(action.categoryId)
                 }
-                viewModelScope.launch {
-                    libraryRepository.setMediaCategories(m.id, nextSet)
-                }
+                viewModelScope.launch { libraryRepository.setMediaCategories(m.id, nextSet) }
             }
             is ComicDetailAction.CreateAndAssignCategory -> {
                 val m = state.value.media ?: return
@@ -363,6 +427,29 @@ class ComicDetailViewModel(
             }
             ComicDetailAction.SubmitComment -> submitComment()
             is ComicDetailAction.ToggleLikeComment -> toggleLikeComment(action.comment)
+        }
+    }
+
+    private fun exportChapterCbz(chapter: ChapterRecord) {
+        val exporter = cbzExporter ?: return
+        val media = state.value.media ?: return
+        val dl = state.value.downloadsByChapterId[chapter.id]
+        val localDir = dl?.localDir?.takeIf { dl.status == DownloadStatus.COMPLETED }
+        if (localDir.isNullOrBlank()) {
+            _effects.trySend(ComicDetailEffect.ShowMessage("请先完成章节离线缓存后再导出 CBZ"))
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                exporter.exportChapterDirToCbz(
+                    chapterDir = localDir.toPath(),
+                    suggestedFileName = "${media.title}_${chapter.title}",
+                )
+            }.onSuccess { outPath ->
+                _effects.trySend(ComicDetailEffect.ShowMessage("已导出 CBZ：$outPath"))
+            }.onFailure { err ->
+                _effects.trySend(ComicDetailEffect.ShowMessage("导出 CBZ 失败：${err.message ?: err}"))
+            }
         }
     }
 
@@ -503,6 +590,7 @@ class ComicDetailViewModel(
         val selectedGroup: String? = null,
         val sortDescending: Boolean = false,
         val showCategoryDialog: Boolean = false,
+        val selectedChapterIds: Set<String> = emptySet(),
         val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
         val recommendations: List<MediaItem> = emptyList(),
         val comments: List<Comment> = emptyList(),

@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.HistoryRecord
+import com.miori.core.model.MediaType
 import com.miori.feature.comic.local.toCoilCoverModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -37,7 +38,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun HistoryScreen(
     history: List<HistoryRecord>,
     contentPadding: PaddingValues,
-    onResumeChapter: (mediaId: String, chapterId: String) -> Unit,
+    onResumeChapter: (mediaId: String, chapterId: String, mediaType: MediaType) -> Unit,
     onOpenDetail: (mediaId: String) -> Unit,
     onRemoveItem: (mediaId: String) -> Unit,
     onClearAll: () -> Unit,
@@ -133,7 +134,7 @@ fun HistoryScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         TextButton(
                             text = "续读",
-                            onClick = { onResumeChapter(record.mediaId, record.chapterId) },
+                            onClick = { onResumeChapter(record.mediaId, record.chapterId, record.mediaType) },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                         TextButton(

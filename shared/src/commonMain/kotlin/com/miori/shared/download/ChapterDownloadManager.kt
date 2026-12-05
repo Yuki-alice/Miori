@@ -5,11 +5,16 @@ import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.image.ImageTransformPipeline
+import com.miori.core.image.decodeDataUriBytes
+import com.miori.core.model.ContractJson
+import com.miori.core.model.MediaType
+import com.miori.core.model.NovelBlock
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.feature.comic.local.platformOkioFileSystem
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -215,6 +220,14 @@ class ChapterDownloadManager(
             downloadedPages = 0,
         )
 
+        val targetDir = chapterDir(media.sourceId, media.id, chapter.id)
+        fileSystem.createDirectories(targetDir)
+
+        if (media.mediaType == MediaType.NOVEL) {
+            executeNovelDownload(media.sourceId, media.externalId, chapter.id, chapter.externalId, targetDir)
+            return
+        }
+
         val pages = recoveryUseCase {
             pluginManager.getSession(media.sourceId)
                 .getComicPages(media.externalId, chapter.externalId)
@@ -222,9 +235,6 @@ class ChapterDownloadManager(
         if (pages.isEmpty()) {
             error("章节不包含任何可下载页面")
         }
-
-        val targetDir = chapterDir(media.sourceId, media.id, chapter.id)
-        fileSystem.createDirectories(targetDir)
 
         var totalBytes = 0L
         downloadRepository.updateProgress(
@@ -244,12 +254,14 @@ class ChapterDownloadManager(
                     pluginManager.getSession(media.sourceId)
                         .resolveComicPage(page, attempt = 0, lastError = null)
                 }
-                val urls = (listOf(req.url) + req.fallbackUrls).distinct()
-                val (rawBytes, mimeType) = networkClient.downloadBytesWithFallback(
-                    urls = urls,
-                    method = req.method,
-                    headers = req.headers,
-                )
+                val (rawBytes, mimeType) = decodeDataUriBytes(req.url) ?: run {
+                    val urls = (listOf(req.url) + req.fallbackUrls).distinct()
+                    networkClient.downloadBytesWithFallback(
+                        urls = urls,
+                        method = req.method,
+                        headers = req.headers,
+                    )
+                }
                 val finalBytes = ImageTransformPipeline.process(rawBytes, req.transforms)
                 val ext = detectExtension(finalBytes, mimeType, req.url)
                 val paddedIndex = idx.toString().padStart(4, '0')
@@ -272,6 +284,56 @@ class ChapterDownloadManager(
         downloadRepository.markCompleted(
             chapterId = chapter.id,
             totalPages = pages.size,
+            localDir = targetDir.toString(),
+            sizeBytes = totalBytes,
+        )
+    }
+
+    private suspend fun executeNovelDownload(
+        sourceId: String,
+        externalMediaId: String,
+        chapterId: String,
+        externalChapterId: String,
+        targetDir: Path,
+    ) {
+        val rawContent = recoveryUseCase {
+            pluginManager.getSession(sourceId).getNovelChapter(externalMediaId, externalChapterId)
+        }
+        var totalBytes = 0L
+        var imgCounter = 0
+        val rewrittenBlocks = rawContent.blocks?.map { block ->
+            if (block is NovelBlock.Image) {
+                val req = block.image
+                val (rawImgBytes, mime) = decodeDataUriBytes(req.url) ?: networkClient.downloadBytesWithFallback(
+                    urls = (listOf(req.url) + req.fallbackUrls).distinct(),
+                    method = req.method,
+                    headers = req.headers,
+                )
+                val finalImgBytes = ImageTransformPipeline.process(rawImgBytes, req.transforms)
+                val ext = detectExtension(finalImgBytes, mime, req.url)
+                val fileName = "img_${imgCounter.toString().padStart(3, '0')}.$ext"
+                imgCounter++
+                val tmpImg = targetDir / "$fileName.tmp"
+                val finalImg = targetDir / fileName
+                fileSystem.write(tmpImg) { write(finalImgBytes) }
+                fileSystem.atomicMove(tmpImg, finalImg)
+                totalBytes += finalImgBytes.size.toLong()
+                block.copy(image = req.copy(url = "file://${finalImg.toString().replace('\\', '/')}"))
+            } else {
+                block
+            }
+        }
+        val finalContent = rawContent.copy(blocks = rewrittenBlocks)
+        val jsonBytes = ContractJson.encodeToString(finalContent).encodeToByteArray()
+        val tmpJson = targetDir / "content.json.tmp"
+        val finalJson = targetDir / "content.json"
+        fileSystem.write(tmpJson) { write(jsonBytes) }
+        fileSystem.atomicMove(tmpJson, finalJson)
+        totalBytes += jsonBytes.size.toLong()
+
+        downloadRepository.markCompleted(
+            chapterId = chapterId,
+            totalPages = 1,
             localDir = targetDir.toString(),
             sizeBytes = totalBytes,
         )

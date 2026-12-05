@@ -1,9 +1,13 @@
 package com.miori.shared.detail
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,17 +15,22 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,12 +50,16 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.ChapterDownloadRecord
+import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadStatus
+import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.MediaItem
+import com.miori.core.model.MediaType
 import com.miori.feature.comic.local.toCoilCoverModel
+import com.miori.shared.ui.WindowSizeTier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -102,28 +115,62 @@ fun ComicDetailScreen(
 
     val media = state.media
     val isRemote = media != null && media.sourceId != "local"
+    val fallbackTitle = if (media?.mediaType == MediaType.NOVEL) "小说详情" else "漫画详情"
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 SmallTopAppBar(
-                    title = media?.title ?: "漫画详情",
+                    title = if (state.isMultiSelectActive) {
+                        "已选 ${state.selectedChapterIds.size} 章"
+                    } else {
+                        media?.title ?: fallbackTitle
+                    },
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
+                        IconButton(
+                            onClick = {
+                                if (state.isMultiSelectActive) {
+                                    onAction(ComicDetailAction.ClearChapterSelection)
+                                } else {
+                                    onBack()
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = if (state.isMultiSelectActive) MiuixIcons.Close else MiuixIcons.Back,
+                                contentDescription = if (state.isMultiSelectActive) "退出多选" else "返回",
+                            )
                         }
                     },
                     actions = {
-                        if (isRemote) {
-                            IconButton(onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) }) {
-                                Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新远程详情")
+                        if (state.isMultiSelectActive) {
+                            TextButton(
+                                text = "全选",
+                                onClick = { onAction(ComicDetailAction.SelectAllVisibleChapters) },
+                            )
+                        } else {
+                            if (isRemote) {
+                                IconButton(onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) }) {
+                                    Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新远程详情")
+                                }
                             }
-                        }
-                        IconButton(onClick = { onAction(ComicDetailAction.ToggleSortOrder) }) {
-                            Icon(imageVector = MiuixIcons.Sort, contentDescription = "切换正倒序")
+                            IconButton(onClick = { onAction(ComicDetailAction.ToggleSortOrder) }) {
+                                Icon(imageVector = MiuixIcons.Sort, contentDescription = "切换正倒序")
+                            }
                         }
                     },
                 )
+            },
+            bottomBar = {
+                if (state.isMultiSelectActive) {
+                    MultiSelectActionBar(
+                        isRemote = isRemote,
+                        onMarkRead = { onAction(ComicDetailAction.MarkSelectedChaptersRead(true)) },
+                        onMarkUnread = { onAction(ComicDetailAction.MarkSelectedChaptersRead(false)) },
+                        onMarkPreviousRead = { onAction(ComicDetailAction.MarkPreviousChaptersRead) },
+                        onDownload = { onAction(ComicDetailAction.DownloadSelectedChapters) },
+                    )
+                }
             },
         ) { innerPadding ->
             if (media == null) {
@@ -132,7 +179,7 @@ fun ComicDetailScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.error != null) {
-                        Card(modifier = Modifier.padding(24.dp).fillMaxWidth()) {
+                        Card(modifier = Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth()) {
                             Column(
                                 modifier = Modifier.padding(20.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -159,425 +206,86 @@ fun ComicDetailScreen(
                 return@Scaffold
             }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = innerPadding.calculateTopPadding() + 12.dp,
-                    bottom = innerPadding.calculateBottomPadding() + 24.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                toast?.let { message ->
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = message,
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            )
-                        }
-                    }
-                }
-
-                if (state.isRefreshing) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                InfiniteProgressIndicator()
-                                Text(text = "正在同步远程元数据...", style = MiuixTheme.textStyles.footnote1)
-                            }
-                        }
-                    }
-                }
-
-                // Header Card
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val tier = WindowSizeTier.fromWidth(maxWidth)
+                if (tier == WindowSizeTier.EXPANDED) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = innerPadding.calculateTopPadding() + 12.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 12.dp,
+                            ),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier
+                                .width(360.dp)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(108.dp)
-                                        .aspectRatio(0.72f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MiuixTheme.colorScheme.surfaceVariant),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    val cover = media.toCoilCoverModel()
-                                    if (cover != null) {
-                                        AsyncImage(
-                                            model = cover,
-                                            contentDescription = media.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    } else {
-                                        Text(
-                                            text = media.title.take(2).uppercase(),
-                                            style = MiuixTheme.textStyles.title2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = media.title,
-                                        style = MiuixTheme.textStyles.title3,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    if (media.authors.isNotEmpty()) {
-                                        Text(
-                                            text = media.authors.joinToString(" · "),
-                                            style = MiuixTheme.textStyles.body2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                    Text(
-                                        text = "来源: ${if (media.sourceId == "local") "本地" else media.sourceId} · 共 ${media.totalChapters} 话 · 未读 ${media.unreadChapters} 话",
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                            }
-
-                            media.description?.let { desc ->
-                                Text(
-                                    text = desc,
-                                    style = MiuixTheme.textStyles.body2,
-                                )
-                            }
-
-                            // Namespaced tag groups (clickable to trigger tag search on remote sources)
-                            if (media.tagGroups.isNotEmpty()) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    media.tagGroups.forEach { (namespace, tags) ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(
-                                                text = namespace,
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            )
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            ) {
-                                                tags.forEach { tag ->
-                                                    TagChip(
-                                                        label = tag,
-                                                        clickable = isRemote,
-                                                        onClick = { onAction(ComicDetailAction.ClickTag(namespace, tag)) },
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if (media.tags.isNotEmpty()) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    media.tags.forEach { tag ->
-                                        TagChip(
-                                            label = tag,
-                                            clickable = isRemote,
-                                            onClick = { onAction(ComicDetailAction.ClickTag("tag", tag)) },
-                                        )
-                                    }
-                                }
-                            }
-
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (isRemote) {
-                                    TextButton(
-                                        text = if (media.inLibrary) "已在书架" else "加入书架",
-                                        onClick = { onAction(ComicDetailAction.ToggleInLibrary) },
-                                    )
-                                    TextButton(
-                                        text = "下载未读",
-                                        onClick = { onAction(ComicDetailAction.DownloadAllUnread) },
-                                    )
-                                }
-                                if (media.inLibrary) {
-                                    val catBadge = if (state.assignedCategoryIds.isNotEmpty()) {
-                                        " (${state.assignedCategoryIds.size})"
-                                    } else {
-                                        ""
-                                    }
-                                    TextButton(
-                                        text = "分类$catBadge",
-                                        onClick = { onAction(ComicDetailAction.SetCategoryDialogVisible(true)) },
-                                    )
-                                }
-                            }
-
-                            state.resumeChapter?.let { target ->
-                                val cta = if (target.lastPageRead > 0 && !target.isRead) {
-                                    "继续阅读 · ${target.title} (P.${target.lastPageRead + 1})"
-                                } else if (media.lastReadAt != null) {
-                                    "继续阅读 · ${target.title}"
-                                } else {
-                                    "开始阅读 · ${target.title}"
-                                }
-                                TextButton(
-                                    text = cta,
-                                    onClick = { onReadChapter(media.id, target.id) },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (state.recommendations.isNotEmpty() && isRemote) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(text = "相关推荐", style = MiuixTheme.textStyles.title4)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                items(state.recommendations, key = { "${it.mediaType}:${it.id}" }) { rec ->
-                                    Card(
-                                        modifier = Modifier
-                                            .width(120.dp)
-                                            .clickable { onOpenRecommendation(media.sourceId, rec) },
-                                    ) {
-                                        Column {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .aspectRatio(0.72f)
-                                                    .background(MiuixTheme.colorScheme.surfaceVariant),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                if (rec.cover != null) {
-                                                    AsyncImage(
-                                                        model = rec.cover,
-                                                        contentDescription = rec.title,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
-                                                } else {
-                                                    Text(text = rec.title.take(2), style = MiuixTheme.textStyles.title4)
-                                                }
-                                            }
-                                            Text(
-                                                text = rec.title,
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.padding(8.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (state.supportsComments && isRemote) {
-                    item {
-                        val sectionTabs = DetailSectionTab.entries.map { it.title }
-                        TabRow(
-                            tabs = sectionTabs,
-                            selectedTabIndex = state.selectedSection.ordinal,
-                            onTabSelected = { idx ->
-                                onAction(ComicDetailAction.SelectSection(DetailSectionTab.entries[idx]))
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                if (state.selectedSection == DetailSectionTab.CHAPTERS || !state.supportsComments || !isRemote) {
-                    if (state.groups.size > 1) {
-                        item {
-                            val selectedIdx = state.groups.indexOf(state.selectedGroup).coerceAtLeast(0)
-                            TabRow(
-                                tabs = state.groups,
-                                selectedTabIndex = selectedIdx,
-                                onTabSelected = { idx -> onAction(ComicDetailAction.SelectGroup(state.groups[idx])) },
-                                modifier = Modifier.fillMaxWidth(),
+                            toast?.let { msg -> DetailToastCard(msg) }
+                            if (state.isRefreshing) SyncingMetadataCard()
+                            MediaHeaderCard(
+                                media = media,
+                                state = state,
+                                isRemote = isRemote,
+                                onAction = onAction,
+                                onReadChapter = onReadChapter,
                             )
                         }
-                    }
 
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                text = "章节列表 (${state.visibleChapters.size})",
-                                style = MiuixTheme.textStyles.title4,
+                            chaptersAndCommentsItems(
+                                media = media,
+                                state = state,
+                                isRemote = isRemote,
+                                onAction = onAction,
+                                onReadChapter = onReadChapter,
+                                onOpenRecommendation = onOpenRecommendation,
                             )
-                            Text(
-                                text = if (state.sortDescending) "倒序" else "正序",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-
-                    items(state.visibleChapters, key = { it.id }) { chapter ->
-                        val download = state.downloadsByChapterId[chapter.id]
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(if (chapter.isRead) 0.58f else 1f)
-                                .clickable { onReadChapter(media.id, chapter.id) },
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Text(
-                                        text = chapter.title,
-                                        style = MiuixTheme.textStyles.body1,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val meta = buildString {
-                                        if (chapter.pageCount > 0) {
-                                            append("${chapter.pageCount} 页")
-                                        } else {
-                                            append("在线章节")
-                                        }
-                                        when (chapter.storageType) {
-                                            ChapterStorageType.ZIP_ARCHIVE -> append(" · CBZ/ZIP")
-                                            ChapterStorageType.REMOTE -> {
-                                                if (download?.status == DownloadStatus.COMPLETED) {
-                                                    append(" · 已缓存离线")
-                                                } else {
-                                                    append(" · 在线")
-                                                }
-                                            }
-                                            ChapterStorageType.DIRECTORY -> Unit
-                                        }
-                                        if (chapter.lastPageRead > 0 && !chapter.isRead) {
-                                            append(" · 读至 P.${chapter.lastPageRead + 1}")
-                                        } else if (chapter.isRead) {
-                                            append(" · 已读")
-                                        }
-                                    }
-                                    Text(
-                                        text = meta,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(6.dp))
-                                if (isRemote) {
-                                    ChapterDownloadAction(
-                                        download = download,
-                                        onStart = { onAction(ComicDetailAction.DownloadChapter(chapter.id)) },
-                                        onCancel = { onAction(ComicDetailAction.CancelChapterDownload(chapter.id)) },
-                                        onDelete = { onAction(ComicDetailAction.DeleteChapterDownload(chapter.id)) },
-                                    )
-                                }
-                                TextButton(
-                                    text = if (chapter.isRead) "标未读" else "标已读",
-                                    onClick = { onAction(ComicDetailAction.ToggleChapterRead(chapter)) },
-                                )
-                            }
                         }
                     }
                 } else {
-                    if (state.canPostComment) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    TextField(
-                                        value = state.commentDraft,
-                                        onValueChange = { onAction(ComicDetailAction.CommentDraftChanged(it)) },
-                                        label = "发表评论...",
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                    ) {
-                                        TextButton(
-                                            text = if (state.isPostingComment) "发送中..." else "发送评论",
-                                            enabled = !state.isPostingComment && state.commentDraft.isNotBlank(),
-                                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            onClick = { onAction(ComicDetailAction.SubmitComment) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.isLoadingComments && state.comments.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                InfiniteProgressIndicator()
-                            }
-                        }
-                    } else if (state.comments.isEmpty()) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(text = "暂无评论", style = MiuixTheme.textStyles.title4)
-                                    TextButton(
-                                        text = "重新加载",
-                                        onClick = { onAction(ComicDetailAction.LoadComments) },
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        items(state.comments, key = { it.id }) { comment ->
-                            CommentCard(
-                                comment = comment,
-                                onToggleLike = { onAction(ComicDetailAction.ToggleLikeComment(comment)) },
-                            )
-                        }
-
-                        if (state.commentsHasNext) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .then(if (tier == WindowSizeTier.MEDIUM) Modifier.widthIn(max = 760.dp) else Modifier)
+                                .fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = innerPadding.calculateTopPadding() + 12.dp,
+                                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            toast?.let { msg -> item { DetailToastCard(msg) } }
+                            if (state.isRefreshing) item { SyncingMetadataCard() }
                             item {
-                                TextButton(
-                                    text = if (state.isLoadingComments) "加载中..." else "加载更多评论",
-                                    enabled = !state.isLoadingComments,
-                                    onClick = { onAction(ComicDetailAction.LoadMoreComments) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                MediaHeaderCard(
+                                    media = media,
+                                    state = state,
+                                    isRemote = isRemote,
+                                    onAction = onAction,
+                                    onReadChapter = onReadChapter,
                                 )
                             }
+                            chaptersAndCommentsItems(
+                                media = media,
+                                state = state,
+                                isRemote = isRemote,
+                                onAction = onAction,
+                                onReadChapter = onReadChapter,
+                                onOpenRecommendation = onOpenRecommendation,
+                            )
                         }
                     }
                 }
@@ -592,6 +300,553 @@ fun ComicDetailScreen(
                 onCreateAndAssign = { name -> onAction(ComicDetailAction.CreateAndAssignCategory(name)) },
                 onDismiss = { onAction(ComicDetailAction.SetCategoryDialogVisible(false)) },
             )
+        }
+    }
+}
+
+@Composable
+private fun DetailToastCard(message: String) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = message,
+            style = MiuixTheme.textStyles.body2,
+            color = MiuixTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun SyncingMetadataCard() {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            InfiniteProgressIndicator()
+            Text(text = "正在同步远程元数据...", style = MiuixTheme.textStyles.footnote1)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun MediaHeaderCard(
+    media: LibraryMediaRecord,
+    state: ComicDetailUiState,
+    isRemote: Boolean,
+    onAction: (ComicDetailAction) -> Unit,
+    onReadChapter: (mediaId: String, chapterId: String) -> Unit,
+) {
+    var expandDescription by remember(media.id) { mutableStateOf(false) }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Box(
+                    modifier = Modifier
+                        .width(108.dp)
+                        .aspectRatio(0.72f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val cover = media.toCoilCoverModel()
+                    if (cover != null) {
+                        AsyncImage(
+                            model = cover,
+                            contentDescription = media.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text(
+                            text = media.title.take(2).uppercase(),
+                            style = MiuixTheme.textStyles.title2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = media.title,
+                        style = MiuixTheme.textStyles.title3,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    if (media.authors.isNotEmpty()) {
+                        Text(
+                            text = media.authors.joinToString(" · "),
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    val typeLabel = if (media.mediaType == MediaType.NOVEL) "小说" else "漫画"
+                    val unit = if (media.mediaType == MediaType.NOVEL) "章" else "话"
+                    Text(
+                        text = "$typeLabel · ${if (media.sourceId == "local") "本地" else media.sourceId.substringAfterLast('.')} · 共 ${media.totalChapters} $unit · 未读 ${media.unreadChapters} $unit",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+
+            media.description?.let { desc ->
+                if (desc.isNotBlank()) {
+                    Text(
+                        text = desc,
+                        style = MiuixTheme.textStyles.body2,
+                        maxLines = if (expandDescription) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { expandDescription = !expandDescription },
+                    )
+                }
+            }
+
+            if (media.tagGroups.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    media.tagGroups.forEach { (namespace, tags) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = namespace,
+                                style = MiuixTheme.textStyles.footnote2,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                tags.forEach { tag ->
+                                    TagChip(
+                                        label = tag,
+                                        clickable = isRemote,
+                                        onClick = { onAction(ComicDetailAction.ClickTag(namespace, tag)) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (media.tags.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    media.tags.forEach { tag ->
+                        TagChip(
+                            label = tag,
+                            clickable = isRemote,
+                            onClick = { onAction(ComicDetailAction.ClickTag("tag", tag)) },
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (isRemote) {
+                    TextButton(
+                        text = if (media.inLibrary) "已在书架" else "加入书架",
+                        onClick = { onAction(ComicDetailAction.ToggleInLibrary) },
+                    )
+                    TextButton(
+                        text = "下载未读",
+                        onClick = { onAction(ComicDetailAction.DownloadAllUnread) },
+                    )
+                }
+                if (media.inLibrary) {
+                    val catBadge = if (state.assignedCategoryIds.isNotEmpty()) {
+                        " (${state.assignedCategoryIds.size})"
+                    } else {
+                        ""
+                    }
+                    TextButton(
+                        text = "分类$catBadge",
+                        onClick = { onAction(ComicDetailAction.SetCategoryDialogVisible(true)) },
+                    )
+                }
+            }
+
+            state.resumeChapter?.let { target ->
+                val cta = if (target.lastPageRead > 0 && !target.isRead) {
+                    if (media.mediaType == MediaType.NOVEL) {
+                        "继续阅读 · ${target.title}"
+                    } else {
+                        "继续阅读 · ${target.title} (P.${target.lastPageRead + 1})"
+                    }
+                } else if (media.lastReadAt != null) {
+                    "继续阅读 · ${target.title}"
+                } else {
+                    "开始阅读 · ${target.title}"
+                }
+                TextButton(
+                    text = cta,
+                    onClick = { onReadChapter(media.id, target.id) },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+private fun LazyListScope.chaptersAndCommentsItems(
+    media: LibraryMediaRecord,
+    state: ComicDetailUiState,
+    isRemote: Boolean,
+    onAction: (ComicDetailAction) -> Unit,
+    onReadChapter: (mediaId: String, chapterId: String) -> Unit,
+    onOpenRecommendation: (sourceId: String, item: MediaItem) -> Unit,
+) {
+    if (state.supportsComments && isRemote) {
+        item {
+            val sectionTabs = DetailSectionTab.entries.map { it.title }
+            TabRow(
+                tabs = sectionTabs,
+                selectedTabIndex = state.selectedSection.ordinal,
+                onTabSelected = { idx ->
+                    onAction(ComicDetailAction.SelectSection(DetailSectionTab.entries[idx]))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    if (state.selectedSection == DetailSectionTab.CHAPTERS || !state.supportsComments || !isRemote) {
+        if (state.groups.size > 1) {
+            item {
+                val selectedIdx = state.groups.indexOf(state.selectedGroup).coerceAtLeast(0)
+                TabRow(
+                    tabs = state.groups,
+                    selectedTabIndex = selectedIdx,
+                    onTabSelected = { idx -> onAction(ComicDetailAction.SelectGroup(state.groups[idx])) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "章节列表 (${state.visibleChapters.size}) · 长按可多选",
+                    style = MiuixTheme.textStyles.title4,
+                )
+                Text(
+                    text = if (state.sortDescending) "倒序" else "正序",
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        }
+
+        items(state.visibleChapters, key = { it.id }) { chapter ->
+            val download = state.downloadsByChapterId[chapter.id]
+            val selected = chapter.id in state.selectedChapterIds
+            ChapterListItemCard(
+                media = media,
+                chapter = chapter,
+                download = download,
+                isRemote = isRemote,
+                isMultiSelectActive = state.isMultiSelectActive,
+                selected = selected,
+                onClick = {
+                    if (state.isMultiSelectActive) {
+                        onAction(ComicDetailAction.ToggleChapterSelection(chapter.id))
+                    } else {
+                        onReadChapter(media.id, chapter.id)
+                    }
+                },
+                onLongClick = { onAction(ComicDetailAction.ToggleChapterSelection(chapter.id)) },
+                onAction = onAction,
+            )
+        }
+    } else {
+        if (state.canPostComment) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TextField(
+                            value = state.commentDraft,
+                            onValueChange = { onAction(ComicDetailAction.CommentDraftChanged(it)) },
+                            label = "发表评论...",
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(
+                                text = if (state.isPostingComment) "发送中..." else "发送评论",
+                                enabled = !state.isPostingComment && state.commentDraft.isNotBlank(),
+                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                onClick = { onAction(ComicDetailAction.SubmitComment) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.isLoadingComments && state.comments.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    InfiniteProgressIndicator()
+                }
+            }
+        } else if (state.comments.isEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(text = "暂无评论", style = MiuixTheme.textStyles.title4)
+                        TextButton(
+                            text = "重新加载",
+                            onClick = { onAction(ComicDetailAction.LoadComments) },
+                        )
+                    }
+                }
+            }
+        } else {
+            items(state.comments, key = { it.id }) { comment ->
+                CommentCard(
+                    comment = comment,
+                    onToggleLike = { onAction(ComicDetailAction.ToggleLikeComment(comment)) },
+                )
+            }
+
+            if (state.commentsHasNext) {
+                item {
+                    TextButton(
+                        text = if (state.isLoadingComments) "加载中..." else "加载更多评论",
+                        enabled = !state.isLoadingComments,
+                        onClick = { onAction(ComicDetailAction.LoadMoreComments) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+
+    if (state.recommendations.isNotEmpty() && isRemote) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "相关推荐", style = MiuixTheme.textStyles.title4)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.recommendations, key = { "${it.mediaType}:${it.id}" }) { rec ->
+                        Card(
+                            modifier = Modifier
+                                .width(120.dp)
+                                .clickable { onOpenRecommendation(media.sourceId, rec) },
+                        ) {
+                            Column {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(0.72f)
+                                        .background(MiuixTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (rec.cover != null) {
+                                        AsyncImage(
+                                            model = rec.cover,
+                                            contentDescription = rec.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Text(text = rec.title.take(2), style = MiuixTheme.textStyles.title4)
+                                    }
+                                }
+                                Text(
+                                    text = rec.title,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(8.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChapterListItemCard(
+    media: LibraryMediaRecord,
+    chapter: ChapterRecord,
+    download: ChapterDownloadRecord?,
+    isRemote: Boolean,
+    isMultiSelectActive: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onAction: (ComicDetailAction) -> Unit,
+) {
+    val cardModifier = Modifier
+        .fillMaxWidth()
+        .alpha(if (chapter.isRead && !selected) 0.58f else 1f)
+        .then(
+            if (selected) {
+                Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+            } else {
+                Modifier
+            },
+        )
+        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+    Card(modifier = cardModifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isMultiSelectActive) {
+                Checkbox(
+                    state = if (selected) ToggleableState.On else ToggleableState.Off,
+                    onClick = onClick,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = chapter.title,
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val meta = buildString {
+                    when (chapter.storageType) {
+                        ChapterStorageType.EPUB -> append("EPUB 章节")
+                        ChapterStorageType.TXT -> append("TXT 分章")
+                        ChapterStorageType.ZIP_ARCHIVE -> append("${chapter.pageCount} 页 · CBZ/ZIP")
+                        ChapterStorageType.DIRECTORY -> append("${chapter.pageCount} 页")
+                        ChapterStorageType.REMOTE -> {
+                            if (media.mediaType == MediaType.NOVEL) {
+                                append("小说章节")
+                            } else if (chapter.pageCount > 0) {
+                                append("${chapter.pageCount} 页")
+                            } else {
+                                append("在线章节")
+                            }
+                            if (download?.status == DownloadStatus.COMPLETED) {
+                                append(" · 已缓存离线")
+                            } else {
+                                append(" · 在线")
+                            }
+                        }
+                    }
+                    if (chapter.lastPageRead > 0 && !chapter.isRead) {
+                        if (media.mediaType == MediaType.COMIC) {
+                            append(" · 读至 P.${chapter.lastPageRead + 1}")
+                        } else {
+                            append(" · 已阅读部分")
+                        }
+                    } else if (chapter.isRead) {
+                        append(" · 已读")
+                    }
+                }
+                Text(
+                    text = meta,
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            }
+            if (!isMultiSelectActive) {
+                Spacer(modifier = Modifier.width(6.dp))
+                if (isRemote) {
+                    if (download?.status == DownloadStatus.COMPLETED && media.mediaType == MediaType.COMIC) {
+                        TextButton(
+                            text = "导出CBZ",
+                            onClick = { onAction(ComicDetailAction.ExportChapterCbz(chapter)) },
+                        )
+                    }
+                    ChapterDownloadAction(
+                        download = download,
+                        onStart = { onAction(ComicDetailAction.DownloadChapter(chapter.id)) },
+                        onCancel = { onAction(ComicDetailAction.CancelChapterDownload(chapter.id)) },
+                        onDelete = { onAction(ComicDetailAction.DeleteChapterDownload(chapter.id)) },
+                    )
+                }
+                TextButton(
+                    text = if (chapter.isRead) "标未读" else "标已读",
+                    onClick = { onAction(ComicDetailAction.ToggleChapterRead(chapter)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MultiSelectActionBar(
+    isRemote: Boolean,
+    onMarkRead: () -> Unit,
+    onMarkUnread: () -> Unit,
+    onMarkPreviousRead: () -> Unit,
+    onDownload: () -> Unit,
+) {
+    Surface(
+        color = MiuixTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton(
+                text = "标已读",
+                onClick = onMarkRead,
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = "标未读",
+                onClick = onMarkUnread,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                text = "此前已读",
+                onClick = onMarkPreviousRead,
+                modifier = Modifier.weight(1f),
+            )
+            if (isRemote) {
+                TextButton(
+                    text = "下载",
+                    onClick = onDownload,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }

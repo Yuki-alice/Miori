@@ -1,28 +1,28 @@
 package com.miori.shared
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isBackPressed
+import androidx.compose.ui.input.pointer.pointerInput
 import coil3.compose.setSingletonImageLoaderFactory
 import com.miori.core.database.PlatformDatabaseContext
+import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.PluginRepository
+import com.miori.core.model.MediaType
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.network.PlatformNetworkContext
 import com.miori.core.webview.PlatformWebViewContext
@@ -38,6 +38,8 @@ import com.miori.feature.comic.local.PlatformFileContext
 import com.miori.feature.comic.local.createComicImageLoader
 import com.miori.feature.comic.reader.ComicReaderScreen
 import com.miori.feature.comic.reader.ComicReaderViewModel
+import com.miori.feature.novel.reader.NovelReaderScreen
+import com.miori.feature.novel.reader.NovelReaderViewModel
 import com.miori.plugin.engine.PluginManager
 import com.miori.shared.detail.ComicDetailScreen
 import com.miori.shared.detail.ComicDetailViewModel
@@ -56,6 +58,7 @@ import com.miori.shared.shell.AppShellAction
 import com.miori.shared.shell.AppShellState
 import com.miori.shared.shell.AppShellViewModel
 import com.miori.shared.shell.ShellRoute
+import com.miori.shared.ui.WindowSizeTier
 import com.miori.shared.updates.UpdatesAction
 import com.miori.shared.updates.UpdatesScreen
 import com.miori.shared.updates.UpdatesUiState
@@ -66,7 +69,6 @@ import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinConfiguration
-import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
@@ -74,7 +76,6 @@ import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ContactsBook
@@ -85,6 +86,7 @@ import top.yukonga.miuix.kmp.icon.extended.Settings
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import top.yukonga.miuix.kmp.theme.darkColorScheme
 
 @Composable
 fun App(
@@ -93,6 +95,8 @@ fun App(
     fileContext: PlatformFileContext,
     networkContext: PlatformNetworkContext,
     webViewContext: PlatformWebViewContext,
+    onToggleFullscreen: (() -> Unit)? = null,
+    onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
     KoinApplication(
         configuration = koinConfiguration {
@@ -141,7 +145,46 @@ fun App(
             onLibraryAction = libraryVm::onAction,
             onUpdatesAction = updatesVm::onAction,
             onBrowseHubAction = browseHubVm::onAction,
+            onToggleFullscreen = onToggleFullscreen,
+            onDarkThemeChanged = onDarkThemeChanged,
         )
+    }
+}
+
+@Composable
+private fun AppRootTheme(
+    themeMode: AppThemeMode,
+    onDarkThemeChanged: (Boolean) -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val systemDark = isSystemInDarkTheme()
+    val effectiveDark = when (themeMode) {
+        AppThemeMode.DARK, AppThemeMode.AMOLED_DARK -> true
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.SYSTEM -> systemDark
+    }
+    LaunchedEffect(effectiveDark) {
+        onDarkThemeChanged(effectiveDark)
+    }
+    if (themeMode == AppThemeMode.AMOLED_DARK) {
+        val amoledColors = remember {
+            darkColorScheme(
+                background = Color.Black,
+                surface = Color(0xFF0D0E10),
+                surfaceContainer = Color(0xFF0D0E10),
+                surfaceContainerHigh = Color(0xFF141619),
+                surfaceVariant = Color(0xFF181A1F),
+            )
+        }
+        MiuixTheme(colors = amoledColors, content = content)
+    } else {
+        val colorMode = when (themeMode) {
+            AppThemeMode.DARK -> ColorSchemeMode.Dark
+            AppThemeMode.LIGHT -> ColorSchemeMode.Light
+            AppThemeMode.SYSTEM, AppThemeMode.AMOLED_DARK -> ColorSchemeMode.System
+        }
+        val controller = remember(colorMode) { ThemeController(colorMode) }
+        MiuixTheme(controller = controller, content = content)
     }
 }
 
@@ -160,95 +203,124 @@ private fun AppRootContent(
     onLibraryAction: (LibraryAction) -> Unit,
     onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
+    onToggleFullscreen: (() -> Unit)? = null,
+    onDarkThemeChanged: (Boolean) -> Unit = {},
 ) {
-    val colorMode = when (shellState.darkModeOverride) {
-        true -> ColorSchemeMode.Dark
-        false -> ColorSchemeMode.Light
-        null -> ColorSchemeMode.System
-    }
-    val controller = remember(colorMode) { ThemeController(colorMode) }
+    AppRootTheme(themeMode = shellState.appSettings.themeMode, onDarkThemeChanged = onDarkThemeChanged) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MiuixTheme.colorScheme.background)
+                .pointerInput(shellState.backStack.size) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.type == PointerEventType.Press && event.buttons.isBackPressed &&
+                                shellState.backStack.size > 1
+                            ) {
+                                onShellAction(AppShellAction.NavigateBack)
+                                event.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                },
+        ) {
+            val sizeTier = WindowSizeTier.fromWidth(maxWidth)
+            when (val route = shellState.currentRoute) {
+                is ShellRoute.ComicReader -> {
+                    val readerVm: ComicReaderViewModel = koinViewModel(
+                        key = "reader:${route.mediaId}:${route.chapterId}",
+                        parameters = { parametersOf(route.mediaId, route.chapterId) },
+                    )
+                    val readerState by readerVm.state.collectAsState()
+                    ComicReaderScreen(
+                        state = readerState,
+                        effects = readerVm.effects,
+                        onAction = readerVm::onAction,
+                        onBack = { onShellAction(AppShellAction.NavigateBack) },
+                        onToggleFullscreen = onToggleFullscreen,
+                    )
+                }
 
-    MiuixTheme(controller = controller) {
-        when (val route = shellState.currentRoute) {
-            is ShellRoute.ComicReader -> {
-                val readerVm: ComicReaderViewModel = koinViewModel(
-                    key = "reader:${route.mediaId}:${route.chapterId}",
-                    parameters = { parametersOf(route.mediaId, route.chapterId) },
-                )
-                val readerState by readerVm.state.collectAsState()
-                ComicReaderScreen(
-                    state = readerState,
-                    effects = readerVm.effects,
-                    onAction = readerVm::onAction,
-                    onBack = { onShellAction(AppShellAction.NavigateBack) },
-                )
-            }
+                is ShellRoute.NovelReader -> {
+                    val novelVm: NovelReaderViewModel = koinViewModel(
+                        key = "novel:${route.mediaId}:${route.chapterId}",
+                        parameters = { parametersOf(route.mediaId, route.chapterId) },
+                    )
+                    val novelState by novelVm.state.collectAsState()
+                    NovelReaderScreen(
+                        state = novelState,
+                        effects = novelVm.effects,
+                        onAction = novelVm::onAction,
+                        onBack = { onShellAction(AppShellAction.NavigateBack) },
+                        onToggleFullscreen = onToggleFullscreen,
+                    )
+                }
 
-            is ShellRoute.ComicDetail -> {
-                val detailKey = "detail:${route.mediaId.orEmpty()}:${route.sourceId.orEmpty()}:${route.externalId.orEmpty()}"
-                val detailParams = ComicDetailRouteParams(
-                    mediaId = route.mediaId,
-                    sourceId = route.sourceId,
-                    externalId = route.externalId,
-                    mediaType = route.mediaType,
-                )
-                val detailVm: ComicDetailViewModel = koinViewModel(
-                    key = detailKey,
-                    parameters = { parametersOf(detailParams) },
-                )
-                val detailState by detailVm.state.collectAsState()
-                ComicDetailScreen(
-                    state = detailState,
-                    effects = detailVm.effects,
-                    onAction = detailVm::onAction,
-                    onBack = { onShellAction(AppShellAction.NavigateBack) },
-                    onReadChapter = { mediaId, chapterId ->
-                        onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
-                    },
-                    onOpenTagSearch = { sourceId, query, filters ->
-                        onShellAction(AppShellAction.OpenSourceBrowse(sourceId, query, filters))
-                    },
-                    onOpenRecommendation = { sourceId, item ->
-                        onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
-                    },
-                )
-            }
+                is ShellRoute.ComicDetail -> {
+                    val detailKey = "detail:${route.mediaId.orEmpty()}:${route.sourceId.orEmpty()}:${route.externalId.orEmpty()}"
+                    val detailParams = ComicDetailRouteParams(
+                        mediaId = route.mediaId,
+                        sourceId = route.sourceId,
+                        externalId = route.externalId,
+                        mediaType = route.mediaType,
+                    )
+                    val detailVm: ComicDetailViewModel = koinViewModel(
+                        key = detailKey,
+                        parameters = { parametersOf(detailParams) },
+                    )
+                    val detailState by detailVm.state.collectAsState()
+                    ComicDetailScreen(
+                        state = detailState,
+                        effects = detailVm.effects,
+                        onAction = detailVm::onAction,
+                        onBack = { onShellAction(AppShellAction.NavigateBack) },
+                        onReadChapter = { mediaId, chapterId ->
+                            val targetType = detailState.media?.mediaType ?: route.mediaType
+                            if (targetType == MediaType.NOVEL) {
+                                onShellAction(AppShellAction.OpenNovelReader(mediaId, chapterId))
+                            } else {
+                                onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                            }
+                        },
+                        onOpenTagSearch = { sourceId, query, filters ->
+                            onShellAction(AppShellAction.OpenSourceBrowse(sourceId, query, filters))
+                        },
+                        onOpenRecommendation = { sourceId, item ->
+                            onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
+                        },
+                    )
+                }
 
-            is ShellRoute.SourceBrowse -> {
-                val browseKey = "source:${route.sourceId}:${route.initialQuery.orEmpty()}:${route.initialFilters.hashCode()}"
-                val browseParams = SourceBrowseRouteParams(
-                    sourceId = route.sourceId,
-                    initialQuery = route.initialQuery,
-                    initialFilters = route.initialFilters,
-                )
-                val sourceVm: SourceBrowseViewModel = koinViewModel(
-                    key = browseKey,
-                    parameters = { parametersOf(browseParams) },
-                )
-                val sourceState by sourceVm.state.collectAsState()
-                SourceBrowseScreen(
-                    state = sourceState,
-                    pluginManager = pluginManager,
-                    pluginRepository = pluginRepository,
-                    networkClient = networkClient,
-                    webViewBroker = webViewBroker,
-                    onAction = sourceVm::onAction,
-                    onBack = { onShellAction(AppShellAction.NavigateBack) },
-                    onOpenDetail = { item ->
-                        onShellAction(AppShellAction.OpenRemoteDetail(route.sourceId, item.id, item.mediaType))
-                    },
-                )
-            }
+                is ShellRoute.SourceBrowse -> {
+                    val browseKey = "source:${route.sourceId}:${route.initialQuery.orEmpty()}:${route.initialFilters.hashCode()}"
+                    val browseParams = SourceBrowseRouteParams(
+                        sourceId = route.sourceId,
+                        initialQuery = route.initialQuery,
+                        initialFilters = route.initialFilters,
+                    )
+                    val sourceVm: SourceBrowseViewModel = koinViewModel(
+                        key = browseKey,
+                        parameters = { parametersOf(browseParams) },
+                    )
+                    val sourceState by sourceVm.state.collectAsState()
+                    SourceBrowseScreen(
+                        state = sourceState,
+                        pluginManager = pluginManager,
+                        pluginRepository = pluginRepository,
+                        networkClient = networkClient,
+                        webViewBroker = webViewBroker,
+                        onAction = sourceVm::onAction,
+                        onBack = { onShellAction(AppShellAction.NavigateBack) },
+                        onOpenDetail = { item ->
+                            onShellAction(AppShellAction.OpenRemoteDetail(route.sourceId, item.id, item.mediaType))
+                        },
+                    )
+                }
 
-            ShellRoute.MainTabs -> {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MiuixTheme.colorScheme.background),
-                ) {
-                    val useNavigationRail = maxWidth >= 680.dp
-                    if (useNavigationRail) {
-                        WideAppShell(
+                ShellRoute.MainTabs -> {
+                    if (sizeTier == WindowSizeTier.COMPACT) {
+                        CompactAppShell(
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
@@ -264,7 +336,8 @@ private fun AppRootContent(
                             onBrowseHubAction = onBrowseHubAction,
                         )
                     } else {
-                        CompactAppShell(
+                        WideAppShell(
+                            expandedRail = sizeTier == WindowSizeTier.EXPANDED,
                             shellState = shellState,
                             libraryState = libraryState,
                             libraryEffects = libraryEffects,
@@ -304,7 +377,9 @@ private fun CompactAppShell(
 ) {
     Scaffold(
         topBar = {
-            SmallTopAppBar(title = "Miori · ${shellState.selectedDestination.title}")
+            if (shellState.selectedDestination != AppDestination.LIBRARY) {
+                SmallTopAppBar(title = "Miori · ${shellState.selectedDestination.title}")
+            }
         },
         bottomBar = {
             NavigationBar {
@@ -340,6 +415,7 @@ private fun CompactAppShell(
 
 @Composable
 private fun WideAppShell(
+    expandedRail: Boolean,
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
@@ -354,7 +430,9 @@ private fun WideAppShell(
     onUpdatesAction: (UpdatesAction) -> Unit,
     onBrowseHubAction: (BrowseHubAction) -> Unit,
 ) {
-    val railState = rememberNavigationRailState(initialValue = NavigationRailValue.Expanded)
+    val railState = rememberNavigationRailState(
+        initialValue = if (expandedRail) NavigationRailValue.Expanded else NavigationRailValue.Collapsed,
+    )
     Row(modifier = Modifier.fillMaxSize()) {
         NavigationRail(
             modifier = Modifier
@@ -374,7 +452,9 @@ private fun WideAppShell(
         Scaffold(
             modifier = Modifier.weight(1f),
             topBar = {
-                SmallTopAppBar(title = "Miori · ${shellState.selectedDestination.title}")
+                if (shellState.selectedDestination != AppDestination.LIBRARY) {
+                    SmallTopAppBar(title = "Miori · ${shellState.selectedDestination.title}")
+                }
             },
         ) { innerPadding ->
             DestinationContent(
@@ -449,8 +529,12 @@ private fun DestinationContent(
             HistoryScreen(
                 history = shellState.history,
                 contentPadding = contentPadding,
-                onResumeChapter = { mediaId, chapterId ->
-                    onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                onResumeChapter = { mediaId, chapterId, mediaType ->
+                    if (mediaType == MediaType.NOVEL) {
+                        onShellAction(AppShellAction.OpenNovelReader(mediaId, chapterId))
+                    } else {
+                        onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                    }
                 },
                 onOpenDetail = { mediaId ->
                     onShellAction(AppShellAction.OpenComicDetail(mediaId))
@@ -466,16 +550,25 @@ private fun DestinationContent(
 
         AppDestination.SETTINGS -> {
             SettingsScreen(
-                darkModeOverride = shellState.darkModeOverride,
+                appSettings = shellState.appSettings,
                 roots = libraryState.roots,
                 globalPrefs = shellState.globalReaderPrefs,
+                globalNovelPrefs = shellState.globalNovelPrefs,
                 downloadCacheSummary = shellState.downloadCacheSummary,
                 contentPadding = contentPadding,
-                onToggleThemeMode = { onShellAction(AppShellAction.ToggleThemeMode) },
-                onDeleteRoot = { rootId -> onLibraryAction(LibraryAction.DeleteRoot(rootId)) },
-                onUpdateGlobalPrefs = { prefs ->
-                    onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
+                onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
+                onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
+                onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
+                onUpdateAutoDownload = { enabled, wifiOnly ->
+                    onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
                 },
+                onToggleAutoDeleteReadCache = { enabled ->
+                    onShellAction(AppShellAction.SetAutoDeleteReadCache(enabled))
+                },
+                onSelectCacheLimitMb = { limitMb -> onShellAction(AppShellAction.SetCacheLimitMb(limitMb)) },
+                onDeleteRoot = { rootId -> onLibraryAction(LibraryAction.DeleteRoot(rootId)) },
+                onUpdateGlobalPrefs = { prefs -> onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs)) },
+                onUpdateGlobalNovelPrefs = { prefs -> onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs)) },
                 onClearDownloadCache = { onShellAction(AppShellAction.ClearDownloadCache) },
             )
         }
@@ -485,8 +578,12 @@ private fun DestinationContent(
                 state = updatesState,
                 contentPadding = contentPadding,
                 onAction = onUpdatesAction,
-                onReadChapter = { mediaId, chapterId ->
-                    onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                onReadChapter = { mediaId, chapterId, mediaType ->
+                    if (mediaType == MediaType.NOVEL) {
+                        onShellAction(AppShellAction.OpenNovelReader(mediaId, chapterId))
+                    } else {
+                        onShellAction(AppShellAction.OpenComicReader(mediaId, chapterId))
+                    }
                 },
                 onOpenDetail = { mediaId ->
                     onShellAction(AppShellAction.OpenComicDetail(mediaId))
