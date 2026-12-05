@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.miori.core.model.AuthScheme
 import com.miori.core.model.AuthState
 import com.miori.core.network.ManagedNetworkClient
@@ -85,23 +87,27 @@ fun PluginAuthDialog(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
+        Box(
             modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 500.dp)
-                .heightIn(max = 640.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 500.dp)
+                    .heightIn(max = 640.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
+            ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -373,6 +379,7 @@ fun PluginAuthDialog(
                     }
                 }
             }
+        }
         }
     }
 }

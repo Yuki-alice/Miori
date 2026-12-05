@@ -35,11 +35,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
+import com.miori.core.model.RepoPluginEntry
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.webview.WebViewBroker
 import com.miori.feature.browse.plugin.PluginAuthDialog
@@ -144,6 +147,49 @@ fun BrowseHubScreen(
 
             when (state.selectedTab) {
                 BrowseHubTab.SOURCES -> {
+                    if (state.hiddenNsfwCount > 0) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "已按全局开关过滤隐藏 ${state.hiddenNsfwCount} 个 18+ 图源，可在「设置」中调整。",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.outdatedPlugins.isNotEmpty()) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "发现 ${state.outdatedPlugins.size} 个图源插件可更新",
+                                            style = MiuixTheme.textStyles.body2,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = "已与已订阅仓库最新索引版本比对",
+                                            style = MiuixTheme.textStyles.footnote2,
+                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                        )
+                                    }
+                                    TextButton(
+                                        text = "一键全部更新",
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        onClick = { onAction(BrowseHubAction.UpdateAllOutdatedPlugins) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (state.plugins.isEmpty()) {
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
@@ -178,9 +224,14 @@ fun BrowseHubScreen(
                         }
                     } else {
                         items(state.plugins, key = { it.manifest.id }) { plugin ->
+                            val outdatedEntry = state.outdatedPlugins[plugin.manifest.id]
                             InstalledPluginCard(
                                 plugin = plugin,
+                                outdatedEntry = outdatedEntry,
                                 onOpen = { onOpenSource(plugin.manifest.id, null) },
+                                onUpdate = outdatedEntry?.let { entry ->
+                                    { onAction(BrowseHubAction.InstallFromUrl(entry.scriptUrl, plugin.repoUrl)) }
+                                },
                                 onToggleEnabled = { enabled ->
                                     onAction(BrowseHubAction.TogglePluginEnabled(plugin.manifest.id, enabled))
                                 },
@@ -203,7 +254,7 @@ fun BrowseHubScreen(
                                 TextField(
                                     value = state.globalQuery,
                                     onValueChange = { onAction(BrowseHubAction.UpdateGlobalQuery(it)) },
-                                    label = "跨所有已启用图源并发搜索",
+                                    label = "关键词 / 作品号 / 链接 URL",
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
@@ -211,6 +262,61 @@ fun BrowseHubScreen(
                                     onClick = { onAction(BrowseHubAction.SubmitGlobalSearch) },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
+                            }
+                        }
+                    }
+
+                    if (state.deepLinkMatches.isNotEmpty()) {
+                        item {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = "深链直达匹配作品",
+                                        style = MiuixTheme.textStyles.title4,
+                                        color = MiuixTheme.colorScheme.primary,
+                                    )
+                                    state.deepLinkMatches.forEach { match ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = "${match.plugin.manifest.name} · ${match.target.mediaType.name}",
+                                                    style = MiuixTheme.textStyles.body2,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                )
+                                                Text(
+                                                    text = "作品 ID: ${match.target.mediaId}",
+                                                    style = MiuixTheme.textStyles.footnote2,
+                                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                                )
+                                            }
+                                            TextButton(
+                                                text = "直达作品",
+                                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                onClick = {
+                                                    onOpenRemoteDetail(
+                                                        match.plugin.manifest.id,
+                                                        MediaItem(
+                                                            id = match.target.mediaId,
+                                                            mediaType = match.target.mediaType,
+                                                            title = match.target.mediaId,
+                                                        ),
+                                                    )
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -493,7 +599,9 @@ fun BrowseHubScreen(
 @Composable
 private fun InstalledPluginCard(
     plugin: InstalledPluginRecord,
+    outdatedEntry: RepoPluginEntry? = null,
     onOpen: () -> Unit,
+    onUpdate: (() -> Unit)? = null,
     onToggleEnabled: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAuth: () -> Unit,
@@ -515,12 +623,32 @@ private fun InstalledPluginCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = m.name,
-                        style = MiuixTheme.textStyles.title4,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = m.name,
+                            style = MiuixTheme.textStyles.title4,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (outdatedEntry != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MiuixTheme.colorScheme.primary)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "有更新 v${outdatedEntry.version}",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = MiuixTheme.colorScheme.onPrimary,
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = "${m.id} · v${m.version} · ${m.lang}${if (m.nsfw) " · 18+" else ""}",
                         style = MiuixTheme.textStyles.footnote2,
@@ -551,6 +679,13 @@ private fun InstalledPluginCard(
                         onClick = onOpen,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
+                    if (outdatedEntry != null && onUpdate != null) {
+                        TextButton(
+                            text = "更新至 ${outdatedEntry.version}",
+                            onClick = onUpdate,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
                     TextButton(text = "设置", onClick = onOpenSettings)
                     if (PluginCapability.AUTH in m.capabilities) {
                         TextButton(text = "账号登录", onClick = onOpenAuth)
@@ -616,49 +751,54 @@ private fun InputUrlModal(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
+        Box(
             modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
             ) {
-                Text(text = title, style = MiuixTheme.textStyles.title4)
-                TextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    label = label,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                    Text(text = title, style = MiuixTheme.textStyles.title4)
+                    TextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        label = label,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(
-                        text = confirmText,
-                        enabled = input.isNotBlank(),
-                        onClick = { onConfirm(input.trim()) },
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = confirmText,
+                            enabled = input.isNotBlank(),
+                            onClick = { onConfirm(input.trim()) },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

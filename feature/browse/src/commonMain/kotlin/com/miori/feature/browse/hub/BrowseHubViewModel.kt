@@ -3,9 +3,12 @@ package com.miori.feature.browse.hub
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.database.repository.AppSettings
+import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepoRecord
 import com.miori.core.database.repository.PluginRepository
+import com.miori.core.model.DeepLinkTarget
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PluginCapability
@@ -20,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -39,12 +43,22 @@ data class SourceSearchGroup(
 )
 
 @Immutable
+data class DeepLinkMatch(
+    val plugin: InstalledPluginRecord,
+    val target: DeepLinkTarget,
+)
+
+@Immutable
 data class BrowseHubUiState(
     val selectedTab: BrowseHubTab = BrowseHubTab.SOURCES,
     val plugins: List<InstalledPluginRecord> = emptyList(),
+    val hiddenNsfwCount: Int = 0,
+    val showNsfw: Boolean = false,
     val repos: List<PluginRepoRecord> = emptyList(),
     val repoEntries: Map<String, List<RepoPluginEntry>> = emptyMap(),
+    val outdatedPlugins: Map<String, RepoPluginEntry> = emptyMap(),
     val globalQuery: String = "",
+    val deepLinkMatches: List<DeepLinkMatch> = emptyList(),
     val globalResults: List<SourceSearchGroup> = emptyList(),
     val isBusy: Boolean = false,
     val message: String? = null,
@@ -62,6 +76,7 @@ sealed interface BrowseHubAction {
     data object InstallDemoPlugin : BrowseHubAction
     data class InstallFromScript(val scriptCode: String, val fileName: String = "local.js") : BrowseHubAction
     data class InstallFromUrl(val scriptUrl: String, val repoUrl: String? = null) : BrowseHubAction
+    data object UpdateAllOutdatedPlugins : BrowseHubAction
     data class SubscribeRepo(val repoUrl: String) : BrowseHubAction
     data class SyncRepo(val repoUrl: String) : BrowseHubAction
     data class DeleteRepo(val repoId: String) : BrowseHubAction
@@ -79,21 +94,38 @@ class BrowseHubViewModel(
     private val pluginRepository: PluginRepository,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
+    appSettingsRepository: AppSettingsRepository? = null,
 ) : ViewModel() {
 
     private val control = MutableStateFlow(ControlState())
+    private val settingsFlow = appSettingsRepository?.observeSettings() ?: flowOf(AppSettings())
 
     val state: StateFlow<BrowseHubUiState> = combine(
         pluginRepository.observePlugins(),
         pluginRepository.observeRepos(),
+        settingsFlow,
         control,
-    ) { plugins, repos, ctrl ->
+    ) { plugins, repos, settings, ctrl ->
+        val showNsfw = settings.showNsfw
+        val visiblePlugins = if (showNsfw) plugins else plugins.filter { !it.manifest.nsfw }
+        val hiddenNsfwCount = plugins.size - visiblePlugins.size
+        val filteredRepoEntries = if (showNsfw) {
+            ctrl.repoEntries
+        } else {
+            ctrl.repoEntries.mapValues { (_, list) -> list.filter { !it.nsfw } }
+        }
+        val outdated = buildOutdatedMap(visiblePlugins, filteredRepoEntries)
+
         BrowseHubUiState(
             selectedTab = ctrl.selectedTab,
-            plugins = plugins,
+            plugins = visiblePlugins,
+            hiddenNsfwCount = hiddenNsfwCount,
+            showNsfw = showNsfw,
             repos = repos,
-            repoEntries = ctrl.repoEntries,
+            repoEntries = filteredRepoEntries,
+            outdatedPlugins = outdated,
             globalQuery = ctrl.globalQuery,
+            deepLinkMatches = ctrl.deepLinkMatches,
             globalResults = ctrl.globalResults,
             isBusy = ctrl.isBusy,
             message = ctrl.message,
@@ -132,6 +164,7 @@ class BrowseHubViewModel(
             is BrowseHubAction.InstallFromUrl -> {
                 installUrl(action.scriptUrl, action.repoUrl)
             }
+            BrowseHubAction.UpdateAllOutdatedPlugins -> updateAllOutdated()
             is BrowseHubAction.SubscribeRepo -> syncRepo(action.repoUrl, closeDialog = true)
             is BrowseHubAction.SyncRepo -> syncRepo(action.repoUrl, closeDialog = false)
             is BrowseHubAction.DeleteRepo -> {
@@ -161,6 +194,60 @@ class BrowseHubViewModel(
             }
             BrowseHubAction.DismissMessage -> {
                 control.update { it.copy(message = null) }
+            }
+        }
+    }
+
+    private fun buildOutdatedMap(
+        plugins: List<InstalledPluginRecord>,
+        repoEntries: Map<String, List<RepoPluginEntry>>,
+    ): Map<String, RepoPluginEntry> {
+        if (repoEntries.isEmpty()) return emptyMap()
+        val entriesById = mutableMapOf<String, RepoPluginEntry>()
+        repoEntries.values.flatten().forEach { entry ->
+            val currentBest = entriesById[entry.id]
+            if (currentBest == null || VersionComparator.isNewer(entry.version, currentBest.version)) {
+                entriesById[entry.id] = entry
+            }
+        }
+        val outdated = mutableMapOf<String, RepoPluginEntry>()
+        for (plugin in plugins) {
+            val remote = entriesById[plugin.manifest.id] ?: continue
+            if (VersionComparator.isNewer(remote.version, plugin.manifest.version)) {
+                outdated[plugin.manifest.id] = remote
+            }
+        }
+        return outdated
+    }
+
+    private fun updateAllOutdated() {
+        val currentOutdated = state.value.outdatedPlugins
+        if (currentOutdated.isEmpty()) return
+        val repoUrlByPluginId = mutableMapOf<String, String>()
+        state.value.repoEntries.forEach { (repoUrl, entries) ->
+            entries.forEach { entry ->
+                repoUrlByPluginId.putIfAbsent(entry.id, repoUrl)
+            }
+        }
+        viewModelScope.launch {
+            control.update { it.copy(isBusy = true, message = null) }
+            var successCount = 0
+            var failCount = 0
+            for ((pluginId, entry) in currentOutdated) {
+                val ok = runCatching {
+                    pluginManager.installFromUrl(entry.scriptUrl, repoUrlByPluginId[pluginId])
+                }.isSuccess
+                if (ok) successCount++ else failCount++
+            }
+            control.update {
+                it.copy(
+                    isBusy = false,
+                    message = if (failCount == 0) {
+                        "已批量更新 $successCount 个插件"
+                    } else {
+                        "已更新 $successCount 个插件，$failCount 个更新失败"
+                    },
+                )
             }
         }
     }
@@ -234,21 +321,39 @@ class BrowseHubViewModel(
     private fun runGlobalSearch() {
         val query = control.value.globalQuery.trim()
         if (query.isEmpty()) return
+        val allowNsfw = state.value.showNsfw
         viewModelScope.launch {
-            val enabled = pluginRepository.getEnabledPlugins()
-                .filter { PluginCapability.SEARCH in it.manifest.capabilities || it.manifest.capabilities.isEmpty() }
-            if (enabled.isEmpty()) {
-                control.update { it.copy(message = "请先安装并启用至少一个支持搜索的图源插件") }
+            val allEnabled = pluginRepository.getEnabledPlugins()
+                .filter { allowNsfw || !it.manifest.nsfw }
+            val searchable = allEnabled.filter {
+                PluginCapability.SEARCH in it.manifest.capabilities || it.manifest.capabilities.isEmpty()
+            }
+            if (allEnabled.isEmpty()) {
+                control.update { it.copy(message = "请先安装并启用至少一个可见图源插件") }
                 return@launch
             }
             control.update {
                 it.copy(
-                    globalResults = enabled.map { p -> SourceSearchGroup(plugin = p, isLoading = true) },
+                    deepLinkMatches = emptyList(),
+                    globalResults = searchable.map { p -> SourceSearchGroup(plugin = p, isLoading = true) },
                 )
             }
 
+            // Concurrently check resolveDeepLink & text search
+            val deepLinks = coroutineScope {
+                allEnabled.map { plugin ->
+                    async {
+                        val target = runCatching {
+                            pluginManager.getSession(plugin.manifest.id).resolveDeepLink(query)
+                        }.getOrNull()
+                        if (target != null) DeepLinkMatch(plugin, target) else null
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            control.update { it.copy(deepLinkMatches = deepLinks) }
+
             val updated = coroutineScope {
-                enabled.map { plugin ->
+                searchable.map { plugin ->
                     async {
                         val result = runCatching {
                             recoveryUseCase {
@@ -279,6 +384,7 @@ class BrowseHubViewModel(
         val selectedTab: BrowseHubTab = BrowseHubTab.SOURCES,
         val repoEntries: Map<String, List<RepoPluginEntry>> = emptyMap(),
         val globalQuery: String = "",
+        val deepLinkMatches: List<DeepLinkMatch> = emptyList(),
         val globalResults: List<SourceSearchGroup> = emptyList(),
         val isBusy: Boolean = false,
         val message: String? = null,

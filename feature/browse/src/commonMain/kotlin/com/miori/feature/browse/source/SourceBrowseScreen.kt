@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -44,7 +46,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -85,11 +86,6 @@ fun SourceBrowseScreen(
                         }
                     },
                     actions = {
-                        if (activeFilterDefs.isNotEmpty()) {
-                            IconButton(onClick = { onAction(SourceBrowseAction.OpenFilterSheet) }) {
-                                Icon(imageVector = MiuixIcons.Tune, contentDescription = "筛选条件")
-                            }
-                        }
                         if (state.manifest != null && PluginCapability.AUTH in state.manifest.capabilities) {
                             TextButton(
                                 text = if (state.authState?.loggedIn == true) "账号" else "登录",
@@ -149,15 +145,39 @@ fun SourceBrowseScreen(
                 // Channel Tabs (Popular / Latest / Feeds / Search)
                 if (state.channels.size > 1) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        val selectedIdx = state.channels.indexOf(state.selectedChannel).coerceAtLeast(0)
-                        TabRow(
-                            tabs = state.channels.map { it.title },
-                            selectedTabIndex = selectedIdx,
-                            onTabSelected = { idx ->
-                                onAction(SourceBrowseAction.SelectChannel(state.channels[idx]))
-                            },
+                        LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                        )
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(state.channels) { ch ->
+                                val selected = state.selectedChannel == ch
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (selected) {
+                                                top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.primary
+                                            } else {
+                                                top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                            },
+                                        )
+                                        .clickable { onAction(SourceBrowseAction.SelectChannel(ch)) }
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = ch.title,
+                                        color = if (selected) {
+                                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onPrimary
+                                        } else {
+                                            top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurface
+                                        },
+                                        style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote1,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

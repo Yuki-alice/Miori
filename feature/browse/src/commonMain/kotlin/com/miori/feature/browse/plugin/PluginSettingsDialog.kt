@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.SettingDef
 import com.miori.plugin.engine.PluginManager
@@ -97,23 +100,27 @@ fun PluginSettingsDialog(
         }
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.Center,
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
+        Box(
             modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 500.dp)
-                .heightIn(max = 620.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
         ) {
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 500.dp)
+                    .heightIn(max = 620.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
+            ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -289,6 +296,7 @@ fun PluginSettingsDialog(
                     }
                 }
             }
+        }
         }
     }
 }
