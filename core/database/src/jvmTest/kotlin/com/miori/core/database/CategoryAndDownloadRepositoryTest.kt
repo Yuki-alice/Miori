@@ -133,7 +133,7 @@ class CategoryAndDownloadRepositoryTest {
         driver.execute(null, "PRAGMA user_version = ${AppDatabase.Schema.version};", 0)
 
         val db = AppDatabase(driver)
-        assertEquals(4L, AppDatabase.Schema.version)
+        assertEquals(5L, AppDatabase.Schema.version)
         assertTrue(db.appDatabaseQueries.selectAllDownloads().executeAsList().isEmpty())
         assertTrue(db.appDatabaseQueries.selectAllAppSettings().executeAsList().isEmpty())
     }

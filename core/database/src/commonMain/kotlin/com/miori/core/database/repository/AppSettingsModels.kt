@@ -9,6 +9,33 @@ enum class AppThemeMode(val label: String) {
     AMOLED_DARK("AMOLED 纯黑"),
 }
 
+enum class AccentPalette(val label: String) {
+    SKY("晴空蓝"),
+    TEAL("松石青"),
+    VIOLET("暮山紫"),
+    AMBER("琥珀橙"),
+    ROSE("绯樱粉"),
+    MONET("壁纸动态取色"),
+}
+
+enum class TopBarBlurStyle(val label: String) {
+    GAUSSIAN("高斯模糊"),
+    PROGRESSIVE("渐进模糊"),
+    OFF("关闭模糊"),
+}
+
+enum class BottomNavStyle(val label: String) {
+    DOCKED("经典贴底"),
+    FLOATING_MIUIX("Miuix 悬浮胶囊"),
+    FLOATING_LIQUID_GLASS("液态玻璃胶囊"),
+}
+
+enum class BottomNavLabelMode(val label: String) {
+    ICON_AND_TEXT("图标与文字"),
+    SELECTED_ONLY("仅选中显示文字"),
+    ICON_ONLY("仅图标"),
+}
+
 enum class LibraryCardStyle(val label: String) {
     OUTSIDE_TITLE("外置标题网格"),
     OVERLAY_TITLE("叠底渐变网格"),
@@ -30,16 +57,30 @@ enum class LibraryMediaTypeFilter(val label: String) {
 }
 
 @Serializable
+data class ExploreChannelSubscription(
+    val sourceId: String,
+    val channelKey: String,
+    val channelTitle: String,
+)
+
+@Serializable
 data class LibraryBadgeFlags(
     val showUnread: Boolean = true,
-    val showCached: Boolean = true,
+    val showSourceIcon: Boolean = true,
+    val showAuthor: Boolean = false,
+    val showReadProgress: Boolean = false,
+    val showCached: Boolean = false,
     val showSource: Boolean = false,
-    val showMediaType: Boolean = true,
+    val showMediaType: Boolean = false,
 )
 
 @Serializable
 data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val accentPalette: AccentPalette = AccentPalette.SKY,
+    val topBarBlurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
+    val bottomNavStyle: BottomNavStyle = BottomNavStyle.DOCKED,
+    val bottomNavLabelMode: BottomNavLabelMode = BottomNavLabelMode.ICON_AND_TEXT,
     val showNsfw: Boolean = false,
     val incognitoMode: Boolean = false,
     val libraryCardStyle: LibraryCardStyle = LibraryCardStyle.OUTSIDE_TITLE,
@@ -51,6 +92,8 @@ data class AppSettings(
     val libraryMediaTypeFilter: LibraryMediaTypeFilter = LibraryMediaTypeFilter.ALL,
     val libraryStatusFilter: String? = null,
     val librarySourceFilter: String? = null,
+    val exploreSubscriptions: List<ExploreChannelSubscription> = emptyList(),
+    val exploreSubscriptionsConfigured: Boolean = false,
     val autoDownloadOnUpdate: Boolean = false,
     val autoDownloadWifiOnly: Boolean = true,
     val autoDeleteReadCache: Boolean = false,

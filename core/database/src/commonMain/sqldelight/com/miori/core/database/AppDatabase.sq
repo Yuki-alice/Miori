@@ -84,6 +84,16 @@ CREATE TABLE IF NOT EXISTS reading_history (
     read_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS reading_session (
+    media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+    date_key TEXT NOT NULL,
+    duration_seconds INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY(media_id, date_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_reading_session_date ON reading_session(date_key DESC);
+
 CREATE TABLE IF NOT EXISTS reader_preference (
     scope_id TEXT NOT NULL PRIMARY KEY,
     reading_mode TEXT NOT NULL DEFAULT 'LTR',
@@ -644,3 +654,55 @@ SELECT
     COALESCE(SUM(size_bytes), 0) AS total_size_bytes
 FROM chapter_download
 WHERE status = 'COMPLETED';
+
+-- ============================================================================
+-- Reading Session & Statistics Queries
+-- ============================================================================
+
+recordReadingSession {
+    INSERT OR IGNORE INTO reading_session(media_id, date_key, duration_seconds, updated_at)
+    VALUES (:media_id, :date_key, 0, :updated_at);
+    UPDATE reading_session
+    SET duration_seconds = duration_seconds + :delta_seconds,
+        updated_at = :updated_at
+    WHERE media_id = :media_id AND date_key = :date_key;
+}
+
+selectDailyTotalsBetween:
+SELECT
+    date_key,
+    COALESCE(SUM(duration_seconds), 0) AS total_seconds
+FROM reading_session
+WHERE date_key >= :start_date AND date_key <= :end_date
+GROUP BY date_key
+ORDER BY date_key ASC;
+
+selectMediaReadingStatsBetween:
+SELECT
+    rs.media_id AS media_id,
+    m.title AS title,
+    m.cover_uri AS cover_uri,
+    m.cover_request_json AS cover_request_json,
+    m.media_type AS media_type,
+    m.source_id AS source_id,
+    COALESCE(SUM(rs.duration_seconds), 0) AS total_seconds,
+    MAX(rs.updated_at) AS last_read_at
+FROM reading_session rs
+INNER JOIN media m ON m.id = rs.media_id
+WHERE rs.date_key >= :start_date AND rs.date_key <= :end_date
+GROUP BY rs.media_id
+ORDER BY total_seconds DESC, last_read_at DESC;
+
+selectTotalReadingSecondsAllTime:
+SELECT COALESCE(SUM(duration_seconds), 0) AS total_seconds
+FROM reading_session;
+
+selectLibraryOverviewRows:
+SELECT
+    m.id,
+    m.media_type,
+    m.tags_json,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id) AS total_chapters,
+    (SELECT COUNT(*) FROM chapter c WHERE c.media_id = m.id AND c.is_read = 1) AS read_chapters
+FROM media m
+WHERE m.in_library = 1;
