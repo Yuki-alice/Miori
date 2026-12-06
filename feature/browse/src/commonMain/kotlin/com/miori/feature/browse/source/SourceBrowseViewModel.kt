@@ -91,6 +91,7 @@ class SourceBrowseViewModel(
     private val initialFilters: Map<String, JsonElement>? = null,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
+    private val initialChannelKey: String? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -144,7 +145,7 @@ class SourceBrowseViewModel(
                 val startChannel = if (startInSearch && DiscoveryChannel.Search in channels) {
                     DiscoveryChannel.Search
                 } else {
-                    channels.first()
+                    resolveChannelByKey(channels, initialChannelKey) ?: channels.first()
                 }
 
                 _state.update {
@@ -313,6 +314,23 @@ class SourceBrowseViewModel(
         DiscoveryChannel.Latest -> session.getLatest(req)
         is DiscoveryChannel.Feed -> session.loadFeed(channel.feed.id, filters, req)
         DiscoveryChannel.Search -> session.search(query.trim(), filters, req)
+    }
+
+    private fun resolveChannelByKey(
+        channels: List<DiscoveryChannel>,
+        key: String?,
+    ): DiscoveryChannel? {
+        if (key.isNullOrBlank()) return null
+        return when {
+            key == "popular" -> channels.firstOrNull { it == DiscoveryChannel.Popular }
+            key == "latest" -> channels.firstOrNull { it == DiscoveryChannel.Latest }
+            key == "search" -> channels.firstOrNull { it == DiscoveryChannel.Search }
+            key.startsWith("feed:") -> {
+                val feedId = key.removePrefix("feed:")
+                channels.firstOrNull { it is DiscoveryChannel.Feed && it.feed.id == feedId }
+            }
+            else -> channels.firstOrNull { it is DiscoveryChannel.Feed && it.feed.id == key }
+        }
     }
 
     private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)

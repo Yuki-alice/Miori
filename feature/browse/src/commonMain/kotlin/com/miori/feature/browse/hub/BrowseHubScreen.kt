@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,19 +32,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil3.compose.AsyncImage
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
 import com.miori.core.model.RepoPluginEntry
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.ui.components.MediaCarouselCard
+import com.miori.core.ui.components.ShelfHorizontalScrollBar
+import com.miori.core.ui.components.SourceBadgeInfo
+import com.miori.core.ui.components.SourceIconBadge
+import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
 import com.miori.core.webview.WebViewBroker
 import com.miori.feature.browse.plugin.PluginAuthDialog
 import com.miori.feature.browse.plugin.PluginSettingsDialog
@@ -65,6 +70,12 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+enum class BrowseHubDisplayMode {
+    ALL,
+    SEARCH_ONLY,
+    PLUGINS_AND_REPOS,
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BrowseHubScreen(
@@ -77,6 +88,7 @@ fun BrowseHubScreen(
     onAction: (BrowseHubAction) -> Unit,
     onOpenSource: (sourceId: String, initialQuery: String?) -> Unit,
     onOpenRemoteDetail: (sourceId: String, item: MediaItem) -> Unit,
+    displayMode: BrowseHubDisplayMode = BrowseHubDisplayMode.ALL,
 ) {
     val scope = rememberCoroutineScope()
     val jsPickerLauncher = rememberFilePickerLauncher(
@@ -90,9 +102,26 @@ fun BrowseHubScreen(
         }
     }
 
+    val visibleTabs = remember(displayMode) {
+        when (displayMode) {
+            BrowseHubDisplayMode.ALL -> BrowseHubTab.entries
+            BrowseHubDisplayMode.SEARCH_ONLY -> listOf(BrowseHubTab.GLOBAL_SEARCH)
+            BrowseHubDisplayMode.PLUGINS_AND_REPOS -> listOf(BrowseHubTab.SOURCES, BrowseHubTab.REPOS)
+        }
+    }
+    val effectiveTab = when (displayMode) {
+        BrowseHubDisplayMode.SEARCH_ONLY -> BrowseHubTab.GLOBAL_SEARCH
+        BrowseHubDisplayMode.PLUGINS_AND_REPOS ->
+            if (state.selectedTab == BrowseHubTab.REPOS) BrowseHubTab.REPOS else BrowseHubTab.SOURCES
+        BrowseHubDisplayMode.ALL -> state.selectedTab
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .appVerticalScroll(),
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
@@ -101,14 +130,16 @@ fun BrowseHubScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item {
-                val tabs = BrowseHubTab.entries.map { it.title }
-                TabRow(
-                    tabs = tabs,
-                    selectedTabIndex = state.selectedTab.ordinal,
-                    onTabSelected = { idx -> onAction(BrowseHubAction.SelectTab(BrowseHubTab.entries[idx])) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            if (visibleTabs.size > 1) {
+                item {
+                    val selectedIdx = visibleTabs.indexOf(effectiveTab).coerceAtLeast(0)
+                    AdaptiveTabRow(
+                        tabs = visibleTabs.map { it.title },
+                        selectedTabIndex = selectedIdx,
+                        onTabSelected = { idx -> onAction(BrowseHubAction.SelectTab(visibleTabs[idx])) },
+                        contentPadding = 0.dp,
+                    )
+                }
             }
 
             if (state.isBusy) {
@@ -145,7 +176,7 @@ fun BrowseHubScreen(
                 }
             }
 
-            when (state.selectedTab) {
+            when (effectiveTab) {
                 BrowseHubTab.SOURCES -> {
                     if (state.hiddenNsfwCount > 0) {
                         item {
@@ -349,13 +380,23 @@ fun BrowseHubScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text(
-                                            text = group.plugin.manifest.name,
-                                            style = MiuixTheme.textStyles.title4,
+                                        Row(
                                             modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val pm = group.plugin.manifest
+                                            SourceIconBadge(
+                                                info = SourceBadgeInfo(pm.id, pm.name, pm.iconUrl, pm.baseUrls),
+                                                size = 20.dp,
+                                            )
+                                            Text(
+                                                text = pm.name,
+                                                style = MiuixTheme.textStyles.title4,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                         TextButton(
                                             text = "查看全部",
                                             onClick = {
@@ -389,14 +430,21 @@ fun BrowseHubScreen(
                                             )
                                         }
                                         else -> {
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            val rowState = rememberLazyListState()
+                                            LazyRow(
+                                                state = rowState,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
                                                 items(group.items, key = { "${group.plugin.manifest.id}:${it.id}" }) { item ->
-                                                    HorizontalSearchResultCard(
-                                                        item = item,
+                                                    MediaCarouselCard(
+                                                        title = item.title,
+                                                        coverModel = item.cover,
+                                                        width = 116.dp,
                                                         onClick = { onOpenRemoteDetail(group.plugin.manifest.id, item) },
                                                     )
                                                 }
                                             }
+                                            ShelfHorizontalScrollBar(listState = rowState)
                                         }
                                     }
                                 }
@@ -624,9 +672,13 @@ private fun InstalledPluginCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        SourceIconBadge(
+                            info = SourceBadgeInfo(m.id, m.name, m.iconUrl, m.baseUrls),
+                            size = 20.dp,
+                        )
                         Text(
                             text = m.name,
                             style = MiuixTheme.textStyles.title4,
@@ -693,51 +745,6 @@ private fun InstalledPluginCard(
                 }
                 TextButton(text = "卸载", onClick = onUninstall)
             }
-        }
-    }
-}
-
-@Composable
-private fun HorizontalSearchResultCard(
-    item: MediaItem,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .width(124.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(0.72f)
-                    .background(MiuixTheme.colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (item.cover != null) {
-                    AsyncImage(
-                        model = item.cover,
-                        contentDescription = item.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Text(
-                        text = item.title.take(2).uppercase(),
-                        style = MiuixTheme.textStyles.title3,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-            Text(
-                text = item.title,
-                style = MiuixTheme.textStyles.footnote1,
-                fontWeight = FontWeight.Medium,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(8.dp),
-            )
         }
     }
 }

@@ -11,11 +11,17 @@ import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.ReaderScaleType
 import com.miori.core.database.repository.ReadingMode
+import com.miori.core.database.repository.ReadingStatsRepository
 import com.miori.core.database.repository.TapZoneMode
 import com.miori.core.model.Comment
 import com.miori.feature.comic.local.PageBytesResolver
 import com.miori.feature.comic.local.PageImageExporter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +29,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
 
 @Immutable
 data class ComicReaderState(
@@ -103,6 +110,7 @@ class ComicReaderViewModel(
     private val pageBytesResolver: PageBytesResolver? = null,
     private val pageImageExporter: PageImageExporter? = null,
     private val onChapterReadAutoCleanup: (suspend (String) -> Unit)? = null,
+    private val readingStatsRepository: ReadingStatsRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ComicReaderState(mediaId = mediaId, isLoading = true))
@@ -115,6 +123,7 @@ class ComicReaderViewModel(
     private var chapterGeneration: Long = 0L
     private var autoDeleteOnRead: Boolean = false
     private val cleanedUpChapters = HashSet<String>()
+    private var lastHeartbeatMs: Long = Clock.System.now().toEpochMilliseconds()
 
     init {
         appSettingsRepository?.let { repo ->
@@ -125,7 +134,32 @@ class ComicReaderViewModel(
                 }
             }
         }
+        readingStatsRepository?.let { repo ->
+            viewModelScope.launch {
+                while (true) {
+                    delay(30_000L)
+                    val snap = _state.value
+                    if (!snap.isIncognito && !snap.isLoading && snap.error == null) {
+                        runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = 30L) }
+                    }
+                    lastHeartbeatMs = Clock.System.now().toEpochMilliseconds()
+                }
+            }
+        }
         loadSession(initialChapterId)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        val repo = readingStatsRepository ?: return
+        val snap = _state.value
+        if (snap.isIncognito || snap.isLoading || snap.error != null) return
+        val elapsedSec = ((Clock.System.now().toEpochMilliseconds() - lastHeartbeatMs) / 1000L).coerceIn(0L, 60L)
+        if (elapsedSec >= 5L) {
+            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+                runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = elapsedSec) }
+            }
+        }
     }
 
     private fun loadSession(initialChapterId: String) {

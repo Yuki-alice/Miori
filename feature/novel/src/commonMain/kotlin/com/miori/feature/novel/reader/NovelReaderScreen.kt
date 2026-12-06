@@ -40,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -74,9 +75,14 @@ import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.NovelReadingMode
 import com.miori.core.database.repository.NovelTheme
+import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
+import com.miori.core.ui.effect.BlurredBar
+import com.miori.core.ui.effect.ContinuousGlassBottomBar
+import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.theme.AppTheme
 import com.miori.feature.comic.reader.KeepScreenOnEffect
 import com.miori.feature.comic.reader.VolumeKeyDirection
 import com.miori.feature.comic.reader.VolumeKeyEventBus
@@ -87,6 +93,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -97,6 +104,9 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
@@ -151,6 +161,7 @@ fun NovelReaderScreen(
     onAction: (NovelReaderAction) -> Unit,
     onBack: () -> Unit,
     onToggleFullscreen: (() -> Unit)? = null,
+    blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
 ) {
     KeepScreenOnEffect(enabled = true)
 
@@ -175,6 +186,12 @@ fun NovelReaderScreen(
     }
 
     val palette = state.preferences.theme.palette()
+    val readerBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
+    val hudBarColor = if (readerBackdrop != null && blurStyle != TopBarBlurStyle.OFF) {
+        Color.Transparent
+    } else {
+        MiuixTheme.colorScheme.surface.copy(alpha = 0.95f)
+    }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
@@ -221,88 +238,95 @@ fun NovelReaderScreen(
                 }
             },
     ) {
-        when {
-            state.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        InfiniteProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "正在排版小说章节...",
-                            color = palette.text,
-                            style = MiuixTheme.textStyles.body2,
-                        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (readerBackdrop != null) Modifier.layerBackdrop(readerBackdrop) else Modifier)
+                .background(palette.background),
+        ) {
+            when {
+                state.isLoading -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            InfiniteProgressIndicator()
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "正在排版小说章节...",
+                                color = palette.text,
+                                style = MiuixTheme.textStyles.body2,
+                            )
+                        }
                     }
                 }
-            }
-            state.error != null -> {
-                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                    Card(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(text = "无法加载章节内容", style = MiuixTheme.textStyles.title4)
-                            Text(text = state.error, style = MiuixTheme.textStyles.body2)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                state.error != null -> {
+                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                        Card(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                TextButton(text = "返回", onClick = onBack, modifier = Modifier.weight(1f))
-                                TextButton(
-                                    text = "重试",
-                                    onClick = { onAction(NovelReaderAction.ReloadChapter) },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    modifier = Modifier.weight(1f),
-                                )
+                                Text(text = "无法加载章节内容", style = MiuixTheme.textStyles.title4)
+                                Text(text = state.error, style = MiuixTheme.textStyles.body2)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    TextButton(text = "返回", onClick = onBack, modifier = Modifier.weight(1f))
+                                    TextButton(
+                                        text = "重试",
+                                        onClick = { onAction(NovelReaderAction.ReloadChapter) },
+                                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-            else -> {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        if (state.preferences.readingMode == NovelReadingMode.SCROLL) {
-                            NovelScrollViewport(
-                                state = state,
-                                palette = palette,
-                                onAction = onAction,
-                            )
-                        } else {
-                            NovelPagedViewport(
-                                state = state,
-                                palette = palette,
-                                onAction = onAction,
-                            )
+                else -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            if (state.preferences.readingMode == NovelReadingMode.SCROLL) {
+                                NovelScrollViewport(
+                                    state = state,
+                                    palette = palette,
+                                    onAction = onAction,
+                                )
+                            } else {
+                                NovelPagedViewport(
+                                    state = state,
+                                    palette = palette,
+                                    onAction = onAction,
+                                )
+                            }
                         }
-                    }
 
-                    // Docked footer indicator when HUD hidden so text never collides behind it or nav bar
-                    if (!state.showHud) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(palette.background)
-                                .navigationBarsPadding()
-                                .padding(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = state.currentChapter?.title.orEmpty(),
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = palette.secondaryText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            val pct = (state.progressRatio * 100).roundToInt().coerceIn(0, 100)
-                            Text(
-                                text = if (state.isIncognito) "$pct% · 无痕" else "$pct%",
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = palette.secondaryText,
-                            )
+                        // Docked footer indicator when HUD hidden so text never collides behind it or nav bar
+                        if (!state.showHud) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(palette.background)
+                                    .navigationBarsPadding()
+                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = state.currentChapter?.title.orEmpty(),
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = palette.secondaryText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                val pct = (state.progressRatio * 100).roundToInt().coerceIn(0, 100)
+                                Text(
+                                    text = if (state.isIncognito) "$pct% · 无痕" else "$pct%",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = palette.secondaryText,
+                                )
+                            }
                         }
                     }
                 }
@@ -368,32 +392,37 @@ fun NovelReaderScreen(
             exit = fadeOut() + slideOutVertically { -it },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface.copy(alpha = 0.95f),
+            BlurredBar(
+                backdrop = readerBackdrop,
+                style = blurStyle,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                SmallTopAppBar(
-                    title = state.mediaTitle,
-                    subtitle = state.currentChapter?.title.orEmpty(),
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
-                        }
-                    },
-                    actions = {
-                        if (state.isRemoteMedia) {
-                            IconButton(onClick = { onAction(NovelReaderAction.ToggleCommentsDrawer) }) {
-                                Icon(imageVector = MiuixIcons.Messages, contentDescription = "章节评论")
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        title = state.mediaTitle,
+                        color = hudBarColor,
+                        subtitle = state.currentChapter?.title.orEmpty(),
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
                             }
-                        }
-                        IconButton(onClick = { onAction(NovelReaderAction.ToggleChapterDrawer) }) {
-                            Icon(imageVector = MiuixIcons.ListView, contentDescription = "章节目录")
-                        }
-                        IconButton(onClick = { onAction(NovelReaderAction.ToggleSettingsSheet) }) {
-                            Icon(imageVector = MiuixIcons.Tune, contentDescription = "排版设置")
-                        }
-                    },
-                )
+                        },
+                        actions = {
+                            if (state.isRemoteMedia) {
+                                IconButton(onClick = { onAction(NovelReaderAction.ToggleCommentsDrawer) }) {
+                                    Icon(imageVector = MiuixIcons.Messages, contentDescription = "章节评论")
+                                }
+                            }
+                            IconButton(onClick = { onAction(NovelReaderAction.ToggleChapterDrawer) }) {
+                                Icon(imageVector = MiuixIcons.ListView, contentDescription = "章节目录")
+                            }
+                            IconButton(onClick = { onAction(NovelReaderAction.ToggleSettingsSheet) }) {
+                                Icon(imageVector = MiuixIcons.Tune, contentDescription = "排版设置")
+                            }
+                        },
+                    )
+                    HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
+                }
             }
         }
 
@@ -404,7 +433,12 @@ fun NovelReaderScreen(
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            NovelBottomHud(state = state, onAction = onAction)
+            NovelBottomHud(
+                state = state,
+                backdrop = readerBackdrop,
+                blurStyle = blurStyle,
+                onAction = onAction,
+            )
         }
 
         // Settings Sheet
@@ -816,67 +850,85 @@ private fun NovelPagedViewport(
 @Composable
 private fun NovelBottomHud(
     state: NovelReaderState,
+    backdrop: LayerBackdrop?,
+    blurStyle: TopBarBlurStyle,
     onAction: (NovelReaderAction) -> Unit,
 ) {
-    Surface(
-        color = MiuixTheme.colorScheme.surface.copy(alpha = 0.95f),
+    ContinuousGlassBottomBar(
+        backdrop = backdrop,
+        style = blurStyle,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IconButton(
-                    onClick = { onAction(NovelReaderAction.PrevChapter) },
-                    enabled = state.hasPrevChapter,
+        val hudInk = MiuixTheme.colorScheme.onSurface
+        CompositionLocalProvider(LocalContentColor provides hudInk) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(imageVector = MiuixIcons.ChevronBackward, contentDescription = "上一章")
-                }
-
-                Slider(
-                    value = state.progressRatio,
-                    onValueChange = { ratio ->
-                        val targetOffset = (ratio * state.totalChars).roundToInt()
-                        onAction(NovelReaderAction.UpdateCharOffset(targetOffset))
-                    },
-                    valueRange = 0f..1f,
-                    modifier = Modifier.weight(1f),
-                )
-
-                Text(
-                    text = "${(state.progressRatio * 100).roundToInt()}%",
-                    style = MiuixTheme.textStyles.footnote1,
-                    modifier = Modifier.widthIn(min = 40.dp),
-                )
-
-                IconButton(
-                    onClick = { onAction(NovelReaderAction.NextChapter) },
-                    enabled = state.hasNextChapter,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(imageVector = MiuixIcons.ChevronForward, contentDescription = "下一章")
-                }
-            }
+                    IconButton(
+                        onClick = { onAction(NovelReaderAction.PrevChapter) },
+                        enabled = state.hasPrevChapter,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.ChevronBackward,
+                            contentDescription = "上一章",
+                            tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
+                        )
+                    }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                NovelReadingMode.entries.forEach { mode ->
-                    val selected = state.preferences.readingMode == mode
-                    NovelChip(
-                        label = mode.label,
-                        selected = selected,
-                        onClick = { onAction(NovelReaderAction.UpdateReadingMode(mode)) },
+                    Slider(
+                        value = state.progressRatio,
+                        onValueChange = { ratio ->
+                            val targetOffset = (ratio * state.totalChars).roundToInt()
+                            onAction(NovelReaderAction.UpdateCharOffset(targetOffset))
+                        },
+                        valueRange = 0f..1f,
                         modifier = Modifier.weight(1f),
                     )
+
+                    Text(
+                        text = "${(state.progressRatio * 100).roundToInt()}%",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = hudInk,
+                        modifier = Modifier.widthIn(min = 40.dp),
+                    )
+
+                    IconButton(
+                        onClick = { onAction(NovelReaderAction.NextChapter) },
+                        enabled = state.hasNextChapter,
+                    ) {
+                        Icon(
+                            imageVector = MiuixIcons.ChevronForward,
+                            contentDescription = "下一章",
+                            tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NovelReadingMode.entries.forEach { mode ->
+                        val selected = state.preferences.readingMode == mode
+                        NovelChip(
+                            label = mode.label,
+                            selected = selected,
+                            onClick = { onAction(NovelReaderAction.UpdateReadingMode(mode)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 }
             }
         }

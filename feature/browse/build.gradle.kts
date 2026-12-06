@@ -28,6 +28,7 @@ kotlin {
             api(projects.core.database)
             api(projects.core.network)
             api(projects.core.webview)
+            api(projects.core.ui)
             api(projects.plugin.engine)
             api(projects.feature.comic)
 

@@ -28,6 +28,7 @@ kotlin {
             api(projects.core.database)
             api(projects.core.network)
             api(projects.core.image)
+            api(projects.core.ui)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
