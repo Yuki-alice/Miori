@@ -157,4 +157,42 @@ class QuickJsPluginSessionTest {
             assertEquals("https://example.invalid/challenge", ex.challengeUrl)
         }
     }
+
+    @Test
+    fun `preserves table context when selecting td inside extracted tr nodes`() = runTest {
+        val script = """
+            definePlugin({
+              manifest: {
+                id: "org.miori.table.test",
+                name: "Table Select Test",
+                version: "1.0.0",
+                apiVersion: 1,
+                minAppVersion: "0.1.0",
+                lang: "en",
+                mediaTypes: ["comic"],
+                nsfw: false,
+                baseUrls: ["https://example.invalid"],
+                capabilities: ["popular"]
+              },
+              async getPopular(ctx) {
+                const tableHtml = '<table class="itg"><tr><td class="gl3c"><a href="/g/101/abc/"><div class="glink">Gallery One</div></a></td></tr></table>';
+                const doc = ctx.html.parse(tableHtml, "https://example.invalid");
+                const items = doc.select("table.itg tr").map((tr) => {
+                  const a = tr.selectFirst("td.gl3c a");
+                  const t = tr.selectFirst(".glink");
+                  return { id: a.absUrl("href"), mediaType: "comic", title: t.text };
+                });
+                return { items, hasNext: false };
+              },
+              async getDetail() { return {}; }
+            });
+        """.trimIndent()
+
+        QuickJsPluginSession.load(script, httpBridge = FakeHttpBridge()).use { session ->
+            val popular = session.getPopular(PageRequest(page = 1))
+            assertEquals(1, popular.items.size)
+            assertEquals("https://example.invalid/g/101/abc/", popular.items.first().id)
+            assertEquals("Gallery One", popular.items.first().title)
+        }
+    }
 }
