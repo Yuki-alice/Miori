@@ -8,6 +8,7 @@ import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.PluginRepository
+import com.miori.core.database.repository.ReadingStatsRepository
 import com.miori.core.model.MediaType
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.network.PersistentCookieStore
@@ -16,6 +17,7 @@ import com.miori.core.network.createCookiePersistence
 import com.miori.core.webview.PlatformWebViewContext
 import com.miori.core.webview.WebViewBroker
 import com.miori.core.webview.createPlatformWebViewBroker
+import com.miori.feature.browse.explore.ExploreViewModel
 import com.miori.feature.browse.hub.BrowseHubViewModel
 import com.miori.feature.browse.source.SourceBrowseViewModel
 import com.miori.feature.comic.local.LocalFileAccessor
@@ -42,6 +44,7 @@ import com.miori.shared.library.LibraryViewModel
 import com.miori.shared.reader.CompositeChapterPageLoader
 import com.miori.shared.reader.PluginChapterPageLoader
 import com.miori.shared.shell.AppShellViewModel
+import com.miori.shared.stats.ReadingStatsViewModel
 import com.miori.shared.updates.CheckLibraryUpdatesUseCase
 import com.miori.shared.updates.UpdatesViewModel
 import kotlinx.serialization.json.JsonElement
@@ -56,6 +59,7 @@ data class SourceBrowseRouteParams(
     val sourceId: String,
     val initialQuery: String? = null,
     val initialFilters: Map<String, JsonElement>? = null,
+    val initialChannelKey: String? = null,
 )
 
 data class ComicDetailRouteParams(
@@ -84,6 +88,7 @@ fun sharedAppModule(
     single { PluginRepository(get()) }
     single { DownloadRepository(get()) }
     single { AppSettingsRepository(get()) }
+    single { ReadingStatsRepository(get()) }
 
     single { createCookiePersistence(get()) }
     single { PersistentCookieStore(get()) }
@@ -144,6 +149,7 @@ fun sharedAppModule(
     }
 
     viewModelOf(::AppShellViewModel)
+    viewModelOf(::ReadingStatsViewModel)
     viewModel {
         LibraryViewModel(
             libraryRepository = get(),
@@ -151,9 +157,18 @@ fun sharedAppModule(
             appSettingsRepository = get(),
             downloadRepository = get(),
             localNovelImporter = getOrNull(),
+            pluginRepository = getOrNull(),
         )
     }
     viewModelOf(::UpdatesViewModel)
+    viewModel {
+        ExploreViewModel(
+            pluginRepository = get(),
+            pluginManager = get(),
+            recoveryUseCase = get(),
+            appSettingsRepository = get(),
+        )
+    }
     viewModel {
         BrowseHubViewModel(
             pluginRepository = get(),
@@ -169,6 +184,7 @@ fun sharedAppModule(
             initialFilters = params.initialFilters,
             pluginManager = get(),
             recoveryUseCase = get(),
+            initialChannelKey = params.initialChannelKey,
         )
     }
     viewModel { (params: ComicDetailRouteParams) ->
@@ -199,6 +215,7 @@ fun sharedAppModule(
             onChapterReadAutoCleanup = { completedChapterId ->
                 dm.deleteDownloadedChapter(completedChapterId)
             },
+            readingStatsRepository = get(),
         )
     }
     viewModel { (mediaId: String, chapterId: String) ->
@@ -209,6 +226,7 @@ fun sharedAppModule(
             chapterLoader = get(),
             appSettingsRepository = get(),
             chapterCommentsProvider = get(),
+            readingStatsRepository = get(),
         )
     }
 }

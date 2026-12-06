@@ -8,6 +8,7 @@ import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.DownloadStatus
+import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.LibraryBadgeFlags
 import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryMediaRecord
@@ -15,8 +16,9 @@ import com.miori.core.database.repository.LibraryMediaTypeFilter
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.LibrarySortBy
 import com.miori.core.database.repository.LocalRootRecord
-import com.miori.core.model.MediaStatus
+import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.feature.comic.local.ScanLocalLibraryUseCase
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +46,7 @@ sealed interface CategoryFilter {
 data class LibraryUiState(
     val items: List<LibraryMediaRecord> = emptyList(),
     val cachedCountsByMediaId: Map<String, Int> = emptyMap(),
+    val sourceBadges: Map<String, SourceBadgeInfo> = emptyMap(),
     val availableSources: List<String> = emptyList(),
     val totalLibraryCount: Int = 0,
     val uncategorizedCount: Int = 0,
@@ -55,6 +58,7 @@ data class LibraryUiState(
     val isSearchExpanded: Boolean = false,
     val isScanning: Boolean = false,
     val isIncognito: Boolean = false,
+    val showImportDialog: Boolean = false,
     val showFilterSheet: Boolean = false,
     val showOverflowMenu: Boolean = false,
     val showAddPathDialog: Boolean = false,
@@ -84,6 +88,7 @@ data class LibraryUiState(
 sealed interface LibraryAction {
     data class SearchQueryChanged(val query: String) : LibraryAction
     data class SetSearchExpanded(val expanded: Boolean) : LibraryAction
+    data class SetImportDialogVisible(val visible: Boolean) : LibraryAction
     data class SetFilterSheetVisible(val visible: Boolean) : LibraryAction
     data class SetOverflowMenuVisible(val visible: Boolean) : LibraryAction
     data class AddAndScanRoot(val uri: String, val displayName: String) : LibraryAction
@@ -123,6 +128,7 @@ class LibraryViewModel(
     private val appSettingsRepository: AppSettingsRepository? = null,
     downloadRepository: DownloadRepository? = null,
     private val localNovelImporter: LocalNovelImporter? = null,
+    pluginRepository: PluginRepository? = null,
 ) : ViewModel() {
 
     private val localControl = MutableStateFlow(LibraryControlState())
@@ -131,6 +137,7 @@ class LibraryViewModel(
 
     private val settingsFlow = appSettingsRepository?.observeSettings() ?: flowOf(AppSettings())
     private val downloadsFlow = downloadRepository?.observeAllDownloads() ?: flowOf(emptyList())
+    private val pluginsFlow = pluginRepository?.observePlugins() ?: flowOf(emptyList())
 
     val state: StateFlow<LibraryUiState> = combine(
         libraryRepository.observeLibraryMedia(),
@@ -139,6 +146,7 @@ class LibraryViewModel(
         libraryRepository.observeMediaCategoryMap(),
         downloadsFlow,
         settingsFlow,
+        pluginsFlow,
         localControl,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -152,12 +160,30 @@ class LibraryViewModel(
         @Suppress("UNCHECKED_CAST")
         val downloads = values[4] as List<com.miori.core.database.repository.ChapterDownloadRecord>
         val settings = values[5] as AppSettings
-        val ctrl = values[6] as LibraryControlState
+        @Suppress("UNCHECKED_CAST")
+        val plugins = values[6] as List<InstalledPluginRecord>
+        val ctrl = values[7] as LibraryControlState
 
         val cachedCounts = downloads
             .filter { it.status == DownloadStatus.COMPLETED }
             .groupingBy { it.mediaId }
             .eachCount()
+
+        val sourceBadgeMap = buildMap {
+            put("local", SourceBadgeInfo(sourceId = "local", displayName = "本地"))
+            plugins.forEach { plugin ->
+                val m = plugin.manifest
+                put(
+                    m.id,
+                    SourceBadgeInfo(
+                        sourceId = m.id,
+                        displayName = m.name,
+                        iconUrl = m.iconUrl,
+                        baseUrls = m.baseUrls,
+                    ),
+                )
+            }
+        }
 
         val validFilter = when (val f = ctrl.selectedCategoryFilter) {
             is CategoryFilter.ById -> if (categories.any { it.id == f.categoryId }) f else CategoryFilter.All
@@ -209,6 +235,7 @@ class LibraryViewModel(
         LibraryUiState(
             items = sorted,
             cachedCountsByMediaId = cachedCounts,
+            sourceBadges = sourceBadgeMap,
             availableSources = media.map { it.sourceId }.distinct().sorted(),
             totalLibraryCount = media.size,
             uncategorizedCount = media.count { mediaCatMap[it.id].isNullOrEmpty() },
@@ -220,6 +247,7 @@ class LibraryViewModel(
             isSearchExpanded = ctrl.isSearchExpanded,
             isScanning = ctrl.isScanning,
             isIncognito = settings.incognitoMode,
+            showImportDialog = ctrl.showImportDialog,
             showFilterSheet = ctrl.showFilterSheet,
             showOverflowMenu = ctrl.showOverflowMenu,
             showAddPathDialog = ctrl.showAddPathDialog,
@@ -255,19 +283,28 @@ class LibraryViewModel(
                     )
                 }
             }
+            is LibraryAction.SetImportDialogVisible -> {
+                localControl.update {
+                    it.copy(showImportDialog = action.visible, showFilterSheet = false, showOverflowMenu = false)
+                }
+            }
             is LibraryAction.SetFilterSheetVisible -> {
-                localControl.update { it.copy(showFilterSheet = action.visible, showOverflowMenu = false) }
+                localControl.update {
+                    it.copy(showFilterSheet = action.visible, showImportDialog = false, showOverflowMenu = false)
+                }
             }
             is LibraryAction.SetOverflowMenuVisible -> {
-                localControl.update { it.copy(showOverflowMenu = action.visible, showFilterSheet = false) }
+                localControl.update {
+                    it.copy(showOverflowMenu = action.visible, showFilterSheet = false)
+                }
             }
             is LibraryAction.AddAndScanRoot -> {
-                localControl.update { it.copy(showOverflowMenu = false) }
+                localControl.update { it.copy(showOverflowMenu = false, showImportDialog = false) }
                 addAndScanRoot(action.uri, action.displayName)
             }
             is LibraryAction.ImportLocalNovel -> importLocalNovel(action.uriOrPath, action.displayName)
             LibraryAction.RescanAll -> {
-                localControl.update { it.copy(showOverflowMenu = false) }
+                localControl.update { it.copy(showOverflowMenu = false, showImportDialog = false) }
                 rescanAll()
             }
             is LibraryAction.DeleteRoot -> {
@@ -278,7 +315,12 @@ class LibraryViewModel(
             }
             LibraryAction.OpenManualPathDialog -> {
                 localControl.update {
-                    it.copy(showAddPathDialog = true, showOverflowMenu = false, manualPathInput = "")
+                    it.copy(
+                        showAddPathDialog = true,
+                        showImportDialog = false,
+                        showOverflowMenu = false,
+                        manualPathInput = "",
+                    )
                 }
             }
             LibraryAction.CloseManualPathDialog -> {
@@ -342,6 +384,9 @@ class LibraryViewModel(
                 val b = current.libraryBadgeFlags
                 val next = when (action.flag) {
                     "unread" -> b.copy(showUnread = action.enabled)
+                    "sourceIcon" -> b.copy(showSourceIcon = action.enabled)
+                    "author" -> b.copy(showAuthor = action.enabled)
+                    "readProgress" -> b.copy(showReadProgress = action.enabled)
                     "cached" -> b.copy(showCached = action.enabled)
                     "source" -> b.copy(showSource = action.enabled)
                     "mediaType" -> b.copy(showMediaType = action.enabled)
@@ -390,7 +435,7 @@ class LibraryViewModel(
             return
         }
         viewModelScope.launch {
-            localControl.update { it.copy(isScanning = true, showOverflowMenu = false) }
+            localControl.update { it.copy(isScanning = true, showImportDialog = false, showOverflowMenu = false) }
             runCatching {
                 importer.importLocalNovel(uriOrPath, displayName)
             }.onSuccess { saved ->
@@ -437,6 +482,7 @@ class LibraryViewModel(
         val isSearchExpanded: Boolean = false,
         val selectedCategoryFilter: CategoryFilter = CategoryFilter.All,
         val isScanning: Boolean = false,
+        val showImportDialog: Boolean = false,
         val showFilterSheet: Boolean = false,
         val showOverflowMenu: Boolean = false,
         val showAddPathDialog: Boolean = false,

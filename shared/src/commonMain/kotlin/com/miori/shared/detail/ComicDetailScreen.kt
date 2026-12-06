@@ -54,10 +54,16 @@ import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryMediaRecord
+import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.MediaItem
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.MediaCoverShape
+import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.effect.BlurredBar
+import com.miori.core.ui.effect.ContinuousGlassBottomBar
+import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.feature.comic.local.toCoilCoverModel
 import com.miori.shared.ui.WindowSizeTier
 import kotlinx.coroutines.delay
@@ -67,9 +73,11 @@ import kotlinx.serialization.json.JsonElement
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
@@ -77,6 +85,9 @@ import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.Close
@@ -94,6 +105,7 @@ fun ComicDetailScreen(
     onReadChapter: (mediaId: String, chapterId: String) -> Unit,
     onOpenTagSearch: (sourceId: String, query: String, filters: Map<String, JsonElement>) -> Unit,
     onOpenRecommendation: (sourceId: String, item: MediaItem) -> Unit,
+    blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
 ) {
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(effects) {
@@ -116,55 +128,69 @@ fun ComicDetailScreen(
     val media = state.media
     val isRemote = media != null && media.sourceId != "local"
     val fallbackTitle = if (media?.mediaType == MediaType.NOVEL) "小说详情" else "漫画详情"
+    val topBarState = rememberTopAppBarState()
+    val scrollBehavior = MiuixScrollBehavior(topBarState)
+    val backdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
+    val barColor = if (backdrop != null && blurStyle != TopBarBlurStyle.OFF) {
+        Color.Transparent
+    } else {
+        MiuixTheme.colorScheme.surface
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                SmallTopAppBar(
-                    title = if (state.isMultiSelectActive) {
-                        "已选 ${state.selectedChapterIds.size} 章"
-                    } else {
-                        media?.title ?: fallbackTitle
-                    },
-                    navigationIcon = {
-                        IconButton(
-                            onClick = {
-                                if (state.isMultiSelectActive) {
-                                    onAction(ComicDetailAction.ClearChapterSelection)
-                                } else {
-                                    onBack()
-                                }
-                            },
-                        ) {
-                            Icon(
-                                imageVector = if (state.isMultiSelectActive) MiuixIcons.Close else MiuixIcons.Back,
-                                contentDescription = if (state.isMultiSelectActive) "退出多选" else "返回",
-                            )
-                        }
-                    },
-                    actions = {
-                        if (state.isMultiSelectActive) {
-                            TextButton(
-                                text = "全选",
-                                onClick = { onAction(ComicDetailAction.SelectAllVisibleChapters) },
-                            )
+                BlurredBar(backdrop = backdrop, style = blurStyle) {
+                    SmallTopAppBar(
+                        title = if (state.isMultiSelectActive) {
+                            "已选 ${state.selectedChapterIds.size} 章"
                         } else {
-                            if (isRemote) {
-                                IconButton(onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) }) {
-                                    Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新远程详情")
+                            media?.title ?: fallbackTitle
+                        },
+                        color = barColor,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            IconButton(
+                                onClick = {
+                                    if (state.isMultiSelectActive) {
+                                        onAction(ComicDetailAction.ClearChapterSelection)
+                                    } else {
+                                        onBack()
+                                    }
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = if (state.isMultiSelectActive) MiuixIcons.Close else MiuixIcons.Back,
+                                    contentDescription = if (state.isMultiSelectActive) "退出多选" else "返回",
+                                )
+                            }
+                        },
+                        actions = {
+                            if (state.isMultiSelectActive) {
+                                TextButton(
+                                    text = "全选",
+                                    onClick = { onAction(ComicDetailAction.SelectAllVisibleChapters) },
+                                )
+                            } else {
+                                if (isRemote) {
+                                    IconButton(onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) }) {
+                                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新远程详情")
+                                    }
+                                }
+                                IconButton(onClick = { onAction(ComicDetailAction.ToggleSortOrder) }) {
+                                    Icon(imageVector = MiuixIcons.Sort, contentDescription = "切换正倒序")
                                 }
                             }
-                            IconButton(onClick = { onAction(ComicDetailAction.ToggleSortOrder) }) {
-                                Icon(imageVector = MiuixIcons.Sort, contentDescription = "切换正倒序")
-                            }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
             },
             bottomBar = {
                 if (state.isMultiSelectActive) {
                     MultiSelectActionBar(
                         isRemote = isRemote,
+                        backdrop = backdrop,
+                        blurStyle = blurStyle,
                         onMarkRead = { onAction(ComicDetailAction.MarkSelectedChaptersRead(true)) },
                         onMarkUnread = { onAction(ComicDetailAction.MarkSelectedChaptersRead(false)) },
                         onMarkPreviousRead = { onAction(ComicDetailAction.MarkPreviousChaptersRead) },
@@ -206,7 +232,12 @@ fun ComicDetailScreen(
                 return@Scaffold
             }
 
-            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
                 val tier = WindowSizeTier.fromWidth(maxWidth)
                 if (tier == WindowSizeTier.EXPANDED) {
                     Row(
@@ -224,6 +255,7 @@ fun ComicDetailScreen(
                             modifier = Modifier
                                 .width(360.dp)
                                 .fillMaxHeight()
+                                .appVerticalScroll()
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -239,7 +271,11 @@ fun ComicDetailScreen(
                         }
 
                         LazyColumn(
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .appVerticalScroll(scrollBehavior),
+                            overscrollEffect = null,
                             contentPadding = PaddingValues(bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -258,7 +294,9 @@ fun ComicDetailScreen(
                         LazyColumn(
                             modifier = Modifier
                                 .then(if (tier == WindowSizeTier.MEDIUM) Modifier.widthIn(max = 760.dp) else Modifier)
-                                .fillMaxSize(),
+                                .fillMaxSize()
+                                .appVerticalScroll(scrollBehavior),
+                            overscrollEffect = null,
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -351,7 +389,7 @@ private fun MediaHeaderCard(
                     modifier = Modifier
                         .width(108.dp)
                         .aspectRatio(0.72f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(MediaCoverShape)
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -809,43 +847,48 @@ private fun ChapterListItemCard(
 @Composable
 private fun MultiSelectActionBar(
     isRemote: Boolean,
+    backdrop: LayerBackdrop?,
+    blurStyle: TopBarBlurStyle,
     onMarkRead: () -> Unit,
     onMarkUnread: () -> Unit,
     onMarkPreviousRead: () -> Unit,
     onDownload: () -> Unit,
 ) {
-    Surface(
-        color = MiuixTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+    ContinuousGlassBottomBar(
+        backdrop = backdrop,
+        style = blurStyle,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton(
-                text = "标已读",
-                onClick = onMarkRead,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = "标未读",
-                onClick = onMarkUnread,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                text = "此前已读",
-                onClick = onMarkPreviousRead,
-                modifier = Modifier.weight(1f),
-            )
-            if (isRemote) {
+        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
+            HorizontalDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 TextButton(
-                    text = "下载",
-                    onClick = onDownload,
+                    text = "标已读",
+                    onClick = onMarkRead,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                 )
+                TextButton(
+                    text = "标未读",
+                    onClick = onMarkUnread,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "此前已读",
+                    onClick = onMarkPreviousRead,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isRemote) {
+                    TextButton(
+                        text = "下载",
+                        onClick = onDownload,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }

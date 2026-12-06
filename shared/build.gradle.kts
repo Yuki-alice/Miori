@@ -28,6 +28,7 @@ kotlin {
             api(projects.core.network)
             api(projects.core.image)
             api(projects.core.webview)
+            api(projects.core.ui)
             api(projects.feature.comic)
             api(projects.feature.browse)
             api(projects.feature.novel)

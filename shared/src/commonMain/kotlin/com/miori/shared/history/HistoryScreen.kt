@@ -1,38 +1,39 @@
 package com.miori.shared.history
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.miori.core.database.repository.HistoryRecord
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.MediaCoverImage
+import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.feature.comic.local.toCoilCoverModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
 fun HistoryScreen(
@@ -43,104 +44,103 @@ fun HistoryScreen(
     onRemoveItem: (mediaId: String) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    LazyColumn(
+    BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 20.dp,
-        ),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        if (history.isNotEmpty()) {
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "最近阅读 (${history.size})", style = MiuixTheme.textStyles.title4)
-                    TextButton(text = "清空记录", onClick = onClearAll)
-                }
-            }
-        }
+        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
 
-        if (history.isEmpty()) {
-            item {
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(listColumns),
+            modifier = Modifier
+                .widthIn(max = 1080.dp)
+                .fillMaxSize()
+                .appVerticalScroll(),
+            overscrollEffect = null,
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (history.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "history-header") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(text = "暂无阅读历史", style = MiuixTheme.textStyles.title4)
                         Text(
-                            text = "打开任意本地漫画并翻页后，进度与历史记录会自动保存在本地数据库中。",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            text = "最近阅读 (${history.size})",
+                            style = MiuixTheme.textStyles.title4,
+                            fontWeight = FontWeight.SemiBold,
                         )
+                        TextButton(text = "清空记录", onClick = onClearAll)
                     }
                 }
             }
-        } else {
-            items(history, key = { it.mediaId }) { record ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenDetail(record.mediaId) },
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+
+            if (history.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "history-empty") {
+                    AppEmptyState(
+                        title = "暂无阅读历史",
+                        description = "打开任意漫画或小说并翻页后，阅读进度与历史记录会自动保存在本地。",
+                        icon = MiuixIcons.Recent,
+                    )
+                }
+            } else {
+                items(items = history, key = { it.mediaId }) { record ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(12.dp),
+                        pressFeedbackType = PressFeedbackType.Sink,
+                        onClick = { onOpenDetail(record.mediaId) },
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(58.dp)
-                                .aspectRatio(0.72f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MiuixTheme.colorScheme.surfaceVariant),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            record.toCoilCoverModel()?.let { coverModel ->
-                                AsyncImage(
-                                    model = coverModel,
-                                    contentDescription = record.mediaTitle,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
+                            MediaCoverImage(
+                                coverModel = record.toCoilCoverModel(),
+                                contentDescription = record.mediaTitle,
+                                modifier = Modifier.width(54.dp),
+                                cornerRadius = 8.dp,
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = record.mediaTitle,
+                                    style = MiuixTheme.textStyles.body1,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${record.chapterTitle} · 第 ${record.lastPage + 1}/${record.totalPages.coerceAtLeast(1)} 页",
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    text = "续读",
+                                    onClick = { onResumeChapter(record.mediaId, record.chapterId, record.mediaType) },
+                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                )
+                                TextButton(
+                                    text = "移除",
+                                    onClick = { onRemoveItem(record.mediaId) },
                                 )
                             }
                         }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                text = record.mediaTitle,
-                                style = MiuixTheme.textStyles.body1,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${record.chapterTitle} · 第 ${record.lastPage + 1}/${record.totalPages.coerceAtLeast(1)} 页",
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(4.dp))
-                        TextButton(
-                            text = "续读",
-                            onClick = { onResumeChapter(record.mediaId, record.chapterId, record.mediaType) },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                        TextButton(
-                            text = "移除",
-                            onClick = { onRemoveItem(record.mediaId) },
-                        )
                     }
                 }
             }

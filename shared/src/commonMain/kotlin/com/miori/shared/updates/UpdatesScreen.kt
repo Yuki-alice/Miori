@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +18,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -38,6 +43,9 @@ import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.UpdateTimelineRecord
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.feature.comic.local.LocalComicPageSource
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
@@ -53,6 +61,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -88,18 +97,29 @@ fun UpdatesScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(listColumns),
+            modifier = Modifier
+                .widthIn(max = 1080.dp)
+                .fillMaxSize()
+                .appVerticalScroll(),
+            overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 12.dp,
-                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+                top = contentPadding.calculateTopPadding() + 10.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp,
             ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "updates-header") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -196,31 +216,23 @@ fun UpdatesScreen(
             }
 
             if (grouped.isEmpty()) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(text = "暂无追更动态", style = MiuixTheme.textStyles.title4)
-                            Text(
-                                text = "从「浏览」页将远端漫画加入书架后，点击「检查书架更新」即可按时间线汇总最新章节，并支持一键离线缓存。",
-                                style = MiuixTheme.textStyles.body2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "updates-empty") {
+                    AppEmptyState(
+                        title = "暂无追更动态",
+                        description = "将远端作品加入书架后，点击「检查书架更新」即可按时间线汇总最新章节。",
+                        icon = MiuixIcons.Refresh,
+                    )
                 }
             } else {
                 grouped.forEach { (dateLabel, list) ->
-                    item(key = "header:$dateLabel") {
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "header:$dateLabel") {
                         Text(
                             text = "$dateLabel (${list.size})",
                             style = MiuixTheme.textStyles.title4,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                         )
                     }
-                    items(list, key = { it.chapterId }) { entry ->
+                    gridItems(list, key = { it.chapterId }) { entry ->
                         UpdateTimelineCard(
                             entry = entry,
                             onRead = { onReadChapter(entry.mediaId, entry.chapterId, entry.mediaType) },

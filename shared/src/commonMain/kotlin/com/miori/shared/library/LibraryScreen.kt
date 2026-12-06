@@ -18,13 +18,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -46,12 +41,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryMediaTypeFilter
 import com.miori.core.database.repository.LibrarySortBy
+import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.MediaStatus
+import com.miori.core.ui.components.AdaptiveTopAppBar
+import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
 import com.miori.shared.ui.LibraryMediaCard
 import com.miori.shared.ui.ResponsiveGridMatrix
 import com.miori.shared.ui.WindowSizeTier
@@ -67,21 +69,25 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.extended.AddFolder
 import top.yukonga.miuix.kmp.icon.extended.Close
+import top.yukonga.miuix.kmp.icon.extended.ContactsBook
 import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.Hide
-import top.yukonga.miuix.kmp.icon.extended.More
 import top.yukonga.miuix.kmp.icon.extended.Search
+import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -89,6 +95,9 @@ fun LibraryScreen(
     state: LibraryUiState,
     effects: Flow<LibraryEffect>,
     contentPadding: PaddingValues,
+    useCompactBar: Boolean = false,
+    backdrop: LayerBackdrop? = null,
+    blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
     onAction: (LibraryAction) -> Unit,
     onOpenComic: (String) -> Unit,
 ) {
@@ -120,12 +129,38 @@ fun LibraryScreen(
         }
     }
 
+    val topBarState = rememberTopAppBarState()
+    val scrollBehavior = MiuixScrollBehavior(topBarState)
+
+    val categoryOptions = remember(state.categories) {
+        buildList {
+            add(CategoryFilter.All to "全部")
+            add(CategoryFilter.Uncategorized to "未分类")
+            state.categories.forEach { cat ->
+                add(CategoryFilter.ById(cat.id) to cat.name)
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                SmallTopAppBar(
-                    title = "Miori · 书架",
-                    subtitle = if (state.totalLibraryCount > 0) "${state.items.size} / ${state.totalLibraryCount} 部" else "",
+                AdaptiveTopAppBar(
+                    title = "书架",
+                    useCompactBar = useCompactBar,
+                    backdrop = backdrop,
+                    blurStyle = blurStyle,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        IconButton(
+                            onClick = { onAction(LibraryAction.SetImportDialogVisible(true)) },
+                        ) {
+                            Icon(
+                                imageVector = MiuixIcons.AddFolder,
+                                contentDescription = "导入本地作品",
+                            )
+                        }
+                    },
                     actions = {
                         IconButton(
                             onClick = { onAction(LibraryAction.SetSearchExpanded(!state.isSearchExpanded)) },
@@ -135,184 +170,164 @@ fun LibraryScreen(
                                 contentDescription = "搜索书架",
                             )
                         }
-                        Box {
-                            IconButton(
-                                onClick = { onAction(LibraryAction.SetFilterSheetVisible(!state.showFilterSheet)) },
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Filter,
-                                    contentDescription = "筛选、排序与展示设置",
-                                    tint = if (state.activeFilterCount > 0) {
-                                        MiuixTheme.colorScheme.primary
-                                    } else {
-                                        MiuixTheme.colorScheme.onSurface
-                                    },
-                                )
-                            }
-                        }
                         IconButton(
-                            onClick = { onAction(LibraryAction.SetOverflowMenuVisible(!state.showOverflowMenu)) },
+                            onClick = { onAction(LibraryAction.SetFilterSheetVisible(!state.showFilterSheet)) },
                         ) {
-                            Icon(imageVector = MiuixIcons.More, contentDescription = "书架更多操作")
-                        }
-                    },
-                )
-            },
-        ) { innerTopPadding ->
-            val effectiveBottomPadding = contentPadding.calculateBottomPadding()
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = innerTopPadding.calculateTopPadding()),
-            ) {
-                if (state.isSearchExpanded) {
-                    TextField(
-                        value = state.searchQuery,
-                        onValueChange = { onAction(LibraryAction.SearchQueryChanged(it)) },
-                        label = "筛选书架标题或作者",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
-
-                if (state.isIncognito) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f))
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = MiuixIcons.Hide,
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Text(
-                            text = "无痕阅读已开启：历史记录与阅读进度将不会保存",
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = MiuixTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-
-                // Single lightweight Category Bar
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        CategoryFilterChip(
-                            label = "全部 (${state.totalLibraryCount})",
-                            selected = state.selectedCategoryFilter == CategoryFilter.All,
-                            onClick = { onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.All)) },
-                        )
-                    }
-                    if (state.categories.isNotEmpty()) {
-                        item {
-                            CategoryFilterChip(
-                                label = "未分类 (${state.uncategorizedCount})",
-                                selected = state.selectedCategoryFilter == CategoryFilter.Uncategorized,
-                                onClick = {
-                                    onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.Uncategorized))
-                                },
+                            Icon(
+                                imageVector = MiuixIcons.Filter,
+                                contentDescription = "筛选、排序与展示",
                             )
                         }
-                    }
-                    items(state.categories, key = { it.id }) { cat ->
-                        CategoryFilterChip(
-                            label = "${cat.name} (${cat.mediaCount})",
-                            selected = state.selectedCategoryFilter == CategoryFilter.ById(cat.id),
-                            onClick = {
-                                onAction(LibraryAction.SelectCategoryFilter(CategoryFilter.ById(cat.id)))
-                            },
-                        )
-                    }
-                    item {
-                        CategoryFilterChip(
-                            label = "+ 分类",
-                            selected = false,
-                            onClick = { onAction(LibraryAction.OpenCategoryManager) },
-                        )
-                    }
-                }
-
-                BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val widthDp = maxWidth.value
-                    val columns = remember(widthDp, state.cardStyle) {
-                        ResponsiveGridMatrix.calculateColumns(
-                            availableWidthDp = widthDp,
-                            compactCards = state.cardStyle == LibraryCardStyle.OVERLAY_TITLE,
-                        )
-                    }
-
-                    if (state.cardStyle == LibraryCardStyle.COMPACT_LIST && state.items.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = 4.dp,
-                                bottom = effectiveBottomPadding + 20.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            statusBanners(state, bannerMessage)
-                            items(state.items, key = { it.id }) { media ->
-                                LibraryMediaCard(
-                                    media = media,
-                                    style = state.cardStyle,
-                                    badgeFlags = state.badgeFlags,
-                                    cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
-                                    onClick = { onOpenComic(media.id) },
-                                    onContextMenu = { onAction(LibraryAction.SetContextMenuMedia(media)) },
+                    },
+                    bottomContent = if (state.isSearchExpanded) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                            ) {
+                                TextField(
+                                    value = state.searchQuery,
+                                    onValueChange = { onAction(LibraryAction.SearchQueryChanged(it)) },
+                                    label = "搜索书架标题或作者",
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }
                     } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columns),
-                            modifier = Modifier.fillMaxSize(),
+                        null
+                    },
+                )
+            },
+        ) { innerPadding ->
+            val combinedTop = innerPadding.calculateTopPadding()
+            val combinedBottom = maxOf(
+                innerPadding.calculateBottomPadding(),
+                contentPadding.calculateBottomPadding(),
+            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .background(MiuixTheme.colorScheme.surface),
+            ) {
+                val widthDp = maxWidth.value
+                val compactCards = state.cardStyle == LibraryCardStyle.OVERLAY_TITLE
+                val columns = ResponsiveGridMatrix.calculateColumns(
+                    availableWidthDp = widthDp,
+                    compactCards = compactCards,
+                    horizontalPaddingDp = 32f,
+                    spacingDp = 12f,
+                )
+
+                PullToRefresh(
+                    isRefreshing = state.isScanning,
+                    onRefresh = { onAction(LibraryAction.RescanAll) },
+                    contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
+                    topAppBarScrollBehavior = scrollBehavior,
+                ) {
+                    if (state.cardStyle == LibraryCardStyle.COMPACT_LIST) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .appVerticalScroll(scrollBehavior),
+                            overscrollEffect = null,
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
-                                top = 4.dp,
-                                bottom = effectiveBottomPadding + 20.dp,
+                                top = combinedTop + 8.dp,
+                                bottom = combinedBottom + 24.dp,
                             ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            if (state.isScanning) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    ScanningBannerCard()
+                            if (state.categories.isNotEmpty()) {
+                                item(key = "category-tabs") {
+                                    LibraryCategoryTabBar(
+                                        options = categoryOptions,
+                                        selectedFilter = state.selectedCategoryFilter,
+                                        onSelect = { onAction(LibraryAction.SelectCategoryFilter(it)) },
+                                    )
                                 }
                             }
-                            bannerMessage?.let { msg ->
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    MessageBannerCard(msg)
-                                }
+                            if (bannerMessage != null) {
+                                item(key = "banner") { MessageBannerCard(bannerMessage!!) }
                             }
                             if (state.items.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }) {
-                                    EmptyLibraryCard(
-                                        totalCount = state.totalLibraryCount,
-                                        hasActiveFilters = state.activeFilterCount > 0,
-                                        onPickFolder = { directoryLauncher.launch() },
-                                        onImportNovel = { novelFileLauncher.launch() },
-                                        onResetFilters = { onAction(LibraryAction.ResetLibraryFilters) },
+                                item(key = "empty") {
+                                    LibraryEmptyView(
+                                        hasAnyMedia = state.totalLibraryCount > 0,
+                                        hasFilters = state.activeFilterCount > 0 || state.searchQuery.isNotBlank(),
+                                        onImport = { onAction(LibraryAction.SetImportDialogVisible(true)) },
+                                        onReset = {
+                                            onAction(LibraryAction.ResetLibraryFilters)
+                                            onAction(LibraryAction.SetSearchExpanded(false))
+                                        },
                                     )
                                 }
                             } else {
-                                items(state.items, key = { it.id }) { media ->
+                                items(items = state.items, key = { it.id }) { media ->
                                     LibraryMediaCard(
                                         media = media,
                                         style = state.cardStyle,
                                         badgeFlags = state.badgeFlags,
                                         cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
+                                        sourceBadge = state.sourceBadges[media.sourceId],
+                                        onClick = { onOpenComic(media.id) },
+                                        onContextMenu = { onAction(LibraryAction.SetContextMenuMedia(media)) },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(columns),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .appVerticalScroll(scrollBehavior),
+                            overscrollEffect = null,
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = combinedTop + 8.dp,
+                                bottom = combinedBottom + 24.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            if (state.categories.isNotEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "category-tabs") {
+                                    LibraryCategoryTabBar(
+                                        options = categoryOptions,
+                                        selectedFilter = state.selectedCategoryFilter,
+                                        onSelect = { onAction(LibraryAction.SelectCategoryFilter(it)) },
+                                    )
+                                }
+                            }
+                            if (bannerMessage != null) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "banner") {
+                                    MessageBannerCard(bannerMessage!!)
+                                }
+                            }
+                            if (state.items.isEmpty()) {
+                                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
+                                    LibraryEmptyView(
+                                        hasAnyMedia = state.totalLibraryCount > 0,
+                                        hasFilters = state.activeFilterCount > 0 || state.searchQuery.isNotBlank(),
+                                        onImport = { onAction(LibraryAction.SetImportDialogVisible(true)) },
+                                        onReset = {
+                                            onAction(LibraryAction.ResetLibraryFilters)
+                                            onAction(LibraryAction.SetSearchExpanded(false))
+                                        },
+                                    )
+                                }
+                            } else {
+                                items(items = state.items, key = { it.id }) { media ->
+                                    LibraryMediaCard(
+                                        media = media,
+                                        style = state.cardStyle,
+                                        badgeFlags = state.badgeFlags,
+                                        cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
+                                        sourceBadge = state.sourceBadges[media.sourceId],
                                         onClick = { onOpenComic(media.id) },
                                         onContextMenu = { onAction(LibraryAction.SetContextMenuMedia(media)) },
                                     )
@@ -324,72 +339,21 @@ fun LibraryScreen(
             }
         }
 
-        // Overflow Menu Modal / Dropdown
-        if (state.showOverflowMenu) {
-            Dialog(
-                onDismissRequest = { onAction(LibraryAction.SetOverflowMenuVisible(false)) },
-                properties = DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.22f))
-                        .clickable { onAction(LibraryAction.SetOverflowMenuVisible(false)) }
-                        .statusBarsPadding()
-                        .padding(16.dp),
-                    contentAlignment = Alignment.TopEnd,
-                ) {
-                    Surface(
-                        color = MiuixTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .padding(top = 52.dp)
-                            .widthIn(min = 210.dp, max = 260.dp)
-                            .clickable(enabled = false) {},
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            TextButton(
-                                text = "导入本地漫画目录",
-                                onClick = {
-                                    onAction(LibraryAction.SetOverflowMenuVisible(false))
-                                    directoryLauncher.launch()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            TextButton(
-                                text = "导入本地小说 (EPUB/TXT)",
-                                onClick = {
-                                    onAction(LibraryAction.SetOverflowMenuVisible(false))
-                                    novelFileLauncher.launch()
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            TextButton(
-                                text = "手动输入路径",
-                                onClick = { onAction(LibraryAction.OpenManualPathDialog) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            TextButton(
-                                text = "管理书架分类",
-                                onClick = { onAction(LibraryAction.OpenCategoryManager) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            TextButton(
-                                text = "重新扫描本地目录 (${state.roots.size})",
-                                enabled = !state.isScanning && state.roots.isNotEmpty(),
-                                onClick = { onAction(LibraryAction.RescanAll) },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
+        if (state.showImportDialog) {
+            ImportSourceModal(
+                onImportComicFolder = {
+                    onAction(LibraryAction.SetImportDialogVisible(false))
+                    directoryLauncher.launch()
+                },
+                onImportNovel = {
+                    onAction(LibraryAction.SetImportDialogVisible(false))
+                    novelFileLauncher.launch()
+                },
+                onOpenManualPath = { onAction(LibraryAction.OpenManualPathDialog) },
+                onDismiss = { onAction(LibraryAction.SetImportDialogVisible(false)) },
+            )
         }
 
-        // Mihon 4-Section Filter / Sort / Display / Badges Overlay Sheet
         if (state.showFilterSheet) {
             LibraryFilterSheet(
                 state = state,
@@ -407,116 +371,148 @@ fun LibraryScreen(
             )
         }
 
-        if (state.showCategoryManager) {
-            CategoryManagerModal(
-                categories = state.categories,
-                onCreate = { name -> onAction(LibraryAction.CreateCategory(name)) },
-                onRename = { id, newName -> onAction(LibraryAction.RenameCategory(id, newName)) },
-                onDelete = { id -> onAction(LibraryAction.DeleteCategory(id)) },
-                onDismiss = { onAction(LibraryAction.CloseCategoryManager) },
-            )
-        }
-
-        state.contextMenuMedia?.let { target ->
+        state.contextMenuMedia?.let { media ->
             CardContextMenuModal(
-                media = target,
+                media = media,
                 onOpenDetail = {
                     onAction(LibraryAction.SetContextMenuMedia(null))
-                    onOpenComic(target.id)
+                    onOpenComic(media.id)
                 },
                 onMarkAllRead = {
-                    onAction(LibraryAction.MarkAllChaptersRead(target.id, target.unreadChapters > 0L))
+                    onAction(LibraryAction.MarkAllChaptersRead(media.id, media.unreadChapters > 0L))
                 },
                 onDismiss = { onAction(LibraryAction.SetContextMenuMedia(null)) },
             )
         }
-    }
-}
 
-private fun androidx.compose.foundation.lazy.LazyListScope.statusBanners(
-    state: LibraryUiState,
-    bannerMessage: String?,
-) {
-    if (state.isScanning) {
-        item { ScanningBannerCard() }
-    }
-    bannerMessage?.let { msg ->
-        item { MessageBannerCard(msg) }
-    }
-}
-
-@Composable
-private fun ScanningBannerCard() {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            InfiniteProgressIndicator()
-            Text(text = "正在扫描与解析本地文件...", style = MiuixTheme.textStyles.body2)
+        if (state.showCategoryManager) {
+            CategoryManagerModal(
+                categories = state.categories,
+                onCreate = { onAction(LibraryAction.CreateCategory(it)) },
+                onRename = { id, newName -> onAction(LibraryAction.RenameCategory(id, newName)) },
+                onDelete = { onAction(LibraryAction.DeleteCategory(it)) },
+                onDismiss = { onAction(LibraryAction.CloseCategoryManager) },
+            )
         }
     }
 }
 
 @Composable
+private fun LibraryCategoryTabBar(
+    options: List<Pair<CategoryFilter, String>>,
+    selectedFilter: CategoryFilter,
+    onSelect: (CategoryFilter) -> Unit,
+) {
+    val selectedIndex = options.indexOfFirst { it.first == selectedFilter }.coerceAtLeast(0)
+    AdaptiveTabRow(
+        tabs = options.map { it.second },
+        selectedTabIndex = selectedIndex,
+        onTabSelected = { idx -> onSelect(options[idx].first) },
+        contentPadding = 0.dp,
+    )
+}
+
+@Composable
 private fun MessageBannerCard(message: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+    ) {
         Text(
             text = message,
             style = MiuixTheme.textStyles.body2,
-            color = MiuixTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            color = MiuixTheme.colorScheme.onSurface,
         )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EmptyLibraryCard(
-    totalCount: Int,
-    hasActiveFilters: Boolean,
-    onPickFolder: () -> Unit,
-    onImportNovel: () -> Unit,
-    onResetFilters: () -> Unit,
+private fun LibraryEmptyView(
+    hasAnyMedia: Boolean,
+    hasFilters: Boolean,
+    onImport: () -> Unit,
+    onReset: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    if (hasAnyMedia && hasFilters) {
+        AppEmptyState(
+            title = "没有匹配的作品",
+            description = "当前筛选或搜索条件下没有找到书架作品，可以重置筛选试试。",
+            icon = MiuixIcons.Search,
+            actionLabel = "重置筛选与搜索",
+            onAction = onReset,
+        )
+    } else {
+        AppEmptyState(
+            title = "书架还是空的",
+            description = "点击左上角导入本地漫画目录或 EPUB/TXT 小说，也可从探索页收藏在线作品。",
+            icon = MiuixIcons.ContactsBook,
+            actionLabel = "导入本地作品",
+            onAction = onImport,
+        )
+    }
+}
+
+@Composable
+private fun ImportSourceModal(
+    onImportComicFolder: () -> Unit,
+    onImportNovel: () -> Unit,
+    onOpenManualPath: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+                .clickable(onClick = onDismiss)
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = if (totalCount == 0) "书架暂无收藏" else "当前筛选或搜索条件下无匹配作品",
-                style = MiuixTheme.textStyles.title4,
-            )
-            Text(
-                text = if (totalCount == 0) {
-                    "支持本地漫画目录与 CBZ/ZIP 归档、本地 EPUB/TXT 小说导入，也可前往「浏览」装入图源插件浏览在线漫画与轻小说。"
-                } else {
-                    "可以调整顶栏筛选菜单，或前往详情页为作品分配书架分类。"
-                },
-                style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier
+                    .widthIn(max = 400.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
             ) {
-                if (totalCount == 0) {
-                    TextButton(
-                        text = "导入本地漫画目录",
-                        onClick = onPickFolder,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                Column(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "导入本地作品",
+                            style = MiuixTheme.textStyles.title4,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        IconButton(onClick = onDismiss) {
+                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        }
+                    }
+                    ArrowPreference(
+                        title = "导入本地漫画目录",
+                        summary = "选择包含 CBZ/ZIP 压缩包或图片章节的文件夹",
+                        onClick = onImportComicFolder,
                     )
-                    TextButton(
-                        text = "导入 EPUB / TXT 小说",
+                    ArrowPreference(
+                        title = "导入本地小说",
+                        summary = "支持 .epub 与 .txt 格式文档解析分章",
                         onClick = onImportNovel,
                     )
-                } else if (hasActiveFilters) {
-                    TextButton(
-                        text = "重置筛选条件",
-                        onClick = onResetFilters,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                    ArrowPreference(
+                        title = "手动输入目录或文件路径",
+                        summary = "直接粘贴路径完成快速索引或导入",
+                        onClick = onOpenManualPath,
                     )
                 }
             }
@@ -544,7 +540,7 @@ fun LibraryFilterSheet(
             val tier = WindowSizeTier.fromWidth(maxWidth)
             val sheetAlignment = if (tier == WindowSizeTier.COMPACT) Alignment.BottomCenter else Alignment.CenterEnd
             val sheetModifier = if (tier == WindowSizeTier.COMPACT) {
-                Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.78f)
+                Modifier.fillMaxWidth().heightIn(max = maxHeight * 0.80f)
             } else {
                 Modifier.fillMaxHeight().widthIn(min = 340.dp, max = 420.dp)
             }
@@ -568,85 +564,57 @@ fun LibraryFilterSheet(
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "筛选、排序与展示", style = MiuixTheme.textStyles.title4)
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (state.activeFilterCount > 0) {
-                            TextButton(
-                                text = "重置",
-                                onClick = { onAction(LibraryAction.ResetLibraryFilters) },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = "筛选、排序与展示", style = MiuixTheme.textStyles.title4)
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (state.activeFilterCount > 0) {
+                                TextButton(
+                                    text = "重置",
+                                    onClick = { onAction(LibraryAction.ResetLibraryFilters) },
+                                )
+                            }
+                            IconButton(onClick = onDismiss) {
+                                Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                            }
+                        }
+                    }
+
+                    SmallTitle(text = "筛选")
+                    FilterToggleRow(
+                        label = "仅看包含未读章节",
+                        checked = state.unreadOnly,
+                        onCheckedChange = { onAction(LibraryAction.SetUnreadOnly(it)) },
+                    )
+                    FilterToggleRow(
+                        label = "仅看已离线缓存/本地作品",
+                        checked = state.downloadedOnly,
+                        onCheckedChange = { onAction(LibraryAction.SetDownloadedOnly(it)) },
+                    )
+
+                    Text(
+                        text = "媒体类型",
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LibraryMediaTypeFilter.entries.forEach { mt ->
+                            CategoryFilterChip(
+                                label = mt.label,
+                                selected = state.mediaTypeFilter == mt,
+                                onClick = { onAction(LibraryAction.SetMediaTypeFilter(mt)) },
                             )
                         }
-                        IconButton(onClick = onDismiss) {
-                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
-                        }
                     }
-                }
 
-                // Section 1: Filter
-                SmallTitle(text = "1. 筛选")
-                FilterToggleRow(
-                    label = "仅看包含未读章节",
-                    checked = state.unreadOnly,
-                    onCheckedChange = { onAction(LibraryAction.SetUnreadOnly(it)) },
-                )
-                FilterToggleRow(
-                    label = "仅看已离线缓存/本地作品",
-                    checked = state.downloadedOnly,
-                    onCheckedChange = { onAction(LibraryAction.SetDownloadedOnly(it)) },
-                )
-
-                Text(
-                    text = "媒体类型",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LibraryMediaTypeFilter.entries.forEach { mt ->
-                        CategoryFilterChip(
-                            label = mt.label,
-                            selected = state.mediaTypeFilter == mt,
-                            onClick = { onAction(LibraryAction.SetMediaTypeFilter(mt)) },
-                        )
-                    }
-                }
-
-                Text(
-                    text = "连载状态",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CategoryFilterChip(
-                        label = "全部",
-                        selected = state.statusFilter == null,
-                        onClick = { onAction(LibraryAction.SetStatusFilter(null)) },
-                    )
-                    listOf(
-                        MediaStatus.ONGOING.name to "连载中",
-                        MediaStatus.COMPLETED.name to "已完结",
-                    ).forEach { (key, label) ->
-                        CategoryFilterChip(
-                            label = label,
-                            selected = state.statusFilter == key,
-                            onClick = { onAction(LibraryAction.SetStatusFilter(key)) },
-                        )
-                    }
-                }
-
-                if (state.availableSources.size > 1) {
                     Text(
-                        text = "按图源筛选",
+                        text = "连载状态",
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -655,76 +623,112 @@ fun LibraryFilterSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         CategoryFilterChip(
-                            label = "全部图源",
-                            selected = state.sourceFilter == null,
-                            onClick = { onAction(LibraryAction.SetSourceFilter(null)) },
+                            label = "全部",
+                            selected = state.statusFilter == null,
+                            onClick = { onAction(LibraryAction.SetStatusFilter(null)) },
                         )
-                        state.availableSources.forEach { src ->
+                        listOf(
+                            MediaStatus.ONGOING.name to "连载中",
+                            MediaStatus.COMPLETED.name to "已完结",
+                        ).forEach { (key, label) ->
                             CategoryFilterChip(
-                                label = if (src == "local") "本地" else src.substringAfterLast('.'),
-                                selected = state.sourceFilter == src,
-                                onClick = { onAction(LibraryAction.SetSourceFilter(src)) },
+                                label = label,
+                                selected = state.statusFilter == key,
+                                onClick = { onAction(LibraryAction.SetStatusFilter(key)) },
                             )
                         }
                     }
-                }
 
-                // Section 2: Sort
-                SmallTitle(text = "2. 排序 (再次点击切换升降序)")
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LibrarySortBy.entries.forEach { sort ->
-                        val active = state.sortBy == sort
-                        val arrow = if (!active) "" else if (state.sortAscending) " ↑" else " ↓"
-                        CategoryFilterChip(
-                            label = sort.label + arrow,
-                            selected = active,
-                            onClick = { onAction(LibraryAction.SelectSort(sort)) },
+                    if (state.availableSources.size > 1) {
+                        Text(
+                            text = "按图源筛选",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CategoryFilterChip(
+                                label = "全部图源",
+                                selected = state.sourceFilter == null,
+                                onClick = { onAction(LibraryAction.SetSourceFilter(null)) },
+                            )
+                            state.availableSources.forEach { src ->
+                                val displayLabel = state.sourceBadges[src]?.displayName
+                                    ?: if (src == "local") "本地" else src.substringAfterLast('.')
+                                CategoryFilterChip(
+                                    label = displayLabel,
+                                    selected = state.sourceFilter == src,
+                                    onClick = { onAction(LibraryAction.SetSourceFilter(src)) },
+                                )
+                            }
+                        }
                     }
-                }
 
-                // Section 3: Card Display Mode
-                SmallTitle(text = "3. 展示模式")
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LibraryCardStyle.entries.forEach { style ->
-                        CategoryFilterChip(
-                            label = style.label,
-                            selected = state.cardStyle == style,
-                            onClick = { onAction(LibraryAction.SetCardStyle(style)) },
-                        )
+                    SmallTitle(text = "排序 (再次点击切换升降序)")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LibrarySortBy.entries.forEach { sort ->
+                            val active = state.sortBy == sort
+                            val arrow = if (!active) "" else if (state.sortAscending) " ↑" else " ↓"
+                            CategoryFilterChip(
+                                label = sort.label + arrow,
+                                selected = active,
+                                onClick = { onAction(LibraryAction.SelectSort(sort)) },
+                            )
+                        }
                     }
-                }
 
-                // Section 4: Card Badges
-                SmallTitle(text = "4. 封面角标显示")
-                FilterToggleRow(
-                    label = "未读章节数角标",
-                    checked = state.badgeFlags.showUnread,
-                    onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("unread", it)) },
-                )
-                FilterToggleRow(
-                    label = "离线缓存数角标",
-                    checked = state.badgeFlags.showCached,
-                    onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("cached", it)) },
-                )
-                FilterToggleRow(
-                    label = "图源名称标识",
-                    checked = state.badgeFlags.showSource,
-                    onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("source", it)) },
-                )
-                FilterToggleRow(
-                    label = "媒体类型标签 (小说/漫画)",
-                    checked = state.badgeFlags.showMediaType,
-                    onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("mediaType", it)) },
-                )
+                    SmallTitle(text = "展示模式")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LibraryCardStyle.entries.forEach { style ->
+                            CategoryFilterChip(
+                                label = style.label,
+                                selected = state.cardStyle == style,
+                                onClick = { onAction(LibraryAction.SetCardStyle(style)) },
+                            )
+                        }
+                    }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                    SmallTitle(text = "附加信息显示")
+                    FilterToggleRow(
+                        label = "左上未读章节数",
+                        checked = state.badgeFlags.showUnread,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("unread", it)) },
+                    )
+                    FilterToggleRow(
+                        label = "右上来源图标",
+                        checked = state.badgeFlags.showSourceIcon,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("sourceIcon", it)) },
+                    )
+                    FilterToggleRow(
+                        label = "封面下方显示作者",
+                        checked = state.badgeFlags.showAuthor,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("author", it)) },
+                    )
+                    FilterToggleRow(
+                        label = "封面底部阅读进度条",
+                        checked = state.badgeFlags.showReadProgress,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("readProgress", it)) },
+                    )
+                    FilterToggleRow(
+                        label = "离线缓存章数角标",
+                        checked = state.badgeFlags.showCached,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("cached", it)) },
+                    )
+                    FilterToggleRow(
+                        label = "媒体类型标签 (小说)",
+                        checked = state.badgeFlags.showMediaType,
+                        onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("mediaType", it)) },
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
             }
         }
@@ -758,7 +762,11 @@ private fun CategoryFilterChip(
     } else {
         MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
     }
-    val fg = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
+    val fg = if (selected) {
+        MiuixTheme.colorScheme.onPrimary
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
@@ -768,9 +776,9 @@ private fun CategoryFilterChip(
     ) {
         Text(
             text = label,
+            style = MiuixTheme.textStyles.body2,
             color = fg,
-            style = MiuixTheme.textStyles.footnote1,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
         )
     }
 }
@@ -793,44 +801,44 @@ private fun ManualPathModal(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
             ) {
-                Text(text = "输入本地漫画目录或 .epub/.txt 路径", style = MiuixTheme.textStyles.title4)
-                TextField(
-                    value = pathInput,
-                    onValueChange = onChanged,
-                    label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Column(
+                    modifier = Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    TextButton(
-                        text = "取消",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
+                    Text(text = "输入本地漫画目录或 .epub/.txt 路径", style = MiuixTheme.textStyles.title4)
+                    TextField(
+                        value = pathInput,
+                        onValueChange = onChanged,
+                        label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(
-                        text = "导入",
-                        onClick = onConfirm,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        TextButton(
+                            text = "取消",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = "导入",
+                            onClick = onConfirm,
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
-        }
         }
     }
 }
@@ -854,40 +862,40 @@ private fun CardContextMenuModal(
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
-        Card(
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Card(
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
             ) {
-                Text(
-                    text = media.title,
-                    style = MiuixTheme.textStyles.title4,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TextButton(
-                    text = "打开作品详情",
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    onClick = onOpenDetail,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = if (media.unreadChapters > 0L) "全部章节标为已读" else "全部章节重置为未读",
-                    onClick = onMarkAllRead,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = media.title,
+                        style = MiuixTheme.textStyles.title4,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(
+                        text = "打开作品详情",
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        onClick = onOpenDetail,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        text = if (media.unreadChapters > 0L) "全部章节标为已读" else "全部章节重置为未读",
+                        onClick = onMarkAllRead,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    TextButton(
+                        text = "取消",
+                        onClick = onDismiss,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-        }
         }
     }
 }
@@ -915,125 +923,117 @@ private fun CategoryManagerModal(
                 .clickable(onClick = onDismiss),
             contentAlignment = Alignment.Center,
         ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .padding(24.dp)
-                .widthIn(max = 480.dp)
-                .heightIn(max = 580.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+            Surface(
+                color = MiuixTheme.colorScheme.surface,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .padding(24.dp)
+                    .widthIn(max = 480.dp)
+                    .heightIn(max = 580.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {},
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(text = "书架分类管理", style = MiuixTheme.textStyles.title4)
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        label = "输入新分类名称",
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = "新建",
-                        enabled = newName.isNotBlank(),
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        onClick = {
-                            onCreate(newName)
-                            newName = ""
-                        },
-                    )
-                }
-
-                if (categories.isEmpty()) {
-                    Text(
-                        text = "暂无自定义分类，可在上方输入名称新建。",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(categories, key = { it.id }) { cat ->
-                            if (editingId == cat.id) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TextField(
-                                        value = editingDraft,
-                                        onValueChange = { editingDraft = it },
-                                        label = "新名称",
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(
-                                        text = "保存",
-                                        enabled = editingDraft.isNotBlank(),
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        onClick = {
-                                            onRename(cat.id, editingDraft)
-                                            editingId = null
-                                        },
-                                    )
-                                    TextButton(
-                                        text = "取消",
-                                        onClick = { editingId = null },
-                                    )
+                        Text(text = "书架分类管理", style = MiuixTheme.textStyles.title4)
+                        IconButton(onClick = onDismiss) {
+                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            label = "输入新分类名称",
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = "新建",
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                            onClick = {
+                                val trimmed = newName.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onCreate(trimmed)
+                                    newName = ""
                                 }
-                            } else {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = cat.name,
-                                            style = MiuixTheme.textStyles.body1,
-                                            fontWeight = FontWeight.Medium,
-                                        )
-                                        Text(
-                                            text = "${cat.mediaCount} 部作品",
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(
-                                            text = "重命名",
-                                            onClick = {
-                                                editingId = cat.id
-                                                editingDraft = cat.name
-                                            },
-                                        )
-                                        TextButton(
-                                            text = "删除",
-                                            onClick = { onDelete(cat.id) },
-                                        )
+                            },
+                        )
+                    }
+
+                    if (categories.isEmpty()) {
+                        Text(
+                            text = "暂无自定义分类，你可以在上方新建一个分组。",
+                            style = MiuixTheme.textStyles.body2,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            categories.forEach { cat ->
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        if (editingId == cat.id) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                TextField(
+                                                    value = editingDraft,
+                                                    onValueChange = { editingDraft = it },
+                                                    label = "分类名称",
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                TextButton(
+                                                    text = "保存",
+                                                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                                                    onClick = {
+                                                        val trimmed = editingDraft.trim()
+                                                        if (trimmed.isNotEmpty()) {
+                                                            onRename(cat.id, trimmed)
+                                                        }
+                                                        editingId = null
+                                                    },
+                                                )
+                                            }
+                                        } else {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(text = cat.name, style = MiuixTheme.textStyles.body1)
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    TextButton(
+                                                        text = "重命名",
+                                                        onClick = {
+                                                            editingId = cat.id
+                                                            editingDraft = cat.name
+                                                        },
+                                                    )
+                                                    TextButton(
+                                                        text = "删除",
+                                                        onClick = { onDelete(cat.id) },
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1041,7 +1041,6 @@ private fun CategoryManagerModal(
                     }
                 }
             }
-        }
         }
     }
 }
