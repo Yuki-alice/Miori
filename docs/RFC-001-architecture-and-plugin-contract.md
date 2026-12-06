@@ -100,7 +100,7 @@ Miori/
 > * 不引 Room KMP：采用本地已缓存且无 KSP 构建痛点的 SQLDelight `2.4.1`。
 > * 不引重型 MVI 框架（Orbit / MVIKotlin）：纯 Kotlin `StateFlow` + `Channel` 实现轻量 UDF。
 >
-> **合规红线**：主仓库（Miori App + SDK + CLI + Rust Helper）**严禁包含任何受版权保护或 18+ 站点的插件脚本或硬编码 URL**。6 个标杆源全部独立维护于外部插件仓库，通过标准仓库索引 JSON 订阅安装。
+> **安全与凭据边界**：插件运行期所需账号密码、Cookie、PKCE 令牌等个人凭据严禁硬编码在插件脚本或源码中，一律通过宿主的 `AuthScheme` / `WebView` 交互注入并存入加密密钥库；真实站点插件存放于 `plugins/`（通过 `plugins/repo.json` 索引分发）。
 
 ---
 

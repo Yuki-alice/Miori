@@ -106,6 +106,6 @@ cargo build --manifest-path native/webview-helper/Cargo.toml --release
 
 ---
 
-## Compliance Boundary
+## Plugin Ecosystem & Credential Hygiene
 
-This repository contains **zero** hardcoded third-party copyrighted or NSFW site scrapers, URLs, or credentials. Content sources are distributed independently via external plugin repositories subscribing to standard index JSON feeds.
+Third-party source plugins live under [plugins/](./plugins) (indexed by [plugins/repo.json](./plugins/repo.json)) and can be verified directly via `:plugin:cli` or installed into the app. Personal account credentials, passwords, and private session cookies/tokens must never be committed; user login is handled at runtime through `AuthScheme` and `WebView`.

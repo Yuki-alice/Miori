@@ -29,8 +29,8 @@ This document defines mandatory engineering, naming, architecture, documentation
    - Follow UDF / lightweight MVI: single `@Immutable` `StateFlow` per screen, `sealed interface Action`, `Channel<Effect>`, Koin DI, and SQLDelight offline-first SSOT.
    - Keep `:plugin:engine` strictly UI-free so `:plugin:cli` runs the exact same runtime on JVM.
    - Remember SQLDelight uses SQLite 3.18 dialect (`minSdk 26`): never write `ON CONFLICT (...) DO UPDATE`; use grouped `INSERT OR IGNORE ...; UPDATE ...;` or `INSERT OR REPLACE` on leaf tables.
-4. **Compliance boundary**:
-   - Never commit copyrighted or NSFW site scrapers, third-party site URLs, or credentials into this repository. External plugins belong in separate repositories loaded via index JSON.
+4. **Credential hygiene**:
+   - Never commit personal account credentials, passwords, or private session cookies/tokens into Git. Real third-party source plugins live under `plugins/` (indexed by `plugins/repo.json`) and use runtime `AuthScheme` / `WebView` flows for user authentication.
 
 ---
 
