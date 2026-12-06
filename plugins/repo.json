@@ -1,0 +1,72 @@
+{
+  "name": "Miori Official Source Repo",
+  "description": "Real-site plugins for CopyManga, JMComic, E-Hentai, Pixiv, nhentai, and PicaComic.",
+  "plugins": [
+    {
+      "id": "org.miori.source.copymanga",
+      "name": "拷贝漫画 (CopyManga)",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "zh-CN",
+      "mediaTypes": ["comic"],
+      "nsfw": false,
+      "description": "拷贝漫画官方 App 接口源（HMAC-SHA256 签名、多分组章节、清晰度切换与评论）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/copymanga.js"
+    },
+    {
+      "id": "org.miori.source.jmcomic",
+      "name": "禁漫天堂 (JMComic)",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "zh-CN",
+      "mediaTypes": ["comic"],
+      "nsfw": true,
+      "description": "JMComic 移动端 API 协议源（MD5 令牌签名、AES-ECB 接口解密与原生切片反混淆）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/jmcomic.js"
+    },
+    {
+      "id": "org.miori.source.ehentai",
+      "name": "E-Hentai",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "en",
+      "mediaTypes": ["comic"],
+      "nsfw": true,
+      "description": "E-Hentai / ExHentai 原生 HTML 解析源（支持命名空间标签、Cookie 鉴权与懒解析 nl 节点故障转移）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/ehentai.js"
+    },
+    {
+      "id": "org.miori.source.pixiv",
+      "name": "Pixiv",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "ja-JP",
+      "mediaTypes": ["comic", "novel"],
+      "nsfw": false,
+      "description": "Pixiv 插画/漫画榜单与搜索源（支持公开榜单免登直连、i.pximg.net 防盗链头注入与 OAuth2 PKCE / Cookie 认证）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/pixiv.js"
+    },
+    {
+      "id": "org.miori.source.nhentai",
+      "name": "nhentai",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "en",
+      "mediaTypes": ["comic"],
+      "nsfw": true,
+      "description": "nhentai 官方 JSON API 源（支持 WebView cf_clearance 挑战拉起、多图床 CDN 回退与六位码深链直达）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/nhentai.js"
+    },
+    {
+      "id": "org.miori.source.picacomic",
+      "name": "PicaComic (哔咔漫画)",
+      "version": "1.0.0",
+      "apiVersion": 1,
+      "lang": "zh-CN",
+      "mediaTypes": ["comic"],
+      "nsfw": true,
+      "description": "PicaComic 官方协议源（HMAC-SHA256 签名、多榜单 Feed、进阶搜索、加密账密登录与评论点赞）。",
+      "scriptUrl": "https://raw.githubusercontent.com/Yuki-alice/Miori/main/plugins/picacomic.js"
+    }
+  ]
+}
