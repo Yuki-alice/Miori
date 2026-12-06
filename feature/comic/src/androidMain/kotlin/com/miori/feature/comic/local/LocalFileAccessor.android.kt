@@ -349,15 +349,42 @@ actual class LocalFileAccessor actual constructor(
             ?: emptyList()
         val comics = mutableListOf<ScannedComic>()
         for (dir in children.filter { it.isDirectory }) {
-            val imgs = dir.listFiles()?.filter { it.isFile && LocalComicRules.isImageFile(it.name) }.orEmpty()
-            val archives = dir.listFiles()?.filter { it.isFile && LocalComicRules.isArchiveFile(it.name) }.orEmpty()
-            val subDirs = dir.listFiles()?.filter { it.isDirectory && !LocalComicRules.isIgnoredName(it.name) }.orEmpty()
+            val entries = dir.listFiles()
+                ?.filter { !LocalComicRules.isIgnoredName(it.name) }
+                ?.sortedWith(compareBy(NaturalOrderComparator) { it.name })
+                .orEmpty()
+            val coverFile = entries.firstOrNull { it.isFile && LocalComicRules.isCoverFile(it.name) }
+            val comicInfoFile = entries.firstOrNull { it.isFile && it.name.equals("ComicInfo.xml", ignoreCase = true) }
+            val detailsFile = entries.firstOrNull { it.isFile && it.name.equals("details.json", ignoreCase = true) }
+            val metadata = when {
+                comicInfoFile != null -> runCatching {
+                    ComicMetadataParser.parseComicInfoXml(comicInfoFile.readText(Charsets.UTF_8))
+                }.getOrNull()
+                detailsFile != null -> runCatching {
+                    ComicMetadataParser.parseDetailsJson(detailsFile.readText(Charsets.UTF_8))
+                }.getOrNull()
+                else -> null
+            }
+
+            val subDirs = entries.filter { it.isDirectory }
+            val archives = entries.filter { it.isFile && LocalComicRules.isArchiveFile(it.name) }
+            val directImages = entries.filter {
+                it.isFile && LocalComicRules.isImageFile(it.name) && !LocalComicRules.isCoverFile(it.name)
+            }
             val chapters = mutableListOf<ScannedChapter>()
+            var firstChapterFirstImagePath: String? = null
+
             if (subDirs.isNotEmpty() || archives.isNotEmpty()) {
                 (subDirs + archives).sortedWith(compareBy(NaturalOrderComparator) { it.name }).forEach { item ->
                     if (item.isDirectory) {
-                        val cImgs = item.listFiles()?.filter { it.isFile && LocalComicRules.isImageFile(it.name) }.orEmpty()
+                        val cImgs = item.listFiles()
+                            ?.filter { it.isFile && LocalComicRules.isImageFile(it.name) }
+                            ?.sortedWith(compareBy(NaturalOrderComparator) { it.name })
+                            .orEmpty()
                         if (cImgs.isNotEmpty()) {
+                            if (firstChapterFirstImagePath == null) {
+                                firstChapterFirstImagePath = cImgs.first().canonicalPath
+                            }
                             chapters.add(
                                 ScannedChapter(
                                     externalId = item.canonicalPath,
@@ -394,14 +421,15 @@ actual class LocalFileAccessor actual constructor(
                         }
                     }
                 }
-            } else if (imgs.isNotEmpty()) {
+            } else if (directImages.isNotEmpty()) {
+                firstChapterFirstImagePath = directImages.first().canonicalPath
                 chapters.add(
                     ScannedChapter(
                         externalId = dir.canonicalPath,
                         title = "全一话",
                         groupName = null,
                         chapterNumber = 1.0,
-                        pageCount = imgs.size,
+                        pageCount = directImages.size,
                         sortIndex = 0,
                         localPath = dir.canonicalPath,
                         storageType = ChapterStorageType.DIRECTORY,
@@ -412,8 +440,14 @@ actual class LocalFileAccessor actual constructor(
                 comics.add(
                     ScannedComic(
                         externalId = dir.canonicalPath,
-                        title = dir.name,
-                        coverUri = imgs.firstOrNull()?.toURI()?.toString(),
+                        title = metadata?.title ?: dir.name,
+                        subtitle = metadata?.subtitle,
+                        coverUri = coverFile?.canonicalPath ?: firstChapterFirstImagePath,
+                        authors = metadata?.authors.orEmpty(),
+                        tags = metadata?.tags.orEmpty(),
+                        tagGroups = metadata?.tagGroups.orEmpty(),
+                        description = metadata?.description,
+                        status = metadata?.status ?: MediaStatus.UNKNOWN,
                         localPath = dir.canonicalPath,
                         chapters = chapters,
                     ),
