@@ -51,7 +51,7 @@ QuickJS passes `ctx` as the first argument to async/sync plugin methods **except
 - **Mihon-Grade Filters (`getSearchFilters`)**: Supports `header`, `separator`, `text`, `checkbox`, `tristate` (`0=ignore`, `1=include`, `2=exclude`), `select`, `multiselect`, `sort` (`{ value, ascending }`), and collapsible `group` containers.
 - **Discovery Feeds (`getFeeds` / `loadFeed`)**: Declare custom tabs rendered alongside Popular/Latest inside `SourceBrowseScreen`.
 - **Two-Step Lazy Images & Failover (`resolveComicPage`)**: Return `{ index, pageRef, meta }` from `getComicPages`; the reader & download manager lazily resolve pages and increment `attempt` on retry.
-- **Native Image Transforms (`ImageRequest.transforms`)**: Zero-JS image decoding transforms executed in `:core:image` (`aes_decrypt`, `xor_decrypt`, `vertical_tile_reverse`, `grid_blit`, `crop`).
+- **Native Image Transforms (`ImageRequest.transforms`)**: Zero-JS image decoding transforms executed in `:core:image` (`aes_decrypt`, `xor_decrypt`, `vertical_tile_reverse`, `grid_blit`, `crop`, `auto_crop_borders`).
 - **Auth Schemes (`getAuthSchemes`)**: Supports `credentials`, `cookie_input`, `webview_cookie` (interactive login via Android WebView or Desktop Rust `wry`), and `oauth2_pkce` (callback URL prefix interception).
 - **Settings (`getSettings` / `onSettingAction`)**: Supports `select`, `switch`, `input` (optional regex), and `action` buttons.
 
@@ -96,3 +96,24 @@ Third-party plugins are distributed externally via a repository index JSON URL c
 ```
 
 Users can subscribe to repository index URLs, install direct `.js` URLs, pick local `.js` files, or paste scripts in **Browse -> Repos & Install**.
+
+---
+
+## 6. Protocol Pattern Templates
+
+For third-party authors building plugins against different web protocols, six offline-testable reference templates live under [plugin/plugin-sdk-ts/examples/patterns/](../plugin/plugin-sdk-ts/examples/patterns/):
+
+| Template | Demonstrated Capabilities & Bridge APIs |
+| :--- | :--- |
+| [01_html_tag_gallery.js](../plugin/plugin-sdk-ts/examples/patterns/01_html_tag_gallery.js) | `ctx.html.parse` DOM scraping, pagination, namespaced `tagGroups`, `resolveTagSearch`, `resolveDeepLink`, `auto_crop_borders` |
+| [02_aes_tile_unscramble.js](../plugin/plugin-sdk-ts/examples/patterns/02_aes_tile_unscramble.js) | Mirror settings (`getSettings` / `onSettingAction`), `ctx.crypto.aesEncrypt` / `aesDecrypt`, `vertical_tile_reverse` |
+| [03_oauth2_pkce_cursor_api.js](../plugin/plugin-sdk-ts/examples/patterns/03_oauth2_pkce_cursor_api.js) | `oauth2_pkce` flow (`buildOAuthUrl`, `randomBytesHex`, `sha256Base64Url`), opaque `nextCursor`, `getFeeds` / `loadFeed` |
+| [04_hmac_signed_api_auth.js](../plugin/plugin-sdk-ts/examples/patterns/04_hmac_signed_api_auth.js) | `credentials` login + `getSecret` / `setSecret`, `hmacHex("SHA256", ...)`, `getComments` (`segments`) & `getChapterComments` |
+| [05_cookie_lazy_retry_gallery.js](../plugin/plugin-sdk-ts/examples/patterns/05_cookie_lazy_retry_gallery.js) | `cookie_input` + `webview_cookie`, `crop` thumbnail sprite transforms, lazy `resolveComicPage` CDN failover (`attempt` / `nl`) |
+| [06_grouped_chapters_full_filters.js](../plugin/plugin-sdk-ts/examples/patterns/06_grouped_chapters_full_filters.js) | Multi-group chapters (`单行本` / `连载版` / `番外`), all 9 `FilterDef` types, dual comic/novel (`getNovelChapter`) |
+
+Verify any template with:
+
+```powershell
+./gradlew :plugin:cli:run --args="test plugin/plugin-sdk-ts/examples/patterns/01_html_tag_gallery.js"
+```
