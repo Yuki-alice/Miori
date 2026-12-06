@@ -22,12 +22,19 @@ definePlugin({
     mediaTypes: ["comic"], // "comic" | "novel"
     nsfw: false,
     baseUrls: ["https://example.invalid"],
+    iconUrl: "https://example.invalid/assets/source-icon.png", // 建议提供清晰的方形图标 (>= 64x64)
     capabilities: ["popular", "latest", "search", "feeds", "comments", "lazy_page_resolve", "auth"],
     rateLimit: { permits: 5, periodMs: 1000 }
   },
   async getDetail(ctx, mediaId, mediaType) { /* ... */ }
 });
 ```
+
+### 1.1 `manifest.iconUrl` 规范（源图标）
+
+Miori 会在 **书架封面右上角** 与 **探索页订阅货架头部** 展示图源图标：
+- 推荐提供高对比度的方形透明底 PNG/WebP（建议分辨率 `>= 64x64`，避免纯白无边框透明图标在浅色模式下不可见）。
+- 若未提供 `iconUrl` 或加载失败，宿主会自动尝试拉取 `baseUrls[0]` 域名的 `/favicon.ico`，仍不可用时自动生成带图源首字的彩色圆角徽标作为兜底。
 
 ---
 

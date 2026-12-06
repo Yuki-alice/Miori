@@ -7,7 +7,7 @@ Persistence uses **SQLDelight `2.4.1`** with SQLite 3.18 dialect (`minSdk 26`).
 - **Foreign keys**: `PRAGMA foreign_keys = ON;` enforced on both platforms.
 - **Schema files**:
   - Current schema & queries: [AppDatabase.sq](../core/database/src/commonMain/sqldelight/com/miori/core/database/AppDatabase.sq)
-  - Incremental migrations: [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm), [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm), [3.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/3.sqm)
+  - Incremental migrations: [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm), [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm), [3.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/3.sqm), [4.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/4.sqm)
 
 ---
 
@@ -20,6 +20,7 @@ erDiagram
     category ||--o{ media_category : "category_id"
     media ||--o{ chapter : "media_id"
     media ||--o| reading_history : "media_id"
+    media ||--o{ reading_session : "media_id"
     chapter ||--o{ reading_history : "chapter_id"
     media ||--o{ chapter_download : "media_id"
     chapter ||--o| chapter_download : "chapter_id"
@@ -92,6 +93,13 @@ erDiagram
         INTEGER read_at
     }
 
+    reading_session {
+        TEXT media_id PK,FK
+        TEXT date_key PK
+        INTEGER duration_seconds
+        INTEGER updated_at
+    }
+
     reader_preference {
         TEXT scope_id PK
         TEXT reading_mode
@@ -156,6 +164,7 @@ erDiagram
 | **v2** | [1.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/1.sqm) | Added `media.cover_request_json`, `plugin_repo`, `installed_plugin`, `plugin_kv` |
 | **v3** | [2.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/2.sqm) | Added `chapter.discovered_at` and `chapter_download` |
 | **v4** | [3.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/3.sqm) | Added `reader_preference` double-page/crop/volume/dim columns, `app_setting`, and `novel_preference` |
+| **v5** | [4.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/4.sqm) | Added `reading_session` table and `idx_reading_session_date` for daily/weekly/monthly per-book reading time statistics |
 
 ---
 
@@ -166,7 +175,9 @@ erDiagram
   - Remote sync (`syncRemoteMediaDetail`) sets `in_library = 0` for newly browsed remote media, preserves `in_library = 1` if bookmarked, preserves `discovered_at` on existing chapters, and returns newly added `newChapters` for updates tracking.
   - Supports batch chapter read toggling (`setChaptersRead`) and falls back cleanly from `scope_id = mediaId` to `scope_id = "__global__"` for both comic `reader_preference` and `novel_preference`.
 - **`AppSettingsRepository`** ([AppSettingsRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/AppSettingsRepository.kt)):
-  - Mutex-guarded reactive KV store backed by `app_setting` for global app theme (`SYSTEM` / `LIGHT` / `DARK` / `AMOLED_DARK`), library display preferences, incognito mode, NSFW filter, and cache/update policies.
+  - Mutex-guarded reactive KV store backed by `app_setting` for global app theme (`SYSTEM` / `LIGHT` / `DARK` / `AMOLED_DARK`), accent palette, top/bottom bar visual styles, explore channel subscriptions, library display preferences, incognito mode, NSFW filter, and cache/update policies.
+- **`ReadingStatsRepository`** ([ReadingStatsRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/ReadingStatsRepository.kt)):
+  - Aggregates lightweight `reading_session` increments (by local `YYYY-MM-DD` date key) with library/chapter metrics for daily/weekly/monthly duration trends and per-book breakdowns.
 - **`PluginRepository`** ([PluginRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/PluginRepository.kt)):
   - Persists repo subscriptions, plugin bundles, settings (`settings_json`), and per-plugin key-value storage (`plugin_kv`, partitioned by `is_secret`), preserving `enabled` and `settings_json` across plugin upgrades.
 - **`DownloadRepository`** ([DownloadRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/DownloadRepository.kt)):
