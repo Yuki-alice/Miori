@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 enum class BrowseHubTab(val title: String) {
     SOURCES("已装图源"),
     GLOBAL_SEARCH("全局搜索"),
-    REPOS("仓库与安装"),
+    REPOS("仓库安装"),
 }
 
 @Immutable
