@@ -209,6 +209,12 @@ export type ImageTransform =
   | {
       type: "xor_decrypt";
       keyHex: string;
+    }
+  /** Native uniform solid border trimming before display */
+  | {
+      type: "auto_crop_borders";
+      tolerance?: number;
+      minRetainRatio?: number;
     };
 
 export interface ImageRequest {
@@ -507,7 +513,7 @@ export interface SourcePlugin {
     lastError?: string
   ): Promise<ImageRequest>;
 
-  /** Phase 2: Novel chapter content */
+  /** Novel chapter content */
   getNovelChapter?(
     ctx: HostContext,
     mediaId: string,
