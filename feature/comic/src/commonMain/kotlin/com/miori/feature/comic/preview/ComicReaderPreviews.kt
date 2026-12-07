@@ -7,6 +7,7 @@ import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.ReadingMode
+import com.miori.core.model.ComicPage
 import com.miori.core.model.ImageRequest
 import com.miori.feature.comic.reader.ComicReaderScreen
 import com.miori.feature.comic.reader.ComicReaderState
@@ -67,6 +68,26 @@ private fun ComicReaderHudPreview() {
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Dark)) {
         ComicReaderScreen(
             state = sampleComicReaderState(showHud = true, showSettings = false),
+            effects = emptyFlow(),
+            onAction = {},
+            onBack = {},
+        )
+    }
+}
+
+@Preview(name = "漫画阅读器 · 浅色窄屏控制栏", widthDp = 360, heightDp = 800)
+@Composable
+private fun ComicReaderLightHudPreview() {
+    val state = sampleComicReaderState()
+    MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
+        ComicReaderScreen(
+            state = state.copy(
+                chapters = state.chapters.map { it.copy(pageCount = 3) },
+                pages = List(3) { index ->
+                    ReaderPageItem.RemoteLazy(index, ComicPage(index = index, pageRef = "preview-$index"))
+                },
+                preferences = ReaderPreferences(background = ReaderBackground.BLACK),
+            ),
             effects = emptyFlow(),
             onAction = {},
             onBack = {},

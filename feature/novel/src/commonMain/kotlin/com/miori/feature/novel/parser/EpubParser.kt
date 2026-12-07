@@ -145,11 +145,18 @@ object EpubParser {
         archivePath: String,
         chapterEntryPath: String,
         xhtml: String,
+        imageUrl: ((String) -> String?)? = null,
     ): NovelContent {
         val doc = Ksoup.parse(xhtml)
         val body = doc.body()
         val chapterDir = parentDir(chapterEntryPath)
         val blocks = mutableListOf<NovelBlock>()
+
+        fun resolveImage(href: String): String? {
+            if (imageUrl != null) return imageUrl(href)
+            val resolved = resolveRelativePath(chapterDir, decodeHref(href))
+            return "epub://$archivePath#$resolved"
+        }
 
         fun emitElement(el: Element) {
             val tag = el.tagName().lowercase()
@@ -165,19 +172,19 @@ object EpubParser {
                 }
                 "img" -> {
                     val src = el.attr("src").takeIf { it.isNotBlank() } ?: return
-                    val resolved = resolveRelativePath(chapterDir, decodeHref(src))
+                    val resolved = resolveImage(src) ?: return
                     val caption = el.attr("alt").trim().takeIf { it.isNotEmpty() }
                     blocks.add(
                         NovelBlock.Image(
-                            image = ImageRequest(url = "epub://$archivePath#$resolved"),
+                            image = ImageRequest(url = resolved),
                             caption = caption,
                         ),
                     )
                 }
                 "image" -> {
                     val href = el.attr("xlink:href").ifBlank { el.attr("href") }.takeIf { it.isNotBlank() } ?: return
-                    val resolved = resolveRelativePath(chapterDir, decodeHref(href))
-                    blocks.add(NovelBlock.Image(image = ImageRequest(url = "epub://$archivePath#$resolved")))
+                    val resolved = resolveImage(href) ?: return
+                    blocks.add(NovelBlock.Image(image = ImageRequest(url = resolved)))
                 }
                 "p", "blockquote", "li", "pre" -> {
                     val imgs = el.select("img, image")

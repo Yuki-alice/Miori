@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.androidKotlinMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
@@ -17,6 +18,14 @@ kotlin {
             }
         }
         minSdk = libs.versions.androidMinSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
+        withDeviceTestBuilder {
+            sourceSetTreeName = "test"
+        }.configure {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
     }
 
     jvm("desktop")
@@ -25,6 +34,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.model)
             api(projects.core.database)
+            api(projects.core.storage)
             api(projects.core.network)
             api(projects.core.image)
             api(projects.core.webview)
@@ -48,7 +58,6 @@ kotlin {
             implementation(libs.filekit.dialogs.compose)
 
             implementation(libs.jetbrains.lifecycle.viewmodel)
-            implementation(libs.jetbrains.lifecycle.viewmodel.compose)
             implementation(libs.jetbrains.lifecycle.runtime.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
@@ -56,12 +65,22 @@ kotlin {
             implementation(libs.koin.core)
             implementation(libs.koin.compose)
             implementation(libs.koin.compose.viewmodel)
-            implementation(libs.kermit)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.ktor.client.mock)
+            implementation(libs.sqldelight.runtime)
+        }
+        getByName("desktopTest").dependencies {
+            implementation(libs.kotlinx.coroutines.swing)
+        }
+        getByName("androidDeviceTest") {
+            dependencies {
+                implementation(libs.sqldelight.android.driver)
+                implementation(libs.androidx.test.runner)
+                implementation(libs.androidx.activity.compose)
+            }
         }
     }
 }

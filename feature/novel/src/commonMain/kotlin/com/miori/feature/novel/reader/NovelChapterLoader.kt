@@ -1,24 +1,22 @@
 package com.miori.feature.novel.reader
 
-import com.fleeksoft.ksoup.Ksoup
+import com.miori.core.database.repository.ChapterCacheFiles
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadRepository
-import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryMediaRecord
-import com.miori.core.model.ContractJson
 import com.miori.core.model.NovelBlock
 import com.miori.core.model.NovelContent
 import com.miori.core.model.NovelContentFormat
-import com.miori.feature.comic.local.LocalFileAccessor
-import com.miori.feature.comic.local.platformOkioFileSystem
+import com.miori.core.storage.LocalFileAccessor
+import com.miori.core.storage.platformOkioFileSystem
 import com.miori.feature.novel.parser.EpubParser
 import com.miori.feature.novel.parser.TxtChapterSplitter
 import com.miori.feature.novel.parser.decodeTextBytesWithFallback
+import com.miori.feature.novel.parser.normalizeNovelContent
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import okio.FileSystem
-import okio.Path.Companion.toPath
 
 /**
  * Unified novel chapter loader checking offline cached `content.json`, local `.epub` / `.txt`
@@ -29,24 +27,13 @@ class NovelChapterLoader(
     private val downloadRepository: DownloadRepository,
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
-    private val fileSystem: FileSystem = platformOkioFileSystem(),
+    fileSystem: FileSystem = platformOkioFileSystem(),
 ) {
+    private val cache = ChapterCacheFiles(fileSystem)
     suspend fun loadChapter(
         media: LibraryMediaRecord,
         chapter: ChapterRecord,
     ): NovelContent {
-        // 1. Offline cached novel content first
-        val dl = downloadRepository.getDownload(chapter.id)
-        if (dl?.status == DownloadStatus.COMPLETED && !dl.localDir.isNullOrBlank()) {
-            val contentFile = dl.localDir!!.toPath() / "content.json"
-            if (fileSystem.exists(contentFile)) {
-                val rawJson = fileSystem.read(contentFile) { readUtf8() }
-                val cached = ContractJson.decodeFromString<NovelContent>(rawJson)
-                return normalizeContent(cached)
-            }
-        }
-
-        // 2. Local EPUB / TXT or Remote Plugin
         val raw = when (chapter.storageType) {
             ChapterStorageType.EPUB -> {
                 val spec = chapter.localPath.orEmpty()
@@ -75,34 +62,13 @@ class NovelChapterLoader(
             ChapterStorageType.REMOTE,
             ChapterStorageType.DIRECTORY,
             ChapterStorageType.ZIP_ARCHIVE -> {
-                recoveryUseCase {
-                    pluginManager.getSession(media.sourceId)
-                        .getNovelChapter(media.externalId, chapter.externalId)
-                }
+                downloadRepository.readCompletedChapter(chapter.id) { cache.readNovel(it, ::normalizeNovelContent) }
+                    ?: recoveryUseCase {
+                        pluginManager.getSession(media.sourceId)
+                            .getNovelChapter(media.externalId, chapter.externalId)
+                    }
             }
         }
-        return normalizeContent(raw)
-    }
-
-    internal fun normalizeContent(raw: NovelContent): NovelContent {
-        val blocks = when (raw.format) {
-            NovelContentFormat.BLOCKS -> raw.blocks.orEmpty()
-            NovelContentFormat.HTML -> {
-                val parsed = EpubParser.parseChapterXhtml("", "", raw.html.orEmpty())
-                parsed.blocks.orEmpty()
-            }
-            NovelContentFormat.PLAIN_TEXT -> {
-                val paragraphs = raw.text.orEmpty()
-                    .replace("\r\n", "\n")
-                    .split(Regex("""\n+"""))
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                paragraphs.map { NovelBlock.Paragraph(it) }
-            }
-        }
-        return raw.copy(
-            format = NovelContentFormat.BLOCKS,
-            blocks = blocks.ifEmpty { listOf(NovelBlock.Paragraph("（本章节暂无正文内容）")) },
-        )
+        return normalizeNovelContent(raw)
     }
 }

@@ -3,6 +3,7 @@ package com.miori.core.database.repository
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
+import com.miori.core.model.SourceFailure
 import com.miori.core.model.PluginManifest
 import kotlinx.serialization.json.JsonElement
 
@@ -200,6 +201,8 @@ data class ChapterDownloadRecord(
     val mediaTitle: String = "",
     val chapterTitle: String = "",
     val sourceId: String = "",
+    val mediaType: MediaType = MediaType.COMIC,
+    val failure: SourceFailure? = null,
 )
 
 data class DownloadCacheSummary(

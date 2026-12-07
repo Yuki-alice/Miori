@@ -26,6 +26,7 @@ kotlin {
         commonMain.dependencies {
             api(projects.core.model)
             api(projects.core.database)
+            api(projects.core.storage)
             api(projects.core.network)
             api(projects.core.image)
             api(projects.core.ui)
@@ -41,11 +42,8 @@ kotlin {
             implementation(libs.okio)
             implementation(libs.ksoup)
             implementation(libs.jetbrains.lifecycle.viewmodel)
-            implementation(libs.jetbrains.lifecycle.viewmodel.compose)
-            implementation(libs.jetbrains.lifecycle.runtime.compose)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
-            implementation(libs.kermit)
         }
         androidMain.dependencies {
             implementation(libs.coil.network.okhttp)
@@ -56,6 +54,9 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.coroutines.test)
+        }
+        jvmTest.dependencies {
+            implementation(libs.kotlinx.coroutines.swing)
         }
     }
 }

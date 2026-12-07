@@ -7,6 +7,7 @@ import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.model.Chapter
 import com.miori.core.model.MediaDetail
 import com.miori.core.model.MediaType
+import com.miori.core.model.SourceFailure
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import java.util.Properties
@@ -101,7 +102,8 @@ class CategoryAndDownloadRepositoryTest {
 
         downloads.updateProgress(c1.id, DownloadStatus.DOWNLOADING, totalPages = 4, downloadedPages = 2)
         downloads.markCompleted(c1.id, totalPages = 4, localDir = "/tmp/c1", sizeBytes = 4096L)
-        downloads.markFailed(c2.id, "Network timeout")
+        downloads.markFailed(c2.id, SourceFailure.SIGN_IN_REQUIRED)
+        assertEquals(SourceFailure.SIGN_IN_REQUIRED, downloads.getDownload(c2.id)?.failure)
 
         val summary = downloads.observeCacheSummary().first()
         assertEquals(1L, summary.completedChapters)
@@ -116,7 +118,7 @@ class CategoryAndDownloadRepositoryTest {
     }
 
     @Test
-    fun `schema migrates cleanly from v1 to v4`() {
+    fun `schema migrates from v1 with typed download failures`() {
         val driver = JdbcSqliteDriver(
             url = JdbcSqliteDriver.IN_MEMORY,
             properties = Properties().apply { put("foreign_keys", "true") },
@@ -133,7 +135,7 @@ class CategoryAndDownloadRepositoryTest {
         driver.execute(null, "PRAGMA user_version = ${AppDatabase.Schema.version};", 0)
 
         val db = AppDatabase(driver)
-        assertEquals(5L, AppDatabase.Schema.version)
+        assertEquals(6L, AppDatabase.Schema.version)
         assertTrue(db.appDatabaseQueries.selectAllDownloads().executeAsList().isEmpty())
         assertTrue(db.appDatabaseQueries.selectAllAppSettings().executeAsList().isEmpty())
     }

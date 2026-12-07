@@ -1,4 +1,4 @@
-package com.miori.feature.comic.reader
+package com.miori.core.ui.reader
 
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow

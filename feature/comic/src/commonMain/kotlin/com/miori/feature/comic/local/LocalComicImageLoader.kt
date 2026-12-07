@@ -17,6 +17,8 @@ import com.miori.core.image.RemoteImageRequestKeyer
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.ImageTransform
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.storage.LocalFileAccessor
+import com.miori.core.storage.platformOkioFileSystem
 import okio.Buffer
 
 data class CroppedLocalPageModel(

@@ -3,16 +3,15 @@ package com.miori.android
 import android.os.Bundle
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import com.miori.core.database.PlatformDatabaseContext
 import com.miori.core.network.PlatformNetworkContext
+import com.miori.core.storage.PlatformFileContext
+import com.miori.core.ui.reader.VolumeKeyDirection
+import com.miori.core.ui.reader.VolumeKeyEventBus
 import com.miori.core.webview.PlatformWebViewContext
-import com.miori.feature.comic.local.PlatformFileContext
-import com.miori.feature.comic.reader.VolumeKeyDirection
-import com.miori.feature.comic.reader.VolumeKeyEventBus
 import com.miori.shared.App
 import io.github.vinceglb.filekit.FileKit
 import io.github.vinceglb.filekit.dialogs.init
@@ -35,9 +34,6 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightStatusBars = !isDark
                         isAppearanceLightNavigationBars = !isDark
                     }
-                },
-                backHandler = { enabled, onBack ->
-                    BackHandler(enabled = enabled, onBack = onBack)
                 },
             )
         }

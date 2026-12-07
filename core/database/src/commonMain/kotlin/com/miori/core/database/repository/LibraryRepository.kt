@@ -21,12 +21,19 @@ import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaDetail
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlin.time.Clock
@@ -36,6 +43,8 @@ class LibraryRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val queries get() = database.appDatabaseQueries
+    private val progressScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val progressWrites = Mutex()
 
     fun observeLocalRoots(): Flow<List<LocalRootRecord>> =
         queries.selectAllRoots()
@@ -456,32 +465,61 @@ class LibraryRepository(
         RemoteSyncResult(media = media, newChapters = newChapters)
     }
 
+    suspend fun getChapterForReading(chapterId: String): ChapterRecord? =
+        progressWrites.withLock { getChapter(chapterId) }
+
+    fun observeLastReadChapterId(mediaId: String): Flow<String?> =
+        queries.selectLastReadChapterId(mediaId).asFlow().mapToOneOrNull(ioDispatcher)
+
+    // Register writes on the caller's turn, then finish them independently of the reader route.
+    fun enqueueReadingProgress(
+        mediaId: String,
+        chapterId: String,
+        position: Int,
+        extent: Int,
+        onSaved: suspend () -> Unit = {},
+        onFailure: (Exception) -> Unit,
+    ) {
+        progressScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                saveReadingProgress(mediaId, chapterId, position, extent)
+                onSaved()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                onFailure(error)
+            }
+        }
+    }
+
     suspend fun saveReadingProgress(
         mediaId: String,
         chapterId: String,
         pageIndex: Int,
         totalPages: Int,
-    ) = withContext(ioDispatcher) {
-        val now = nowMillis()
-        val safePage = pageIndex.coerceAtLeast(0)
-        val completed = totalPages > 0 && safePage >= totalPages - 1
-        database.transaction {
-            val prevChapter = queries.selectChapterById(chapterId).executeAsOneOrNull()
-            val finalIsRead = if (completed || prevChapter?.is_read == 1L) 1L else 0L
-            queries.updateChapterProgress(
-                last_page_read = safePage.toLong(),
-                is_read = finalIsRead,
-                read_at = now,
-                id = chapterId,
-            )
-            queries.updateMediaLastReadAt(last_read_at = now, id = mediaId)
-            queries.upsertHistory(
-                media_id = mediaId,
-                chapter_id = chapterId,
-                last_page = safePage.toLong(),
-                total_pages = totalPages.coerceAtLeast(0).toLong(),
-                read_at = now,
-            )
+    ) = progressWrites.withLock {
+        withContext(ioDispatcher) {
+            val now = nowMillis()
+            val safePage = pageIndex.coerceIn(0, if (totalPages > 0) totalPages - 1 else Int.MAX_VALUE)
+            val completed = totalPages > 0 && safePage >= totalPages - 1
+            database.transaction {
+                val previous = queries.selectChapterById(chapterId).executeAsOneOrNull()
+                if (previous?.media_id != mediaId) return@transaction
+                queries.updateChapterProgress(
+                    last_page_read = safePage.toLong(),
+                    is_read = if (completed || previous.is_read == 1L) 1L else 0L,
+                    read_at = now,
+                    id = chapterId,
+                )
+                queries.updateMediaLastReadAt(last_read_at = now, id = mediaId)
+                queries.upsertHistory(
+                    media_id = mediaId,
+                    chapter_id = chapterId,
+                    last_page = safePage.toLong(),
+                    total_pages = totalPages.coerceAtLeast(0).toLong(),
+                    read_at = now,
+                )
+            }
         }
     }
 

@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS chapter_download (
     local_dir TEXT,
     size_bytes INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
+    failure_code TEXT,
     updated_at INTEGER NOT NULL
 );
 
@@ -310,6 +311,9 @@ DELETE FROM chapter WHERE id = ?;
 -- ============================================================================
 -- Reading History Queries
 -- ============================================================================
+
+selectLastReadChapterId:
+SELECT chapter_id FROM reading_history WHERE media_id = ?;
 
 selectHistoryWithMediaAndChapter:
 SELECT
@@ -571,6 +575,7 @@ SELECT
     d.*,
     m.title AS media_title,
     m.source_id AS source_id,
+    m.media_type AS media_type,
     c.title AS chapter_title
 FROM chapter_download d
 INNER JOIN media m ON m.id = d.media_id
@@ -582,6 +587,7 @@ SELECT
     d.*,
     m.title AS media_title,
     m.source_id AS source_id,
+    m.media_type AS media_type,
     c.title AS chapter_title
 FROM chapter_download d
 INNER JOIN media m ON m.id = d.media_id
@@ -593,6 +599,7 @@ SELECT
     d.*,
     m.title AS media_title,
     m.source_id AS source_id,
+    m.media_type AS media_type,
     c.title AS chapter_title
 FROM chapter_download d
 INNER JOIN media m ON m.id = d.media_id
@@ -604,6 +611,7 @@ SELECT
     d.*,
     m.title AS media_title,
     m.source_id AS source_id,
+    m.media_type AS media_type,
     c.title AS chapter_title
 FROM chapter_download d
 INNER JOIN media m ON m.id = d.media_id
@@ -626,18 +634,34 @@ WHERE chapter_id = ?;
 markDownloadCompleted:
 UPDATE chapter_download
 SET status = 'COMPLETED', total_pages = ?, downloaded_pages = ?,
-    local_dir = ?, size_bytes = ?, error_message = NULL, updated_at = ?
+    local_dir = ?, size_bytes = ?, error_message = NULL, failure_code = NULL, updated_at = ?
 WHERE chapter_id = ?;
 
 markDownloadFailed:
 UPDATE chapter_download
-SET status = 'FAILED', error_message = ?, updated_at = ?
+SET status = 'FAILED', error_message = ?, failure_code = ?, updated_at = ?
 WHERE chapter_id = ?;
 
 resetDownloadingToQueued:
 UPDATE chapter_download
 SET status = 'QUEUED', updated_at = ?
 WHERE status = 'DOWNLOADING';
+
+pausePendingDownloads:
+UPDATE chapter_download
+SET status = 'PAUSED', updated_at = ?
+WHERE status IN ('QUEUED', 'DOWNLOADING');
+
+resumePausedDownloads:
+UPDATE chapter_download
+SET status = 'QUEUED', updated_at = ?
+WHERE status = 'PAUSED';
+
+invalidateCompletedDownload:
+UPDATE chapter_download
+SET status = 'FAILED', downloaded_pages = 0, size_bytes = 0, error_message = NULL,
+    failure_code = 'CACHE_MISSING', updated_at = ?
+WHERE chapter_id = ? AND status = 'COMPLETED' AND updated_at = :completed_at;
 
 deleteDownloadByChapterId:
 DELETE FROM chapter_download WHERE chapter_id = ?;

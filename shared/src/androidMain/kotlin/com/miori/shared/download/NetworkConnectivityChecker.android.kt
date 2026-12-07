@@ -3,7 +3,7 @@ package com.miori.shared.download
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import com.miori.feature.comic.local.PlatformFileContext
+import com.miori.core.storage.PlatformFileContext
 
 actual class NetworkConnectivityChecker actual constructor(
     private val context: PlatformFileContext,

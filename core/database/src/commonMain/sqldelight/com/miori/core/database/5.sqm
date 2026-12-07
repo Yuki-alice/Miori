@@ -1,0 +1,1 @@
+ALTER TABLE chapter_download ADD COLUMN failure_code TEXT;

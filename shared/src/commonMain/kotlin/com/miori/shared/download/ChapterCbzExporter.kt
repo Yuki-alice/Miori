@@ -1,6 +1,6 @@
 package com.miori.shared.download
 
-import com.miori.feature.comic.local.PlatformFileContext
+import com.miori.core.storage.PlatformFileContext
 import okio.Path
 
 expect class ChapterCbzExporter(context: PlatformFileContext) {

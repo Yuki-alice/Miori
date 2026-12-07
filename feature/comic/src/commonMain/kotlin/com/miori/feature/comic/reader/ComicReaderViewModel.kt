@@ -11,17 +11,13 @@ import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.ReaderScaleType
 import com.miori.core.database.repository.ReadingMode
-import com.miori.core.database.repository.ReadingStatsRepository
 import com.miori.core.database.repository.TapZoneMode
+import com.miori.core.model.ChapterCommentsProvider
 import com.miori.core.model.Comment
 import com.miori.feature.comic.local.PageBytesResolver
 import com.miori.feature.comic.local.PageImageExporter
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,7 +25,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 @Immutable
 data class ComicReaderState(
@@ -62,7 +57,7 @@ data class ComicReaderState(
 }
 
 sealed interface ComicReaderAction {
-    data class PageChanged(val index: Int) : ComicReaderAction
+    data class PageChanged(val index: Int, val chapterId: String? = null) : ComicReaderAction
     data class JumpToPage(val index: Int) : ComicReaderAction
     data class RetryPage(val index: Int) : ComicReaderAction
     data class ReportPageSize(val index: Int, val width: Int, val height: Int) : ComicReaderAction
@@ -110,7 +105,6 @@ class ComicReaderViewModel(
     private val pageBytesResolver: PageBytesResolver? = null,
     private val pageImageExporter: PageImageExporter? = null,
     private val onChapterReadAutoCleanup: (suspend (String) -> Unit)? = null,
-    private val readingStatsRepository: ReadingStatsRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ComicReaderState(mediaId = mediaId, isLoading = true))
@@ -123,7 +117,6 @@ class ComicReaderViewModel(
     private var chapterGeneration: Long = 0L
     private var autoDeleteOnRead: Boolean = false
     private val cleanedUpChapters = HashSet<String>()
-    private var lastHeartbeatMs: Long = Clock.System.now().toEpochMilliseconds()
 
     init {
         appSettingsRepository?.let { repo ->
@@ -134,32 +127,7 @@ class ComicReaderViewModel(
                 }
             }
         }
-        readingStatsRepository?.let { repo ->
-            viewModelScope.launch {
-                while (true) {
-                    delay(30_000L)
-                    val snap = _state.value
-                    if (!snap.isIncognito && !snap.isLoading && snap.error == null) {
-                        runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = 30L) }
-                    }
-                    lastHeartbeatMs = Clock.System.now().toEpochMilliseconds()
-                }
-            }
-        }
         loadSession(initialChapterId)
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        val repo = readingStatsRepository ?: return
-        val snap = _state.value
-        if (snap.isIncognito || snap.isLoading || snap.error != null) return
-        val elapsedSec = ((Clock.System.now().toEpochMilliseconds() - lastHeartbeatMs) / 1000L).coerceIn(0L, 60L)
-        if (elapsedSec >= 5L) {
-            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-                runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = elapsedSec) }
-            }
-        }
     }
 
     private fun loadSession(initialChapterId: String) {
@@ -247,26 +215,25 @@ class ComicReaderViewModel(
             }
             return
         }
-        val initialPage = when {
-            jumpToLastPage -> pages.lastIndex
-            chapter.isRead -> 0
-            else -> chapter.lastPageRead.coerceIn(0, pages.lastIndex)
-        }
+        val savedChapter = libraryRepository.getChapterForReading(chapter.id) ?: chapter
+        if (generation != chapterGeneration) return
+        val initialPage = if (jumpToLastPage) pages.lastIndex else savedChapter.lastPageRead.coerceIn(0, pages.lastIndex)
         _state.update {
             it.copy(
                 pages = pages,
                 currentPageIndex = initialPage,
+                chapters = it.chapters.map { record -> if (record.id == savedChapter.id) savedChapter else record },
                 isLoading = false,
                 error = null,
             )
         }
-        persistProgress(chapter.id, initialPage, pages.size)
+        persistProgress(chapter.id, initialPage, pages.size, allowAutoDelete = false)
         ensureLazyPagesResolved(initialPage, generation)
     }
 
     fun onAction(action: ComicReaderAction) {
         when (action) {
-            is ComicReaderAction.PageChanged -> handlePageChanged(action.index)
+            is ComicReaderAction.PageChanged -> handlePageChanged(action.index, action.chapterId)
             is ComicReaderAction.JumpToPage -> handlePageChanged(action.index)
             is ComicReaderAction.RetryPage -> retryPage(action.index)
             is ComicReaderAction.ReportPageSize -> {
@@ -387,14 +354,14 @@ class ComicReaderViewModel(
         }
     }
 
-    private fun handlePageChanged(index: Int) {
+    private fun handlePageChanged(index: Int, chapterId: String? = null) {
         val s = _state.value
-        if (s.pages.isEmpty()) return
+        val chapter = s.currentChapter ?: return
+        if (s.isLoading || s.error != null || s.pages.isEmpty() || (chapterId != null && chapter.id != chapterId)) return
         val clamped = index.coerceIn(0, s.pages.lastIndex)
         ensureLazyPagesResolved(clamped, chapterGeneration)
         if (clamped == s.currentPageIndex) return
         _state.update { it.copy(currentPageIndex = clamped) }
-        val chapter = s.currentChapter ?: return
         persistProgress(chapter.id, clamped, s.pages.size)
     }
 
@@ -413,6 +380,7 @@ class ComicReaderViewModel(
                     sourceId = media.sourceId,
                     externalMediaId = media.externalId,
                     externalChapterId = chapter.externalId,
+                    mediaType = media.mediaType,
                     page = 1,
                 )
             }.onSuccess { comments ->
@@ -555,7 +523,7 @@ class ComicReaderViewModel(
 
     private fun stepPage(delta: Int) {
         val s = _state.value
-        if (s.pages.isEmpty()) return
+        if (s.isLoading || s.error != null || s.pages.isEmpty()) return
 
         val stepDelta = if (s.preferences.doublePageMode &&
             (s.preferences.readingMode == ReadingMode.LTR || s.preferences.readingMode == ReadingMode.RTL)
@@ -611,19 +579,18 @@ class ComicReaderViewModel(
         }
     }
 
-    private fun persistProgress(chapterId: String, pageIndex: Int, totalPages: Int) {
+    private fun persistProgress(chapterId: String, pageIndex: Int, totalPages: Int, allowAutoDelete: Boolean = true) {
         if (_state.value.isIncognito) return
-        viewModelScope.launch {
-            libraryRepository.saveReadingProgress(
-                mediaId = mediaId,
-                chapterId = chapterId,
-                pageIndex = pageIndex,
-                totalPages = totalPages,
-            )
-            if (autoDeleteOnRead && totalPages > 0 && pageIndex >= totalPages - 1 && cleanedUpChapters.add(chapterId)) {
-                onChapterReadAutoCleanup?.invoke(chapterId)
-            }
-        }
+        val deleteAfterSave = allowAutoDelete && autoDeleteOnRead && totalPages > 0 && pageIndex >= totalPages - 1 &&
+            cleanedUpChapters.add(chapterId)
+        libraryRepository.enqueueReadingProgress(
+            mediaId = mediaId,
+            chapterId = chapterId,
+            position = pageIndex,
+            extent = totalPages,
+            onSaved = { if (deleteAfterSave) onChapterReadAutoCleanup?.invoke(chapterId) },
+            onFailure = { _effects.trySend(ComicReaderEffect.ShowMessage("保存阅读进度失败")) },
+        )
     }
 
     private fun updatePrefs(transform: (ReaderPreferences) -> ReaderPreferences) {

@@ -5,9 +5,8 @@ import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.model.MediaType
 import com.miori.core.model.NovelBlock
-import com.miori.feature.comic.local.LocalFileAccessor
-import com.miori.feature.comic.local.PlatformFileContext
-import kotlinx.coroutines.test.runTest
+import com.miori.core.storage.LocalFileAccessor
+import com.miori.core.storage.PlatformFileContext
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -17,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class EpubParserTest {
 

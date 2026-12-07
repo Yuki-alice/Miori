@@ -12,23 +12,25 @@ import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.CategoryRecord
-import com.miori.core.database.repository.ChapterRecord
-import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LibraryBadgeFlags
 import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryMediaRecord
-import com.miori.core.database.repository.LibraryRepository
+import com.miori.core.database.repository.LibraryOverviewStats
 import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
-import com.miori.shared.detail.ComicDetailScreen
-import com.miori.shared.detail.ComicDetailUiState
+import com.miori.core.ui.theme.AppRootTheme
+import com.miori.feature.browse.explore.ExploreUiState
+import com.miori.shared.CompactMainTabsShell
+import com.miori.shared.FullScreenSubPage
 import com.miori.shared.library.LibraryFilterSheet
 import com.miori.shared.library.LibraryScreen
 import com.miori.shared.library.LibraryUiState
 import com.miori.shared.settings.SettingsScreen
+import com.miori.shared.shell.AppDestination
+import com.miori.shared.shell.AppShellState
 import com.miori.shared.ui.LibraryMediaCard
 import com.miori.shared.updates.UpdatesScreen
 import com.miori.shared.updates.UpdatesUiState
@@ -149,65 +151,6 @@ private fun MediaCardStylesPreview() {
 
 @Preview
 @Composable
-private fun ComicDetailExpandedPreview() {
-    val media = sampleMediaList().first()
-    val state = ComicDetailUiState(
-        media = media,
-        visibleChapters = listOf(
-            ChapterRecord(
-                id = "c1",
-                mediaId = media.id,
-                externalId = "c1",
-                title = "第 1 话 启程",
-                groupName = "正篇",
-                chapterNumber = 1.0,
-                publishedAt = null,
-                scanlator = null,
-                pageCount = 22,
-                sortIndex = 0,
-                lastPageRead = 0,
-                isRead = true,
-                readAt = 1L,
-                localPath = null,
-                storageType = ChapterStorageType.REMOTE,
-            ),
-            ChapterRecord(
-                id = "c2",
-                mediaId = media.id,
-                externalId = "c2",
-                title = "第 2 话 轨道站",
-                groupName = "正篇",
-                chapterNumber = 2.0,
-                publishedAt = null,
-                scanlator = null,
-                pageCount = 20,
-                sortIndex = 1,
-                lastPageRead = 5,
-                isRead = false,
-                readAt = null,
-                localPath = null,
-                storageType = ChapterStorageType.REMOTE,
-            ),
-        ),
-        supportsComments = true,
-    )
-    MiuixTheme(controller = ThemeController(ColorSchemeMode.Dark)) {
-        Box(modifier = Modifier.size(width = 1120.dp, height = 720.dp)) {
-            ComicDetailScreen(
-                state = state,
-                effects = emptyFlow(),
-                onAction = {},
-                onBack = {},
-                onReadChapter = { _, _ -> },
-                onOpenTagSearch = { _, _, _ -> },
-                onOpenRecommendation = { _, _ -> },
-            )
-        }
-    }
-}
-
-@Preview
-@Composable
 private fun UpdatesScreenLightPreview() {
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
         UpdatesScreen(
@@ -222,29 +165,85 @@ private fun UpdatesScreenLightPreview() {
 
 @Preview
 @Composable
-private fun SettingsAndUpdatesPreview() {
-    MiuixTheme(controller = ThemeController(ColorSchemeMode.Dark)) {
-        SettingsScreen(
-            appSettings = AppSettings(
-                themeMode = AppThemeMode.AMOLED_DARK,
-                incognitoMode = true,
-                showNsfw = false,
-                autoDownloadOnUpdate = true,
+private fun SettingsDarkPreview() {
+    AppRootTheme(themeMode = AppThemeMode.AMOLED_DARK) {
+        PreviewSettings(AppThemeMode.AMOLED_DARK, PaddingValues(0.dp))
+    }
+}
+
+@Preview(name = "设置 · 浅色窄屏", widthDp = 360, heightDp = 800)
+@Composable
+private fun SettingsLightPreview() {
+    AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+        FullScreenSubPage(
+            title = "设置",
+            useCompactBar = false,
+            blurStyle = AppSettings().topBarBlurStyle,
+            onBack = {},
+        ) { padding, _ ->
+            PreviewSettings(AppThemeMode.LIGHT, padding)
+        }
+    }
+}
+
+@Composable
+private fun PreviewSettings(mode: AppThemeMode, contentPadding: PaddingValues) {
+    SettingsScreen(
+        appSettings = AppSettings(
+            themeMode = mode,
+            incognitoMode = true,
+            showNsfw = false,
+            autoDownloadOnUpdate = true,
+        ),
+        roots = emptyList(),
+        globalPrefs = ReaderPreferences(),
+        globalNovelPrefs = NovelPreferences(),
+        downloadCacheSummary = DownloadCacheSummary(completedChapters = 6, totalSizeBytes = 128L * 1024L * 1024L),
+        contentPadding = contentPadding,
+        onSelectThemeMode = {},
+        onToggleIncognito = {},
+        onToggleShowNsfw = {},
+        onUpdateAutoDownload = { _, _ -> },
+        onToggleAutoDeleteReadCache = {},
+        onSelectCacheLimitMb = {},
+        onDeleteRoot = {},
+        onUpdateGlobalPrefs = {},
+        onClearDownloadCache = {},
+    )
+}
+
+@Preview(name = "书架 · 底部导航", widthDp = 360, heightDp = 800)
+@Composable
+private fun CompactLibraryPreview() {
+    PreviewCompactTabs(AppDestination.LIBRARY)
+}
+
+@Preview(name = "我的 · 底部导航", widthDp = 360, heightDp = 800)
+@Composable
+private fun CompactProfilePreview() {
+    PreviewCompactTabs(AppDestination.PROFILE)
+}
+
+@Composable
+private fun PreviewCompactTabs(destination: AppDestination) {
+    AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+        CompactMainTabsShell(
+            shellState = AppShellState(
+                selectedDestination = destination,
+                platformName = "desktop",
+                libraryOverview = LibraryOverviewStats(
+                    totalLibraryMedia = 42,
+                    totalReadChapters = 326,
+                    totalReadingSecondsAllTime = 521_880,
+                ),
+                todayReadingSeconds = 4_320,
             ),
-            roots = emptyList(),
-            globalPrefs = ReaderPreferences(),
-            globalNovelPrefs = NovelPreferences(),
-            downloadCacheSummary = DownloadCacheSummary(completedChapters = 6, totalSizeBytes = 128L * 1024L * 1024L),
-            contentPadding = PaddingValues(0.dp),
-            onSelectThemeMode = {},
-            onToggleIncognito = {},
-            onToggleShowNsfw = {},
-            onUpdateAutoDownload = { _, _ -> },
-            onToggleAutoDeleteReadCache = {},
-            onSelectCacheLimitMb = {},
-            onDeleteRoot = {},
-            onUpdateGlobalPrefs = {},
-            onClearDownloadCache = {},
+            libraryState = LibraryUiState(items = sampleMediaList(), totalLibraryCount = 2),
+            libraryEffects = emptyFlow(),
+            exploreState = ExploreUiState(),
+            onShellAction = {},
+            onLibraryAction = {},
+            onExploreAction = {},
         )
     }
 }

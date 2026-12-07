@@ -5,8 +5,8 @@ import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.model.ComicPage
 import com.miori.core.model.ImageRequest
+import com.miori.feature.comic.local.ComicFileAccessor
 import com.miori.feature.comic.local.LocalComicPageSource
-import com.miori.feature.comic.local.LocalFileAccessor
 
 /**
  * Unified reader page abstraction spanning local filesystem/archive pages, direct remote
@@ -59,7 +59,7 @@ interface ChapterPageLoader {
 }
 
 class LocalChapterPageLoader(
-    private val fileAccessor: LocalFileAccessor,
+    private val fileAccessor: ComicFileAccessor,
 ) : ChapterPageLoader {
     override suspend fun loadPages(
         media: LibraryMediaRecord,

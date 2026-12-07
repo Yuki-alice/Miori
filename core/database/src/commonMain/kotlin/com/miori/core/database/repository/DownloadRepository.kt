@@ -8,6 +8,9 @@ import com.miori.core.database.SelectAllDownloads
 import com.miori.core.database.SelectDownloadByChapterId
 import com.miori.core.database.SelectDownloadsByMediaId
 import com.miori.core.database.SelectQueuedDownloads
+import com.miori.core.model.MediaType
+import com.miori.core.model.SourceFailure
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -61,11 +64,12 @@ class DownloadRepository(
         chapterId: String,
         mediaId: String,
         totalPages: Int = 0,
+        paused: Boolean = false,
     ) = withContext(ioDispatcher) {
         queries.upsertDownload(
             chapter_id = chapterId,
             media_id = mediaId,
-            status = DownloadStatus.QUEUED.name,
+            status = if (paused) DownloadStatus.PAUSED.name else DownloadStatus.QUEUED.name,
             total_pages = totalPages.toLong(),
             downloaded_pages = 0L,
             local_dir = null,
@@ -106,9 +110,10 @@ class DownloadRepository(
         )
     }
 
-    suspend fun markFailed(chapterId: String, errorMessage: String) = withContext(ioDispatcher) {
+    suspend fun markFailed(chapterId: String, failure: SourceFailure) = withContext(ioDispatcher) {
         queries.markDownloadFailed(
-            error_message = errorMessage,
+            error_message = null,
+            failure_code = failure.name,
             updated_at = nowMillis(),
             chapter_id = chapterId,
         )
@@ -116,6 +121,37 @@ class DownloadRepository(
 
     suspend fun resetInFlightDownloads() = withContext(ioDispatcher) {
         queries.resetDownloadingToQueued(updated_at = nowMillis())
+    }
+
+    suspend fun pausePendingDownloads() = withContext(ioDispatcher) {
+        queries.pausePendingDownloads(updated_at = nowMillis())
+    }
+
+    suspend fun resumePausedDownloads() = withContext(ioDispatcher) {
+        queries.resumePausedDownloads(updated_at = nowMillis())
+    }
+
+    suspend fun <T : Any> readCompletedChapter(
+        chapterId: String,
+        read: (ChapterDownloadRecord) -> T?,
+    ): T? = withContext(ioDispatcher) {
+        val record = queries.selectDownloadByChapterId(chapterId).executeAsOneOrNull()?.toRecord()
+        if (record?.status != DownloadStatus.COMPLETED) return@withContext null
+        val content = try {
+            read(record)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        if (content == null) {
+            queries.invalidateCompletedDownload(
+                updated_at = nowMillis(),
+                chapter_id = chapterId,
+                completed_at = record.updatedAt,
+            )
+        }
+        content
     }
 
     suspend fun deleteDownload(chapterId: String) = withContext(ioDispatcher) {
@@ -142,10 +178,12 @@ private fun SelectAllDownloads.toRecord() = ChapterDownloadRecord(
     localDir = local_dir,
     sizeBytes = size_bytes,
     errorMessage = error_message,
+    failure = parseSourceFailure(failure_code),
     updatedAt = updated_at,
     mediaTitle = media_title,
     chapterTitle = chapter_title,
     sourceId = source_id,
+    mediaType = if (media_type.equals("novel", ignoreCase = true)) MediaType.NOVEL else MediaType.COMIC,
 )
 
 private fun SelectDownloadsByMediaId.toRecord() = ChapterDownloadRecord(
@@ -157,10 +195,12 @@ private fun SelectDownloadsByMediaId.toRecord() = ChapterDownloadRecord(
     localDir = local_dir,
     sizeBytes = size_bytes,
     errorMessage = error_message,
+    failure = parseSourceFailure(failure_code),
     updatedAt = updated_at,
     mediaTitle = media_title,
     chapterTitle = chapter_title,
     sourceId = source_id,
+    mediaType = if (media_type.equals("novel", ignoreCase = true)) MediaType.NOVEL else MediaType.COMIC,
 )
 
 private fun SelectDownloadByChapterId.toRecord() = ChapterDownloadRecord(
@@ -172,10 +212,12 @@ private fun SelectDownloadByChapterId.toRecord() = ChapterDownloadRecord(
     localDir = local_dir,
     sizeBytes = size_bytes,
     errorMessage = error_message,
+    failure = parseSourceFailure(failure_code),
     updatedAt = updated_at,
     mediaTitle = media_title,
     chapterTitle = chapter_title,
     sourceId = source_id,
+    mediaType = if (media_type.equals("novel", ignoreCase = true)) MediaType.NOVEL else MediaType.COMIC,
 )
 
 private fun SelectQueuedDownloads.toRecord() = ChapterDownloadRecord(
@@ -187,11 +229,15 @@ private fun SelectQueuedDownloads.toRecord() = ChapterDownloadRecord(
     localDir = local_dir,
     sizeBytes = size_bytes,
     errorMessage = error_message,
+    failure = parseSourceFailure(failure_code),
     updatedAt = updated_at,
     mediaTitle = media_title,
     chapterTitle = chapter_title,
     sourceId = source_id,
+    mediaType = if (media_type.equals("novel", ignoreCase = true)) MediaType.NOVEL else MediaType.COMIC,
 )
 
 private fun parseDownloadStatus(raw: String): DownloadStatus =
     DownloadStatus.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: DownloadStatus.QUEUED
+
+private fun parseSourceFailure(raw: String?): SourceFailure? = SourceFailure.entries.firstOrNull { it.name == raw }

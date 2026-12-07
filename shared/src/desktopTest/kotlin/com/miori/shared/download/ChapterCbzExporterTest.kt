@@ -1,14 +1,14 @@
 package com.miori.shared.download
 
-import com.miori.feature.comic.local.PlatformFileContext
-import kotlinx.coroutines.test.runTest
-import okio.Path.Companion.toPath
+import com.miori.core.storage.PlatformFileContext
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipFile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toPath
 
 class ChapterCbzExporterTest {
 

@@ -10,17 +10,12 @@ import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.NovelReadingMode
 import com.miori.core.database.repository.NovelTheme
-import com.miori.core.database.repository.ReadingStatsRepository
+import com.miori.core.model.ChapterCommentsProvider
 import com.miori.core.model.Comment
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
-import com.miori.feature.comic.reader.ChapterCommentsProvider
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,7 +23,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.time.Clock
 
 @Immutable
 data class NovelReaderState(
@@ -41,6 +35,7 @@ data class NovelReaderState(
     val notes: String? = null,
     val totalChars: Int = 1,
     val currentCharOffset: Int = 0,
+    val seekRevision: Int = 0,
     val isLoading: Boolean = true,
     val error: String? = null,
     val preferences: NovelPreferences = NovelPreferences(),
@@ -59,11 +54,12 @@ data class NovelReaderState(
     val hasPrevChapter: Boolean get() = currentChapterIndex > 0
     val hasNextChapter: Boolean get() = currentChapterIndex in 0 until chapters.lastIndex
     val progressRatio: Float
-        get() = if (totalChars <= 1) 1f else (currentCharOffset.toFloat() / totalChars.toFloat()).coerceIn(0f, 1f)
+        get() = if (totalChars <= 1) 1f else (currentCharOffset.toFloat() / (totalChars - 1)).coerceIn(0f, 1f)
 }
 
 sealed interface NovelReaderAction {
-    data class UpdateCharOffset(val charOffset: Int) : NovelReaderAction
+    data class UpdateCharOffset(val charOffset: Int, val chapterId: String? = null) : NovelReaderAction
+    data class SeekToCharOffset(val charOffset: Int) : NovelReaderAction
     data object ReloadChapter : NovelReaderAction
     data object NextChapter : NovelReaderAction
     data object PrevChapter : NovelReaderAction
@@ -97,7 +93,6 @@ class NovelReaderViewModel(
     private val chapterLoader: NovelChapterLoader,
     private val appSettingsRepository: AppSettingsRepository? = null,
     private val chapterCommentsProvider: ChapterCommentsProvider? = null,
-    private val readingStatsRepository: ReadingStatsRepository? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NovelReaderState(mediaId = mediaId, isLoading = true))
@@ -108,7 +103,6 @@ class NovelReaderViewModel(
 
     private var loadedMedia: LibraryMediaRecord? = null
     private var generation: Long = 0L
-    private var lastHeartbeatMs: Long = Clock.System.now().toEpochMilliseconds()
 
     init {
         appSettingsRepository?.let { repo ->
@@ -118,32 +112,7 @@ class NovelReaderViewModel(
                 }
             }
         }
-        readingStatsRepository?.let { repo ->
-            viewModelScope.launch {
-                while (true) {
-                    delay(30_000L)
-                    val snap = _state.value
-                    if (!snap.isIncognito && !snap.isLoading && snap.error == null) {
-                        runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = 30L) }
-                    }
-                    lastHeartbeatMs = Clock.System.now().toEpochMilliseconds()
-                }
-            }
-        }
         loadSession(initialChapterId)
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        val repo = readingStatsRepository ?: return
-        val snap = _state.value
-        if (snap.isIncognito || snap.isLoading || snap.error != null) return
-        val elapsedSec = ((Clock.System.now().toEpochMilliseconds() - lastHeartbeatMs) / 1000L).coerceIn(0L, 60L)
-        if (elapsedSec >= 5L) {
-            CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-                runCatching { repo.recordDuration(mediaId = mediaId, deltaSeconds = elapsedSec) }
-            }
-        }
     }
 
     private fun loadSession(initialChapterId: String) {
@@ -213,8 +182,10 @@ class NovelReaderViewModel(
         if (gen != generation) return
 
         val blocks = loaded.blocks.orEmpty()
-        val totalChars = computeTotalChars(blocks).coerceAtLeast(1)
-        val initialOffset = if (chapter.isRead) 0 else chapter.lastPageRead.coerceIn(0, totalChars - 1)
+        val totalChars = blocks.sumOf { it.readingLength }.coerceAtLeast(1)
+        val savedChapter = libraryRepository.getChapterForReading(chapter.id) ?: chapter
+        if (gen != generation) return
+        val initialOffset = savedChapter.lastPageRead.coerceIn(0, totalChars - 1)
 
         _state.update {
             it.copy(
@@ -222,6 +193,7 @@ class NovelReaderViewModel(
                 notes = loaded.notes,
                 totalChars = totalChars,
                 currentCharOffset = initialOffset,
+                chapters = it.chapters.map { record -> if (record.id == savedChapter.id) savedChapter else record },
                 isLoading = false,
                 error = null,
             )
@@ -229,25 +201,10 @@ class NovelReaderViewModel(
         persistProgress(chapter.id, initialOffset, totalChars)
     }
 
-    private fun computeTotalChars(blocks: List<NovelBlock>): Int =
-        blocks.sumOf { b ->
-            when (b) {
-                is NovelBlock.Heading -> b.text.length
-                is NovelBlock.Paragraph -> b.text.length
-                is NovelBlock.Image -> 1
-                is NovelBlock.Divider -> 1
-            }
-        }
-
     fun onAction(action: NovelReaderAction) {
         when (action) {
-            is NovelReaderAction.UpdateCharOffset -> {
-                val s = _state.value
-                val clamped = action.charOffset.coerceIn(0, s.totalChars)
-                if (clamped == s.currentCharOffset) return
-                _state.update { it.copy(currentCharOffset = clamped) }
-                s.currentChapter?.let { persistProgress(it.id, clamped, s.totalChars) }
-            }
+            is NovelReaderAction.UpdateCharOffset -> updatePosition(action.charOffset, action.chapterId)
+            is NovelReaderAction.SeekToCharOffset -> updatePosition(action.charOffset, seek = true)
             NovelReaderAction.ReloadChapter -> {
                 val s = _state.value
                 val ch = s.currentChapter ?: return
@@ -338,6 +295,18 @@ class NovelReaderViewModel(
         }
     }
 
+    private fun updatePosition(offset: Int, chapterId: String? = null, seek: Boolean = false) {
+        val s = _state.value
+        val chapter = s.currentChapter ?: return
+        if (s.isLoading || s.error != null || (chapterId != null && chapter.id != chapterId)) return
+        val clamped = offset.coerceIn(0, s.totalChars - 1)
+        if (!seek && clamped == s.currentCharOffset) return
+        _state.update {
+            it.copy(currentCharOffset = clamped, seekRevision = if (seek) it.seekRevision + 1 else it.seekRevision)
+        }
+        if (clamped != s.currentCharOffset) persistProgress(chapter.id, clamped, s.totalChars)
+    }
+
     private fun switchChapter(delta: Int) {
         val s = _state.value
         val nextIdx = s.currentChapterIndex + delta
@@ -356,14 +325,13 @@ class NovelReaderViewModel(
 
     private fun persistProgress(chapterId: String, charOffset: Int, totalChars: Int) {
         if (_state.value.isIncognito) return
-        viewModelScope.launch {
-            libraryRepository.saveReadingProgress(
-                mediaId = mediaId,
-                chapterId = chapterId,
-                pageIndex = charOffset,
-                totalPages = totalChars,
-            )
-        }
+        libraryRepository.enqueueReadingProgress(
+            mediaId = mediaId,
+            chapterId = chapterId,
+            position = charOffset,
+            extent = totalChars,
+            onFailure = { _effects.trySend(NovelReaderEffect.ShowMessage("保存阅读进度失败")) },
+        )
     }
 
     private fun loadChapterComments() {
@@ -381,6 +349,7 @@ class NovelReaderViewModel(
                     sourceId = media.sourceId,
                     externalMediaId = media.externalId,
                     externalChapterId = chapter.externalId,
+                    mediaType = media.mediaType,
                     page = 1,
                 )
             }.onSuccess { list ->

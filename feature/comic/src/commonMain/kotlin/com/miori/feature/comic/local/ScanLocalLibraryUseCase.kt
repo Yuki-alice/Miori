@@ -7,7 +7,7 @@ import com.miori.core.database.repository.LocalRootRecord
 
 class ScanLocalLibraryUseCase(
     private val libraryRepository: LibraryRepository,
-    private val fileAccessor: LocalFileAccessor,
+    private val fileAccessor: ComicFileAccessor,
 ) {
     suspend fun scanAllRoots(): Int {
         val roots = libraryRepository.getLocalRoots()

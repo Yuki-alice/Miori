@@ -6,7 +6,7 @@ import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.LocalChapterUpsertPayload
 import com.miori.core.database.repository.LocalComicUpsertPayload
 import com.miori.core.model.MediaType
-import com.miori.feature.comic.local.LocalFileAccessor
+import com.miori.core.storage.LocalFileAccessor
 
 /**
  * Imports local `.epub` and `.txt` novel files into the unified [LibraryRepository]

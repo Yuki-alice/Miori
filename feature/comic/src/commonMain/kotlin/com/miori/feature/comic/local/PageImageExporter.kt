@@ -3,6 +3,8 @@ package com.miori.feature.comic.local
 import com.miori.core.image.ImageTransformPipeline
 import com.miori.core.model.ImageRequest
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.storage.LocalFileAccessor
+import com.miori.core.storage.PlatformFileContext
 import com.miori.feature.comic.reader.ReaderPageItem
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi

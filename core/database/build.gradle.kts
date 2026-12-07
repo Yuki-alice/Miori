@@ -28,6 +28,7 @@ kotlin {
             implementation(libs.sqldelight.coroutines)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.okio)
         }
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)

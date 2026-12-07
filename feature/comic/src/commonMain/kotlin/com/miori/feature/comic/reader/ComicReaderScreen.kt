@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -48,9 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,6 +71,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
@@ -88,16 +88,19 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.ImageTransform
+import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.reader.KeepScreenOnEffect
+import com.miori.core.ui.reader.VolumeKeyDirection
+import com.miori.core.ui.reader.VolumeKeyEventBus
 import com.miori.core.ui.theme.AppTheme
 import com.miori.feature.comic.local.CroppedLocalPageModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -125,7 +128,6 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
 
 @Composable
 fun ComicReaderScreen(
@@ -581,6 +583,7 @@ private fun ReaderViewport(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val chapterId = state.currentChapter?.id
         val density = LocalDensity.current
         val viewportWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val viewportHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
@@ -617,19 +620,9 @@ private fun ReaderViewport(
                         initialPage = targetSpreadIndex.coerceIn(0, (spreads.size - 1).coerceAtLeast(0)),
                         pageCount = { spreads.size },
                     )
-                    LaunchedEffect(state.currentChapter?.id, targetSpreadIndex) {
-                        if (pagerState.currentPage != targetSpreadIndex && targetSpreadIndex in spreads.indices) {
-                            pagerState.scrollToPage(targetSpreadIndex)
-                        }
-                    }
-                    LaunchedEffect(pagerState, spreads) {
-                        snapshotFlow { pagerState.currentPage }
-                            .distinctUntilChanged()
-                            .collect { spreadIdx ->
-                                val spread = spreads.getOrNull(spreadIdx) ?: return@collect
-                                onAction(ComicReaderAction.PageChanged(spread.primaryPageIndex))
-                            }
-                    }
+                    ObserveComicPager(
+                        pagerState, chapterId, targetSpreadIndex, constraints, spreads.size, spreads,
+                    ) { page -> onAction(ComicReaderAction.PageChanged(page, chapterId)) }
 
                     HorizontalPager(
                         state = pagerState,
@@ -695,15 +688,8 @@ private fun ReaderViewport(
                         initialPage = state.currentPageIndex.coerceIn(0, (state.pages.size - 1).coerceAtLeast(0)),
                         pageCount = { state.pages.size },
                     )
-                    LaunchedEffect(state.currentChapter?.id, state.currentPageIndex) {
-                        if (pagerState.currentPage != state.currentPageIndex && state.currentPageIndex in state.pages.indices) {
-                            pagerState.scrollToPage(state.currentPageIndex)
-                        }
-                    }
-                    LaunchedEffect(pagerState) {
-                        snapshotFlow { pagerState.currentPage }
-                            .distinctUntilChanged()
-                            .collect { page -> onAction(ComicReaderAction.PageChanged(page)) }
+                    ObserveComicPager(pagerState, chapterId, state.currentPageIndex, constraints, state.pages.size) {
+                        page -> onAction(ComicReaderAction.PageChanged(page, chapterId))
                     }
 
                     HorizontalPager(
@@ -732,15 +718,8 @@ private fun ReaderViewport(
                     initialPage = state.currentPageIndex.coerceIn(0, (state.pages.size - 1).coerceAtLeast(0)),
                     pageCount = { state.pages.size },
                 )
-                LaunchedEffect(state.currentChapter?.id, state.currentPageIndex) {
-                    if (pagerState.currentPage != state.currentPageIndex && state.currentPageIndex in state.pages.indices) {
-                        pagerState.scrollToPage(state.currentPageIndex)
-                    }
-                }
-                LaunchedEffect(pagerState) {
-                    snapshotFlow { pagerState.currentPage }
-                        .distinctUntilChanged()
-                        .collect { page -> onAction(ComicReaderAction.PageChanged(page)) }
+                ObserveComicPager(pagerState, chapterId, state.currentPageIndex, constraints, state.pages.size) {
+                    page -> onAction(ComicReaderAction.PageChanged(page, chapterId))
                 }
 
                 VerticalPager(
@@ -763,27 +742,20 @@ private fun ReaderViewport(
             }
 
             ReadingMode.WEBTOON -> {
-                val listState = rememberLazyListState(
-                    initialFirstVisibleItemIndex = state.currentPageIndex.coerceIn(0, (state.pages.size - 1).coerceAtLeast(0)),
+                val firstPageItem = if (state.hasPrevChapter) 1 else 0
+                val targetItem = state.currentPageIndex + firstPageItem
+                val listState = rememberLazyListState(initialFirstVisibleItemIndex = targetItem)
+                ObserveReaderPosition(
+                    listState, chapterId, targetItem, constraints, state.preferences.webtoonPaddingDp, state.pages.size,
+                    restore = {
+                        if (listState.firstVisibleItemIndex != targetItem) listState.scrollToItem(targetItem)
+                    },
+                    settledPosition = {
+                        val page = listState.firstVisibleItemIndex - firstPageItem
+                        page.takeIf { !listState.isScrollInProgress && it in state.pages.indices }
+                    },
+                    onSettled = { onAction(ComicReaderAction.PageChanged(it, chapterId)) },
                 )
-                val coroutineScope = rememberCoroutineScope()
-
-                LaunchedEffect(state.currentChapter?.id, state.currentPageIndex) {
-                    val target = state.currentPageIndex + if (state.hasPrevChapter) 1 else 0
-                    if (!listState.isScrollInProgress && listState.firstVisibleItemIndex != target) {
-                        listState.scrollToItem(target.coerceAtLeast(0))
-                    }
-                }
-
-                LaunchedEffect(listState, state.hasPrevChapter) {
-                    snapshotFlow { listState.firstVisibleItemIndex }
-                        .distinctUntilChanged()
-                        .collect { visible ->
-                            val pageIdx = (visible - if (state.hasPrevChapter) 1 else 0)
-                                .coerceIn(0, (state.pages.size - 1).coerceAtLeast(0))
-                            onAction(ComicReaderAction.PageChanged(pageIdx))
-                        }
-                }
 
                 LazyColumn(
                     state = listState,
@@ -834,7 +806,6 @@ private fun ReaderViewport(
                             onClick = {
                                 if (state.hasNextChapter) {
                                     onAction(ComicReaderAction.NextChapter)
-                                    coroutineScope.launch { listState.scrollToItem(0) }
                                 }
                             },
                         )
@@ -843,6 +814,32 @@ private fun ReaderViewport(
             }
         }
     }
+}
+
+@Composable
+private fun ObserveComicPager(
+    pagerState: PagerState,
+    chapterId: String?,
+    targetPage: Int,
+    viewport: Constraints,
+    pageCount: Int,
+    spreads: List<ReaderSpread>? = null,
+    onSettled: (Int) -> Unit,
+) {
+    ObserveReaderPosition(
+        pagerState, chapterId, targetPage, viewport, pageCount, spreads,
+        restore = {
+            if (targetPage in 0 until pageCount && (pagerState.settledPage != targetPage || pagerState.isScrollInProgress)) {
+                pagerState.scrollToPage(targetPage)
+            }
+        },
+        settledPosition = {
+            val index = pagerState.settledPage
+            if (pagerState.isScrollInProgress || index !in 0 until pageCount) null
+            else if (spreads != null) spreads[index].primaryPageIndex else index
+        },
+        onSettled = onSettled,
+    )
 }
 
 @Composable
@@ -1014,11 +1011,16 @@ private fun ReaderBottomHud(
                         state.currentPageIndex.toFloat()
                     }
 
+                    var seekValue by remember(state.currentChapter?.id, isRtl, maxIndex) { mutableStateOf<Float?>(null) }
                     Slider(
-                        value = sliderValue.coerceIn(0f, maxIndex),
-                        onValueChange = { raw ->
-                            val target = if (isRtl) (maxIndex - raw).roundToInt() else raw.roundToInt()
-                            onAction(ComicReaderAction.JumpToPage(target))
+                        value = (seekValue ?: sliderValue).coerceIn(0f, maxIndex),
+                        onValueChange = { seekValue = it },
+                        onValueChangeFinished = {
+                            seekValue?.let { raw ->
+                                val target = if (isRtl) (maxIndex - raw).roundToInt() else raw.roundToInt()
+                                onAction(ComicReaderAction.JumpToPage(target))
+                            }
+                            seekValue = null
                         },
                         valueRange = 0f..maxIndex,
                         enabled = state.totalPages > 1,

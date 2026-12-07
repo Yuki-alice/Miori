@@ -44,6 +44,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,7 +65,10 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isBackPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,17 +83,20 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
+import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.reader.KeepScreenOnEffect
+import com.miori.core.ui.reader.VolumeKeyDirection
+import com.miori.core.ui.reader.VolumeKeyEventBus
 import com.miori.core.ui.theme.AppTheme
-import com.miori.feature.comic.reader.KeepScreenOnEffect
-import com.miori.feature.comic.reader.VolumeKeyDirection
-import com.miori.feature.comic.reader.VolumeKeyEventBus
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -106,7 +113,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
@@ -117,8 +123,8 @@ import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.icon.extended.Messages
 import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import kotlin.math.roundToInt
 
 private data class NovelThemePalette(
     val background: Color,
@@ -524,35 +530,48 @@ private fun NovelScrollViewport(
     onAction: (NovelReaderAction) -> Unit,
 ) {
     val prefs = state.preferences
-    val blockStartOffsets = remember(state.blocks) {
+    val chapterId = state.currentChapter?.id
+    val blocks = state.blocks
+    val blockStartOffsets = remember(blocks) {
         var cursor = 0
-        state.blocks.map { block ->
-            val start = cursor
-            cursor += when (block) {
-                is NovelBlock.Heading -> block.text.length
-                is NovelBlock.Paragraph -> block.text.length
-                is NovelBlock.Image -> 1
-                is NovelBlock.Divider -> 1
-            }
-            start
-        }
+        blocks.map { block -> cursor.also { cursor += block.readingLength } }
     }
-    val initialItem = remember(state.currentChapter?.id, blockStartOffsets) {
-        val idx = blockStartOffsets.indexOfLast { it <= state.currentCharOffset }
-        if (idx >= 0) idx else 0
-    }
+    val initialItem = blockStartOffsets.indexOfLast { it <= state.currentCharOffset }.coerceAtLeast(0)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItem)
+    val textLayouts = remember(chapterId, blocks) { mutableStateMapOf<Int, NovelTextPosition>() }
 
-    LaunchedEffect(listState, blockStartOffsets) {
-        snapshotFlow { listState.firstVisibleItemIndex }
-            .distinctUntilChanged()
-            .collect { itemIndex ->
-                val offset = blockStartOffsets.getOrNull(itemIndex) ?: return@collect
-                onAction(NovelReaderAction.UpdateCharOffset(offset))
-            }
-    }
-
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        val density = LocalDensity.current
+        val indent = if (prefs.firstLineIndent) "\u3000\u3000" else ""
+        val headingTop = with(density) { 8.dp.roundToPx() }
+        ObserveReaderPosition(
+            listState, chapterId, blocks, constraints, density, prefs, state.seekRevision,
+            restore = {
+                val block = blocks.getOrNull(initialItem)
+                if (block != null) {
+                    val inside = state.currentCharOffset - blockStartOffsets[initialItem]
+                    listState.scrollToItem(initialItem)
+                    if (inside > 0 && (block is NovelBlock.Paragraph || block is NovelBlock.Heading)) {
+                        val layout = snapshotFlow { textLayouts[initialItem] }.filterNotNull().first()
+                        listState.scrollToItem(initialItem, layout.scrollForOffset(inside))
+                    }
+                }
+            },
+            settledPosition = {
+                val index = listState.firstVisibleItemIndex
+                if (listState.isScrollInProgress || index !in blocks.indices) {
+                    null
+                } else {
+                    when (blocks[index]) {
+                        is NovelBlock.Heading, is NovelBlock.Paragraph -> textLayouts[index]?.let {
+                            blockStartOffsets[index] + it.offsetForScroll(listState.firstVisibleItemScrollOffset)
+                        }
+                        else -> blockStartOffsets[index]
+                    }
+                }
+            },
+            onSettled = { onAction(NovelReaderAction.UpdateCharOffset(it, chapterId)) },
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -569,7 +588,12 @@ private fun NovelScrollViewport(
             ),
             verticalArrangement = Arrangement.spacedBy(prefs.paragraphSpacingDp.dp),
         ) {
-            itemsIndexed(state.blocks) { index, block ->
+            itemsIndexed(blocks) { index, block ->
+                if (block is NovelBlock.Heading || block is NovelBlock.Paragraph) {
+                    DisposableEffect(textLayouts, index) {
+                        onDispose { textLayouts.remove(index) }
+                    }
+                }
                 when (block) {
                     is NovelBlock.Heading -> {
                         val size = when (block.level) {
@@ -584,15 +608,16 @@ private fun NovelScrollViewport(
                             fontWeight = FontWeight.Bold,
                             color = palette.text,
                             modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            onTextLayout = { textLayouts[index] = NovelTextPosition(it, topPadding = headingTop) },
                         )
                     }
                     is NovelBlock.Paragraph -> {
-                        val text = if (prefs.firstLineIndent) "\u3000\u3000${block.text}" else block.text
                         Text(
-                            text = text,
+                            text = indent + block.text,
                             fontSize = prefs.fontSizeSp.sp,
                             lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
                             color = palette.text,
+                            onTextLayout = { textLayouts[index] = NovelTextPosition(it, prefixLength = indent.length) },
                         )
                     }
                     is NovelBlock.Divider -> {
@@ -676,6 +701,22 @@ private fun NovelScrollViewport(
     }
 }
 
+private data class NovelTextPosition(
+    val layout: TextLayoutResult,
+    val prefixLength: Int = 0,
+    val topPadding: Int = 0,
+) {
+    fun offsetForScroll(scroll: Int): Int {
+        val line = layout.getLineForVerticalPosition((scroll - topPadding).coerceAtLeast(0).toFloat())
+        return (layout.getLineStart(line) - prefixLength).coerceAtLeast(0)
+    }
+
+    fun scrollForOffset(offset: Int): Int {
+        val layoutOffset = (offset + prefixLength).coerceAtMost(layout.layoutInput.text.length)
+        return topPadding + kotlin.math.ceil(layout.getLineTop(layout.getLineForOffset(layoutOffset))).toInt()
+    }
+}
+
 @Composable
 private fun NovelPagedViewport(
     state: NovelReaderState,
@@ -688,31 +729,52 @@ private fun NovelPagedViewport(
             .fillMaxSize()
             .padding(top = 36.dp, bottom = 36.dp),
     ) {
-        val contentWidthDp = (maxWidth.value.coerceAtMost(780f) - prefs.paddingHorizontalDp * 2f).coerceAtLeast(180f)
-        val contentHeightDp = (maxHeight.value - 24f).coerceAtLeast(180f)
-        val approxCharWidthDp = prefs.fontSizeSp * 1.02f
-        val lineHeightDp = prefs.fontSizeSp * prefs.lineHeightMultiplier
-        val maxCharsPerLine = (contentWidthDp / approxCharWidthDp).toInt().coerceAtLeast(12)
-        val maxLinesPerPage = (contentHeightDp / lineHeightDp).toInt().coerceAtLeast(6)
-
-        val pages = remember(state.blocks, maxCharsPerLine, maxLinesPerPage, prefs.paragraphSpacingDp) {
-            NovelPaginator.paginate(
-                blocks = state.blocks,
-                maxLinesPerPage = maxLinesPerPage,
-                maxCharsPerLine = maxCharsPerLine,
-                paragraphSpacingLines = if (prefs.paragraphSpacingDp >= 12) 1 else 0,
-            )
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val bodyStyle = MiuixTheme.textStyles.main.copy(
+            fontSize = prefs.fontSizeSp.sp,
+            lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
+        )
+        val headingSize = prefs.fontSizeSp + 4
+        val headingStyle = bodyStyle.copy(
+            fontSize = headingSize.sp,
+            lineHeight = (headingSize * prefs.lineHeightMultiplier).sp,
+            fontWeight = FontWeight.Bold,
+        )
+        val footerStyle = MiuixTheme.textStyles.footnote2
+        val padding = prefs.paddingHorizontalDp.dp
+        val spacing = (prefs.paragraphSpacingDp / 2).coerceAtLeast(4).dp
+        val indent = if (prefs.firstLineIndent) "\u3000\u3000" else ""
+        val contentWidthPx = with(density) {
+            (minOf(maxWidth, 780.dp).roundToPx() - 2 * padding.roundToPx()).coerceAtLeast(1)
         }
-        val initialPage = remember(state.currentChapter?.id, pages) {
-            NovelPaginator.pageIndexForCharOffset(pages, state.currentCharOffset)
+        val footerHeightPx = measurer.measure("1 / 1", style = footerStyle).size.height
+        val spacingPx = with(density) { spacing.roundToPx() }
+        val pageHeightPx = with(density) {
+            (maxHeight.roundToPx() - 2 * 12.dp.roundToPx() - footerHeightPx - spacingPx).coerceAtLeast(1)
         }
+        val imageHeight = minOf(180.dp, with(density) { pageHeightPx.toDp() })
+        val footerSpace = with(density) { footerHeightPx.toDp() } + spacing
+        val imageHeightPx = with(density) { imageHeight.roundToPx() }
+        val dividerHeightPx = with(density) { 1.dp.roundToPx() }
+        val pages = remember(
+            state.blocks, measurer, bodyStyle, headingStyle, indent,
+            contentWidthPx, pageHeightPx, spacingPx, imageHeightPx, dividerHeightPx,
+        ) {
+            NovelPaginator.paginate(state.blocks, pageHeightPx, spacingPx, imageHeightPx, dividerHeightPx) { text, level ->
+                if (level == null) measurer.measureNovelLines(text, indent, bodyStyle, contentWidthPx)
+                else measurer.measureNovelLines(text, "", headingStyle, contentWidthPx)
+            }
+        }
+        val chapterId = state.currentChapter?.id
+        val initialPage = NovelPaginator.pageIndexForCharOffset(pages, state.currentCharOffset)
         val pagerState = rememberPagerState(
             initialPage = initialPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
             pageCount = { pages.size.coerceAtLeast(1) },
         )
         val scope = rememberCoroutineScope()
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(pagerState, pages.size, state.hasNextChapter, state.hasPrevChapter) {
             VolumeKeyEventBus.events.collect { dir ->
                 val cur = pagerState.currentPage
                 when (dir) {
@@ -734,14 +796,14 @@ private fun NovelPagedViewport(
             }
         }
 
-        LaunchedEffect(pagerState, pages) {
-            snapshotFlow { pagerState.currentPage }
-                .distinctUntilChanged()
-                .collect { pageIdx ->
-                    val page = pages.getOrNull(pageIdx) ?: return@collect
-                    onAction(NovelReaderAction.UpdateCharOffset(page.startCharOffset))
-                }
-        }
+        ObserveReaderPosition(
+            pagerState, chapterId, pages, state.seekRevision,
+            restore = { pagerState.scrollToPage(initialPage) },
+            settledPosition = {
+                if (pagerState.isScrollInProgress) null else pages.getOrNull(pagerState.settledPage)?.startCharOffset
+            },
+            onSettled = { onAction(NovelReaderAction.UpdateCharOffset(it, chapterId)) },
+        )
 
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             HorizontalPager(
@@ -749,7 +811,7 @@ private fun NovelPagedViewport(
                 modifier = Modifier
                     .widthIn(max = 780.dp)
                     .fillMaxSize()
-                    .pointerInput(pagerState.currentPage, pages.size) {
+                    .pointerInput(pagerState.currentPage, pages.size, state.hasNextChapter, state.hasPrevChapter) {
                         detectTapGestures { offset ->
                             val w = size.width.toFloat().coerceAtLeast(1f)
                             val nx = offset.x / w
@@ -779,66 +841,44 @@ private fun NovelPagedViewport(
                         Text(text = "（空白页）", color = palette.secondaryText)
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = prefs.paddingHorizontalDp.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy((prefs.paragraphSpacingDp / 2).coerceAtLeast(4).dp),
-                    ) {
-                        page.segments.forEach { seg ->
-                            when (seg) {
-                                is NovelPageSegment.TextSegment -> {
-                                    if (seg.isHeading) {
-                                        val size = prefs.fontSizeSp + 4
+                    Box(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 12.dp)) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = footerSpace),
+                            verticalArrangement = Arrangement.spacedBy(spacing),
+                        ) {
+                            page.segments.forEach { segment ->
+                                when (segment) {
+                                    is NovelPageSegment.TextSegment -> {
+                                        val prefix = if (!segment.isHeading && segment.isFirstParagraphLine) indent else ""
                                         Text(
-                                            text = seg.text,
-                                            fontSize = size.sp,
-                                            lineHeight = (size * prefs.lineHeightMultiplier).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.text,
-                                        )
-                                    } else {
-                                        val txt = if (prefs.firstLineIndent && seg.isFirstParagraphLine) {
-                                            "\u3000\u3000${seg.text}"
-                                        } else {
-                                            seg.text
-                                        }
-                                        Text(
-                                            text = txt,
-                                            fontSize = prefs.fontSizeSp.sp,
-                                            lineHeight = (prefs.fontSizeSp * prefs.lineHeightMultiplier).sp,
+                                            text = prefix + segment.text.trimEnd('\n', '\r'),
+                                            style = if (segment.isHeading) headingStyle else bodyStyle,
                                             color = palette.text,
                                         )
                                     }
-                                }
-                                is NovelPageSegment.DividerSegment -> {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(1.dp)
-                                            .background(palette.divider),
-                                    )
-                                }
-                                is NovelPageSegment.ImageSegment -> {
-                                    AsyncImage(
-                                        model = seg.block.image,
-                                        contentDescription = seg.block.caption ?: "小说插画",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(180.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onAction(NovelReaderAction.OpenImageLightbox(seg.block.image)) },
-                                    )
+                                    is NovelPageSegment.DividerSegment -> {
+                                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
+                                    }
+                                    is NovelPageSegment.ImageSegment -> {
+                                        AsyncImage(
+                                            model = segment.block.image,
+                                            contentDescription = segment.block.caption ?: "小说插画",
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(imageHeight)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onAction(NovelReaderAction.OpenImageLightbox(segment.block.image)) },
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.weight(1f))
                         Text(
                             text = "${pageIndex + 1} / ${pages.size}",
-                            style = MiuixTheme.textStyles.footnote2,
+                            style = footerStyle,
                             color = palette.secondaryText,
-                            modifier = Modifier.align(Alignment.End),
+                            modifier = Modifier.align(Alignment.BottomEnd),
                         )
                     }
                 }
@@ -886,11 +926,15 @@ private fun NovelBottomHud(
                         )
                     }
 
+                    var seekRatio by remember(state.currentChapter?.id) { mutableStateOf<Float?>(null) }
                     Slider(
-                        value = state.progressRatio,
-                        onValueChange = { ratio ->
-                            val targetOffset = (ratio * state.totalChars).roundToInt()
-                            onAction(NovelReaderAction.UpdateCharOffset(targetOffset))
+                        value = seekRatio ?: state.progressRatio,
+                        onValueChange = { seekRatio = it },
+                        onValueChangeFinished = {
+                            seekRatio?.let { ratio ->
+                                onAction(NovelReaderAction.SeekToCharOffset((ratio * (state.totalChars - 1)).roundToInt()))
+                            }
+                            seekRatio = null
                         },
                         valueRange = 0f..1f,
                         modifier = Modifier.weight(1f),

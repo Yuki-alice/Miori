@@ -1,26 +1,19 @@
 package com.miori.shared.detail
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -49,22 +43,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.CategoryRecord
-import com.miori.core.database.repository.ChapterDownloadRecord
-import com.miori.core.database.repository.ChapterRecord
-import com.miori.core.database.repository.ChapterStorageType
-import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.TopBarBlurStyle
+import com.miori.core.model.SourceFailure
+import com.miori.core.ui.components.AppErrorState
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.MediaItem
 import com.miori.core.model.MediaType
-import com.miori.core.ui.components.MediaCoverShape
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.BlurredBar
-import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.effect.rememberBarBackdrop
-import com.miori.feature.comic.local.toCoilCoverModel
 import com.miori.shared.ui.WindowSizeTier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -73,7 +62,6 @@ import kotlinx.serialization.json.JsonElement
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -86,7 +74,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.Back
@@ -95,7 +82,6 @@ import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ComicDetailScreen(
     state: ComicDetailUiState,
@@ -106,6 +92,7 @@ fun ComicDetailScreen(
     onOpenTagSearch: (sourceId: String, query: String, filters: Map<String, JsonElement>) -> Unit,
     onOpenRecommendation: (sourceId: String, item: MediaItem) -> Unit,
     blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
+    onSignIn: (() -> Unit)? = null,
 ) {
     var toast by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(effects) {
@@ -125,6 +112,18 @@ fun ComicDetailScreen(
         }
     }
 
+    val recoverWithSignIn = onSignIn.takeIf { state.failure == SourceFailure.SIGN_IN_REQUIRED }
+    val failureCard: @Composable () -> Unit = {
+        state.error?.let { error ->
+            AppErrorState(
+                title = "详情加载失败",
+                message = error,
+                retryLabel = if (recoverWithSignIn == null) "重试" else "重新登录",
+                onRetry = recoverWithSignIn ?: { onAction(ComicDetailAction.RefreshRemoteDetail) },
+            )
+        }
+    }
+
     val media = state.media
     val isRemote = media != null && media.sourceId != "local"
     val fallbackTitle = if (media?.mediaType == MediaType.NOVEL) "小说详情" else "漫画详情"
@@ -137,7 +136,10 @@ fun ComicDetailScreen(
         MiuixTheme.colorScheme.surface
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val tier = WindowSizeTier.fromWidth(maxWidth)
+        val expanded = tier == WindowSizeTier.EXPANDED
+        val readTarget = state.resumeChapter.takeUnless { state.isMultiSelectActive }
         Scaffold(
             topBar = {
                 BlurredBar(backdrop = backdrop, style = blurStyle) {
@@ -185,12 +187,16 @@ fun ComicDetailScreen(
                     )
                 }
             },
-            bottomBar = {
+            floatingActionButton = {
+                if (!expanded && media != null && readTarget != null) {
+                    DetailReadButton(media, readTarget) { onReadChapter(media.id, readTarget.id) }
+                }
+            },
+            floatingToolbar = {
                 if (state.isMultiSelectActive) {
                     MultiSelectActionBar(
                         isRemote = isRemote,
-                        backdrop = backdrop,
-                        blurStyle = blurStyle,
+                        hasSelection = state.selectedChapterIds.isNotEmpty(),
                         onMarkRead = { onAction(ComicDetailAction.MarkSelectedChaptersRead(true)) },
                         onMarkUnread = { onAction(ComicDetailAction.MarkSelectedChaptersRead(false)) },
                         onMarkPreviousRead = { onAction(ComicDetailAction.MarkPreviousChaptersRead) },
@@ -205,20 +211,7 @@ fun ComicDetailScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (state.error != null) {
-                        Card(modifier = Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Text(text = "详情加载失败", style = MiuixTheme.textStyles.title4)
-                                Text(text = state.error, style = MiuixTheme.textStyles.body2)
-                                TextButton(
-                                    text = "重试",
-                                    onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) },
-                                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                                )
-                            }
-                        }
+                        Box(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth()) { failureCard() }
                     } else {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -232,14 +225,15 @@ fun ComicDetailScreen(
                 return@Scaffold
             }
 
-            BoxWithConstraints(
+            val bottomInset = innerPadding.calculateBottomPadding()
+            val floatingInset = 84.dp
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .background(MiuixTheme.colorScheme.surface),
             ) {
-                val tier = WindowSizeTier.fromWidth(maxWidth)
-                if (tier == WindowSizeTier.EXPANDED) {
+                if (expanded) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
@@ -247,27 +241,36 @@ fun ComicDetailScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = innerPadding.calculateTopPadding() + 12.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 12.dp,
+                                bottom = bottomInset + if (state.isMultiSelectActive) floatingInset else 12.dp,
                             ),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         Column(
                             modifier = Modifier
                                 .width(360.dp)
-                                .fillMaxHeight()
-                                .appVerticalScroll()
-                                .verticalScroll(rememberScrollState()),
+                                .fillMaxHeight(),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            toast?.let { msg -> DetailToastCard(msg) }
-                            if (state.isRefreshing) SyncingMetadataCard()
-                            MediaHeaderCard(
-                                media = media,
-                                state = state,
-                                isRemote = isRemote,
-                                onAction = onAction,
-                                onReadChapter = onReadChapter,
-                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .appVerticalScroll()
+                                    .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                toast?.let { msg -> DetailToastCard(msg) }
+                                if (state.isRefreshing) SyncingMetadataCard()
+                                failureCard()
+                                MediaHeaderCard(media, state, isRemote, expanded = true, onAction = onAction)
+                            }
+                            if (readTarget != null) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    contentAlignment = Alignment.CenterEnd,
+                                ) {
+                                    DetailReadButton(media, readTarget) { onReadChapter(media.id, readTarget.id) }
+                                }
+                            }
                         }
 
                         LazyColumn(
@@ -277,7 +280,6 @@ fun ComicDetailScreen(
                                 .appVerticalScroll(scrollBehavior),
                             overscrollEffect = null,
                             contentPadding = PaddingValues(bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             chaptersAndCommentsItems(
                                 media = media,
@@ -290,7 +292,13 @@ fun ComicDetailScreen(
                         }
                     }
                 } else {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    val hasFloatingControls = state.isMultiSelectActive || readTarget != null
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(
+                            bottom = bottomInset + if (hasFloatingControls) floatingInset else 0.dp,
+                        ),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
                         LazyColumn(
                             modifier = Modifier
                                 .then(if (tier == WindowSizeTier.MEDIUM) Modifier.widthIn(max = 760.dp) else Modifier)
@@ -301,20 +309,14 @@ fun ComicDetailScreen(
                                 start = 16.dp,
                                 end = 16.dp,
                                 top = innerPadding.calculateTopPadding() + 12.dp,
-                                bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                                bottom = 24.dp,
                             ),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            toast?.let { msg -> item { DetailToastCard(msg) } }
-                            if (state.isRefreshing) item { SyncingMetadataCard() }
-                            item {
-                                MediaHeaderCard(
-                                    media = media,
-                                    state = state,
-                                    isRemote = isRemote,
-                                    onAction = onAction,
-                                    onReadChapter = onReadChapter,
-                                )
+                            toast?.let { msg -> detailSectionItem { DetailToastCard(msg) } }
+                            if (state.isRefreshing) detailSectionItem { SyncingMetadataCard() }
+                            if (state.error != null) detailSectionItem { failureCard() }
+                            detailSectionItem {
+                                MediaHeaderCard(media, state, isRemote, expanded = false, onAction = onAction)
                             }
                             chaptersAndCommentsItems(
                                 media = media,
@@ -368,171 +370,9 @@ private fun SyncingMetadataCard() {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MediaHeaderCard(
-    media: LibraryMediaRecord,
-    state: ComicDetailUiState,
-    isRemote: Boolean,
-    onAction: (ComicDetailAction) -> Unit,
-    onReadChapter: (mediaId: String, chapterId: String) -> Unit,
-) {
-    var expandDescription by remember(media.id) { mutableStateOf(false) }
-
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(
-                    modifier = Modifier
-                        .width(108.dp)
-                        .aspectRatio(0.72f)
-                        .clip(MediaCoverShape)
-                        .background(MiuixTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val cover = media.toCoilCoverModel()
-                    if (cover != null) {
-                        AsyncImage(
-                            model = cover,
-                            contentDescription = media.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    } else {
-                        Text(
-                            text = media.title.take(2).uppercase(),
-                            style = MiuixTheme.textStyles.title2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = media.title,
-                        style = MiuixTheme.textStyles.title3,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (media.authors.isNotEmpty()) {
-                        Text(
-                            text = media.authors.joinToString(" · "),
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                    val typeLabel = if (media.mediaType == MediaType.NOVEL) "小说" else "漫画"
-                    val unit = if (media.mediaType == MediaType.NOVEL) "章" else "话"
-                    Text(
-                        text = "$typeLabel · ${if (media.sourceId == "local") "本地" else media.sourceId.substringAfterLast('.')} · 共 ${media.totalChapters} $unit · 未读 ${media.unreadChapters} $unit",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-
-            media.description?.let { desc ->
-                if (desc.isNotBlank()) {
-                    Text(
-                        text = desc,
-                        style = MiuixTheme.textStyles.body2,
-                        maxLines = if (expandDescription) Int.MAX_VALUE else 4,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { expandDescription = !expandDescription },
-                    )
-                }
-            }
-
-            if (media.tagGroups.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    media.tagGroups.forEach { (namespace, tags) ->
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = namespace,
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                tags.forEach { tag ->
-                                    TagChip(
-                                        label = tag,
-                                        clickable = isRemote,
-                                        onClick = { onAction(ComicDetailAction.ClickTag(namespace, tag)) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (media.tags.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    media.tags.forEach { tag ->
-                        TagChip(
-                            label = tag,
-                            clickable = isRemote,
-                            onClick = { onAction(ComicDetailAction.ClickTag("tag", tag)) },
-                        )
-                    }
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (isRemote) {
-                    TextButton(
-                        text = if (media.inLibrary) "已在书架" else "加入书架",
-                        onClick = { onAction(ComicDetailAction.ToggleInLibrary) },
-                    )
-                    TextButton(
-                        text = "下载未读",
-                        onClick = { onAction(ComicDetailAction.DownloadAllUnread) },
-                    )
-                }
-                if (media.inLibrary) {
-                    val catBadge = if (state.assignedCategoryIds.isNotEmpty()) {
-                        " (${state.assignedCategoryIds.size})"
-                    } else {
-                        ""
-                    }
-                    TextButton(
-                        text = "分类$catBadge",
-                        onClick = { onAction(ComicDetailAction.SetCategoryDialogVisible(true)) },
-                    )
-                }
-            }
-
-            state.resumeChapter?.let { target ->
-                val cta = if (target.lastPageRead > 0 && !target.isRead) {
-                    if (media.mediaType == MediaType.NOVEL) {
-                        "继续阅读 · ${target.title}"
-                    } else {
-                        "继续阅读 · ${target.title} (P.${target.lastPageRead + 1})"
-                    }
-                } else if (media.lastReadAt != null) {
-                    "继续阅读 · ${target.title}"
-                } else {
-                    "开始阅读 · ${target.title}"
-                }
-                TextButton(
-                    text = cta,
-                    onClick = { onReadChapter(media.id, target.id) },
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+private fun LazyListScope.detailSectionItem(content: @Composable () -> Unit) {
+    item {
+        Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) { content() }
     }
 }
 
@@ -545,7 +385,7 @@ private fun LazyListScope.chaptersAndCommentsItems(
     onOpenRecommendation: (sourceId: String, item: MediaItem) -> Unit,
 ) {
     if (state.supportsComments && isRemote) {
-        item {
+        detailSectionItem {
             val sectionTabs = DetailSectionTab.entries.map { it.title }
             TabRow(
                 tabs = sectionTabs,
@@ -558,9 +398,10 @@ private fun LazyListScope.chaptersAndCommentsItems(
         }
     }
 
-    if (state.selectedSection == DetailSectionTab.CHAPTERS || !state.supportsComments || !isRemote) {
+    val showsChapters = state.selectedSection == DetailSectionTab.CHAPTERS || !state.supportsComments || !isRemote
+    if (showsChapters) {
         if (state.groups.size > 1) {
-            item {
+            detailSectionItem {
                 val selectedIdx = state.groups.indexOf(state.selectedGroup).coerceAtLeast(0)
                 TabRow(
                     tabs = state.groups,
@@ -571,34 +412,21 @@ private fun LazyListScope.chaptersAndCommentsItems(
             }
         }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "章节列表 (${state.visibleChapters.size}) · 长按可多选",
-                    style = MiuixTheme.textStyles.title4,
-                )
-                Text(
-                    text = if (state.sortDescending) "倒序" else "正序",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
+        item(key = "chapter-group-header") {
+            ChapterGroupHeader(count = state.visibleChapters.size, sortDescending = state.sortDescending)
         }
 
-        items(state.visibleChapters, key = { it.id }) { chapter ->
+        itemsIndexed(state.visibleChapters, key = { _, chapter -> "chapter:${chapter.id}" }) { index, chapter ->
             val download = state.downloadsByChapterId[chapter.id]
             val selected = chapter.id in state.selectedChapterIds
-            ChapterListItemCard(
-                media = media,
+            ChapterListItem(
+                mediaType = media.mediaType,
                 chapter = chapter,
                 download = download,
                 isRemote = isRemote,
                 isMultiSelectActive = state.isMultiSelectActive,
                 selected = selected,
+                lastInGroup = index == state.visibleChapters.lastIndex,
                 onClick = {
                     if (state.isMultiSelectActive) {
                         onAction(ComicDetailAction.ToggleChapterSelection(chapter.id))
@@ -612,7 +440,7 @@ private fun LazyListScope.chaptersAndCommentsItems(
         }
     } else {
         if (state.canPostComment) {
-            item {
+            detailSectionItem {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -641,7 +469,7 @@ private fun LazyListScope.chaptersAndCommentsItems(
         }
 
         if (state.isLoadingComments && state.comments.isEmpty()) {
-            item {
+            detailSectionItem {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                     contentAlignment = Alignment.Center,
@@ -650,7 +478,7 @@ private fun LazyListScope.chaptersAndCommentsItems(
                 }
             }
         } else if (state.comments.isEmpty()) {
-            item {
+            detailSectionItem {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier.padding(18.dp),
@@ -666,14 +494,16 @@ private fun LazyListScope.chaptersAndCommentsItems(
             }
         } else {
             items(state.comments, key = { it.id }) { comment ->
-                CommentCard(
-                    comment = comment,
-                    onToggleLike = { onAction(ComicDetailAction.ToggleLikeComment(comment)) },
-                )
+                Box(modifier = Modifier.padding(bottom = 12.dp)) {
+                    CommentCard(
+                        comment = comment,
+                        onToggleLike = { onAction(ComicDetailAction.ToggleLikeComment(comment)) },
+                    )
+                }
             }
 
             if (state.commentsHasNext) {
-                item {
+                detailSectionItem {
                     TextButton(
                         text = if (state.isLoadingComments) "加载中..." else "加载更多评论",
                         enabled = !state.isLoadingComments,
@@ -687,7 +517,10 @@ private fun LazyListScope.chaptersAndCommentsItems(
 
     if (state.recommendations.isNotEmpty() && isRemote) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.padding(top = if (showsChapters) 12.dp else 0.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(text = "相关推荐", style = MiuixTheme.textStyles.title4)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(state.recommendations, key = { "${it.mediaType}:${it.id}" }) { rec ->
@@ -728,189 +561,6 @@ private fun LazyListScope.chaptersAndCommentsItems(
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun ChapterListItemCard(
-    media: LibraryMediaRecord,
-    chapter: ChapterRecord,
-    download: ChapterDownloadRecord?,
-    isRemote: Boolean,
-    isMultiSelectActive: Boolean,
-    selected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onAction: (ComicDetailAction) -> Unit,
-) {
-    val cardModifier = Modifier
-        .fillMaxWidth()
-        .alpha(if (chapter.isRead && !selected) 0.58f else 1f)
-        .then(
-            if (selected) {
-                Modifier.border(2.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(14.dp))
-            } else {
-                Modifier
-            },
-        )
-        .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-
-    Card(modifier = cardModifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (isMultiSelectActive) {
-                Checkbox(
-                    state = if (selected) ToggleableState.On else ToggleableState.Off,
-                    onClick = onClick,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Text(
-                    text = chapter.title,
-                    style = MiuixTheme.textStyles.body1,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val meta = buildString {
-                    when (chapter.storageType) {
-                        ChapterStorageType.EPUB -> append("EPUB 章节")
-                        ChapterStorageType.TXT -> append("TXT 分章")
-                        ChapterStorageType.ZIP_ARCHIVE -> append("${chapter.pageCount} 页 · CBZ/ZIP")
-                        ChapterStorageType.DIRECTORY -> append("${chapter.pageCount} 页")
-                        ChapterStorageType.REMOTE -> {
-                            if (media.mediaType == MediaType.NOVEL) {
-                                append("小说章节")
-                            } else if (chapter.pageCount > 0) {
-                                append("${chapter.pageCount} 页")
-                            } else {
-                                append("在线章节")
-                            }
-                            if (download?.status == DownloadStatus.COMPLETED) {
-                                append(" · 已缓存离线")
-                            } else {
-                                append(" · 在线")
-                            }
-                        }
-                    }
-                    if (chapter.lastPageRead > 0 && !chapter.isRead) {
-                        if (media.mediaType == MediaType.COMIC) {
-                            append(" · 读至 P.${chapter.lastPageRead + 1}")
-                        } else {
-                            append(" · 已阅读部分")
-                        }
-                    } else if (chapter.isRead) {
-                        append(" · 已读")
-                    }
-                }
-                Text(
-                    text = meta,
-                    style = MiuixTheme.textStyles.footnote2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            if (!isMultiSelectActive) {
-                Spacer(modifier = Modifier.width(6.dp))
-                if (isRemote) {
-                    if (download?.status == DownloadStatus.COMPLETED && media.mediaType == MediaType.COMIC) {
-                        TextButton(
-                            text = "导出CBZ",
-                            onClick = { onAction(ComicDetailAction.ExportChapterCbz(chapter)) },
-                        )
-                    }
-                    ChapterDownloadAction(
-                        download = download,
-                        onStart = { onAction(ComicDetailAction.DownloadChapter(chapter.id)) },
-                        onCancel = { onAction(ComicDetailAction.CancelChapterDownload(chapter.id)) },
-                        onDelete = { onAction(ComicDetailAction.DeleteChapterDownload(chapter.id)) },
-                    )
-                }
-                TextButton(
-                    text = if (chapter.isRead) "标未读" else "标已读",
-                    onClick = { onAction(ComicDetailAction.ToggleChapterRead(chapter)) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun MultiSelectActionBar(
-    isRemote: Boolean,
-    backdrop: LayerBackdrop?,
-    blurStyle: TopBarBlurStyle,
-    onMarkRead: () -> Unit,
-    onMarkUnread: () -> Unit,
-    onMarkPreviousRead: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    ContinuousGlassBottomBar(
-        backdrop = backdrop,
-        style = blurStyle,
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TextButton(
-                    text = "标已读",
-                    onClick = onMarkRead,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = "标未读",
-                    onClick = onMarkUnread,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = "此前已读",
-                    onClick = onMarkPreviousRead,
-                    modifier = Modifier.weight(1f),
-                )
-                if (isRemote) {
-                    TextButton(
-                        text = "下载",
-                        onClick = onDownload,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChapterDownloadAction(
-    download: ChapterDownloadRecord?,
-    onStart: () -> Unit,
-    onCancel: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    when (download?.status) {
-        null -> TextButton(text = "缓存", onClick = onStart)
-        DownloadStatus.QUEUED -> TextButton(text = "排队·取消", onClick = onCancel)
-        DownloadStatus.DOWNLOADING -> TextButton(
-            text = "${download.downloadedPages}/${download.totalPages.coerceAtLeast(1)}·取消",
-            onClick = onCancel,
-        )
-        DownloadStatus.PAUSED -> TextButton(text = "暂停·取消", onClick = onCancel)
-        DownloadStatus.COMPLETED -> TextButton(text = "删缓存", onClick = onDelete)
-        DownloadStatus.FAILED -> TextButton(text = "重试", onClick = onStart)
     }
 }
 
@@ -1010,27 +660,6 @@ private fun AssignCategoryModal(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun TagChip(
-    label: String,
-    clickable: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(MiuixTheme.colorScheme.surfaceVariant)
-            .then(if (clickable) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-    ) {
-        Text(
-            text = if (clickable) "# $label" else label,
-            style = MiuixTheme.textStyles.footnote2,
-            color = if (clickable) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
-        )
     }
 }
 

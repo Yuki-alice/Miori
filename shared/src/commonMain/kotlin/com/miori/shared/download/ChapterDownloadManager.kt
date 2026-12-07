@@ -1,5 +1,6 @@
 package com.miori.shared.download
 
+import com.miori.core.database.repository.ChapterCacheFiles
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.DownloadStatus
@@ -7,30 +8,36 @@ import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.image.ImageTransformPipeline
 import com.miori.core.image.decodeDataUriBytes
 import com.miori.core.model.ContractJson
+import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaType
 import com.miori.core.model.NovelBlock
+import com.miori.core.model.toSourceFailure
 import com.miori.core.network.ManagedNetworkClient
-import com.miori.feature.comic.local.platformOkioFileSystem
+import com.miori.core.storage.platformOkioFileSystem
+import com.miori.feature.novel.parser.normalizeNovelContent
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.encodeToString
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
 import okio.FileSystem
 import okio.Path
 
@@ -47,78 +54,90 @@ class ChapterDownloadManager(
     private val networkClient: ManagedNetworkClient,
     private val downloadRoot: Path,
     private val fileSystem: FileSystem = platformOkioFileSystem(),
-    ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : AutoCloseable {
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
     private val mutex = Mutex()
+    private val cache = ChapterCacheFiles(fileSystem)
 
     private val _isPaused = MutableStateFlow(false)
     val isPaused: StateFlow<Boolean> = _isPaused.asStateFlow()
 
-    private var activeChapterId: String? = null
-    private var activeJob: Job? = null
-    private var idleWaiters = mutableListOf<CompletableDeferred<Unit>>()
+    private data class ActiveDownload(val chapterId: String, val job: Job)
+
+    private var active: ActiveDownload? = null
+    private val idleWaiters = mutableListOf<CompletableDeferred<Unit>>()
 
     init {
-        scope.launch {
-            downloadRepository.resetInFlightDownloads()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            mutex.withLock {
+                downloadRepository.resetInFlightDownloads()
+                _isPaused.value = downloadRepository.getAllDownloads().any { it.status == DownloadStatus.PAUSED }
+                if (_isPaused.value) downloadRepository.pausePendingDownloads()
+            }
             workerLoop()
         }
     }
 
     suspend fun enqueueChapter(mediaId: String, chapterId: String) {
-        val chapter = libraryRepository.getChapter(chapterId) ?: return
-        val existing = downloadRepository.getDownload(chapterId)
-        if (existing?.status == DownloadStatus.COMPLETED && !existing.localDir.isNullOrBlank()) {
-            return
+        mutex.withLock {
+            val chapter = libraryRepository.getChapter(chapterId) ?: return
+            if (chapter.mediaId != mediaId || active?.chapterId == chapterId) return
+            val existing = downloadRepository.getDownload(chapterId)
+            when (existing?.status) {
+                DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> return
+                DownloadStatus.COMPLETED -> {
+                    val media = libraryRepository.getMedia(mediaId) ?: return
+                    val valid = downloadRepository.readCompletedChapter(chapterId) { record ->
+                        when (media.mediaType) {
+                            MediaType.NOVEL -> cache.readNovel(record, ::normalizeNovelContent)?.let { Unit }
+                            MediaType.COMIC -> cache.readComicPages(record)?.let { Unit }
+                        }
+                    }
+                    if (valid != null) return
+                }
+                else -> Unit
+            }
+            downloadRepository.enqueueDownload(chapterId, mediaId, chapter.pageCount, paused = _isPaused.value)
+            wakeSignal.trySend(Unit)
         }
-        downloadRepository.enqueueDownload(
-            chapterId = chapterId,
-            mediaId = mediaId,
-            totalPages = chapter.pageCount,
-        )
-        wakeSignal.trySend(Unit)
     }
 
     suspend fun enqueueChapters(mediaId: String, chapterIds: List<String>) {
-        for (chapterId in chapterIds) {
-            enqueueChapter(mediaId, chapterId)
-        }
+        for (chapterId in chapterIds) enqueueChapter(mediaId, chapterId)
     }
 
     suspend fun pauseQueue() {
-        _isPaused.value = true
         mutex.withLock {
-            activeJob?.cancel()
-            activeJob = null
+            withContext(NonCancellable) {
+                _isPaused.value = true
+                stopActive()
+                downloadRepository.pausePendingDownloads()
+                completeIdleWaiters()
+            }
         }
-        downloadRepository.resetInFlightDownloads()
     }
 
-    fun resumeQueue() {
-        _isPaused.value = false
-        wakeSignal.trySend(Unit)
+    suspend fun resumeQueue() {
+        mutex.withLock {
+            downloadRepository.resumePausedDownloads()
+            _isPaused.value = false
+            wakeSignal.trySend(Unit)
+        }
     }
 
     suspend fun cancelDownload(chapterId: String) {
-        val toDeleteDir = downloadRepository.getDownload(chapterId)?.localDir
         mutex.withLock {
-            if (activeChapterId == chapterId) {
-                activeJob?.cancel()
-                activeJob = null
-            }
-        }
-        downloadRepository.deleteDownload(chapterId)
-        toDeleteDir?.let { deleteDirectoryRecursively(downloadRoot.resolve(it)) }
-        val media = downloadRepository.getDownload(chapterId)
-        if (media == null) {
-            // Also clean deterministic chapter folder if created before completion
-            libraryRepository.getChapter(chapterId)?.let { ch ->
-                libraryRepository.getMedia(ch.mediaId)?.let { m ->
-                    deleteDirectoryRecursively(chapterDir(m.sourceId, m.id, ch.id))
+            withContext(ioDispatcher + NonCancellable) {
+                if (active?.chapterId == chapterId) stopActive()
+                val chapter = libraryRepository.getChapter(chapterId)
+                val media = chapter?.let { libraryRepository.getMedia(it.mediaId) }
+                if (chapter != null && media != null) {
+                    fileSystem.deleteRecursively(chapterDir(media.sourceId, media.id, chapter.id), mustExist = false)
                 }
+                downloadRepository.deleteDownload(chapterId)
             }
         }
     }
@@ -129,82 +148,72 @@ class ChapterDownloadManager(
 
     suspend fun clearAllDownloads() {
         mutex.withLock {
-            activeJob?.cancel()
-            activeJob = null
-            activeChapterId = null
+            withContext(ioDispatcher + NonCancellable) {
+                stopActive()
+                fileSystem.deleteRecursively(downloadRoot, mustExist = false)
+                downloadRepository.deleteAllDownloads()
+                completeIdleWaiters()
+            }
         }
-        downloadRepository.deleteAllDownloads()
-        deleteDirectoryRecursively(downloadRoot)
     }
 
     suspend fun awaitIdle() {
-        val waiter = CompletableDeferred<Unit>()
-        mutex.withLock {
-            val hasPending = activeJob?.isActive == true ||
-                (!_isPaused.value && downloadRepository.getQueuedDownloads().isNotEmpty())
-            if (!hasPending) {
-                waiter.complete(Unit)
-            } else {
-                idleWaiters.add(waiter)
-            }
+        val waiter = mutex.withLock {
+            if (active == null && (_isPaused.value || downloadRepository.getQueuedDownloads().isEmpty())) return
+            CompletableDeferred<Unit>().also { idleWaiters.add(it) }
         }
-        waiter.await()
+        try {
+            waiter.await()
+        } finally {
+            withContext(NonCancellable) { mutex.withLock { idleWaiters.remove(waiter) } }
+        }
+    }
+
+    private suspend fun stopActive() {
+        active?.job?.cancelAndJoin()
+        active = null
     }
 
     private suspend fun workerLoop() {
         while (true) {
-            if (_isPaused.value) {
-                notifyIdleIfDone()
-                if (wakeSignal.receiveCatching().isClosed) break
-                continue
-            }
-
-            val next = downloadRepository.getQueuedDownloads().firstOrNull()
-            if (next == null) {
-                notifyIdleIfDone()
-                if (wakeSignal.receiveCatching().isClosed) break
-                continue
-            }
-
-            val job = scope.launch {
-                runCatching {
-                    executeDownload(next)
-                }.onFailure { err ->
-                    if (err is CancellationException) throw err
-                    downloadRepository.markFailed(
-                        chapterId = next.chapterId,
-                        errorMessage = err.message ?: "下载失败",
-                    )
+            val job = mutex.withLock {
+                val next = if (_isPaused.value) null else downloadRepository.getQueuedDownloads().firstOrNull()
+                if (next == null) {
+                    completeIdleWaiters()
+                    null
+                } else {
+                    scheduleDownload(next)
                 }
             }
+            if (job == null) {
+                if (wakeSignal.receiveCatching().isClosed) return
+                continue
+            }
+            job.start()
+            job.join()
             mutex.withLock {
-                activeChapterId = next.chapterId
-                activeJob = job
-            }
-            try {
-                job.join()
-            } finally {
-                mutex.withLock {
-                    if (activeJob === job) {
-                        activeJob = null
-                        activeChapterId = null
-                    }
-                }
+                if (active?.job === job) active = null
             }
         }
     }
 
-    private suspend fun notifyIdleIfDone() {
-        val toComplete = mutex.withLock {
-            val done = activeJob?.isActive != true &&
-                (_isPaused.value || downloadRepository.getQueuedDownloads().isEmpty())
-            if (done && idleWaiters.isNotEmpty()) {
-                idleWaiters.toList().also { idleWaiters.clear() }
-            } else {
-                emptyList()
+    private fun scheduleDownload(record: ChapterDownloadRecord): Job {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                executeDownload(record)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                downloadRepository.markFailed(record.chapterId, error.toSourceFailure())
             }
         }
-        toComplete.forEach { it.complete(Unit) }
+        active = ActiveDownload(record.chapterId, job)
+        return job
+    }
+
+    private fun completeIdleWaiters() {
+        idleWaiters.forEach { it.complete(Unit) }
+        idleWaiters.clear()
     }
 
     private suspend fun executeDownload(record: ChapterDownloadRecord) {
@@ -216,8 +225,8 @@ class ChapterDownloadManager(
         downloadRepository.updateProgress(
             chapterId = chapter.id,
             status = DownloadStatus.DOWNLOADING,
-            totalPages = chapter.pageCount,
-            downloadedPages = 0,
+            totalPages = record.totalPages.takeIf { it > 0 } ?: chapter.pageCount,
+            downloadedPages = record.downloadedPages,
         )
 
         val targetDir = chapterDir(media.sourceId, media.id, chapter.id)
@@ -237,16 +246,18 @@ class ChapterDownloadManager(
         }
 
         var totalBytes = 0L
+        val existingPages = cache.comicPages(targetDir)
+        var downloaded = existingPages.keys.count { it in pages.indices }
         downloadRepository.updateProgress(
             chapterId = chapter.id,
             status = DownloadStatus.DOWNLOADING,
             totalPages = pages.size,
-            downloadedPages = 0,
+            downloadedPages = downloaded,
         )
 
         val orderedPages = pages.sortedBy { it.index }
         orderedPages.forEachIndexed { idx, page ->
-            val existingFile = findExistingPageFile(targetDir, idx)
+            val existingFile = existingPages[idx]
             if (existingFile != null) {
                 totalBytes += fileSystem.metadata(existingFile).size ?: 0L
             } else {
@@ -254,33 +265,14 @@ class ChapterDownloadManager(
                     pluginManager.getSession(media.sourceId)
                         .resolveComicPage(page, attempt = 0, lastError = null)
                 }
-                val (rawBytes, mimeType) = decodeDataUriBytes(req.url) ?: run {
-                    val urls = (listOf(req.url) + req.fallbackUrls).distinct()
-                    networkClient.downloadBytesWithFallback(
-                        urls = urls,
-                        method = req.method,
-                        headers = req.headers,
-                    )
-                }
-                val finalBytes = ImageTransformPipeline.process(rawBytes, req.transforms)
-                val ext = detectExtension(finalBytes, mimeType, req.url)
-                val paddedIndex = idx.toString().padStart(4, '0')
-                val tmpPath = targetDir / "$paddedIndex.tmp"
-                val finalPath = targetDir / "$paddedIndex.$ext"
-
-                fileSystem.write(tmpPath) { write(finalBytes) }
-                fileSystem.atomicMove(tmpPath, finalPath)
-                totalBytes += finalBytes.size.toLong()
+                val path = cacheImage(req, targetDir, idx.toString().padStart(4, '0'))
+                totalBytes += fileSystem.metadata(path).size ?: 0L
+                downloaded++
+                downloadRepository.updateProgress(chapter.id, DownloadStatus.DOWNLOADING, pages.size, downloaded)
             }
-
-            downloadRepository.updateProgress(
-                chapterId = chapter.id,
-                status = DownloadStatus.DOWNLOADING,
-                totalPages = pages.size,
-                downloadedPages = idx + 1,
-            )
         }
 
+        existingPages.filterKeys { it >= pages.size }.values.forEach { fileSystem.delete(it) }
         downloadRepository.markCompleted(
             chapterId = chapter.id,
             totalPages = pages.size,
@@ -296,47 +288,52 @@ class ChapterDownloadManager(
         externalChapterId: String,
         targetDir: Path,
     ) {
-        val rawContent = recoveryUseCase {
+        val content = normalizeNovelContent(recoveryUseCase {
             pluginManager.getSession(sourceId).getNovelChapter(externalMediaId, externalChapterId)
-        }
+        })
+        val blocks = content.blocks.orEmpty()
+        val imageCount = blocks.count { it is NovelBlock.Image }
+        val totalParts = imageCount + 1
+        val existing = cache.novelImages(targetDir)
+        var downloaded = existing.keys.count { it in 0 until imageCount }
+        downloadRepository.updateProgress(chapterId, DownloadStatus.DOWNLOADING, totalParts, downloaded)
         var totalBytes = 0L
-        var imgCounter = 0
-        val rewrittenBlocks = rawContent.blocks?.map { block ->
-            if (block is NovelBlock.Image) {
-                val req = block.image
-                val (rawImgBytes, mime) = decodeDataUriBytes(req.url) ?: networkClient.downloadBytesWithFallback(
-                    urls = (listOf(req.url) + req.fallbackUrls).distinct(),
-                    method = req.method,
-                    headers = req.headers,
-                )
-                val finalImgBytes = ImageTransformPipeline.process(rawImgBytes, req.transforms)
-                val ext = detectExtension(finalImgBytes, mime, req.url)
-                val fileName = "img_${imgCounter.toString().padStart(3, '0')}.$ext"
-                imgCounter++
-                val tmpImg = targetDir / "$fileName.tmp"
-                val finalImg = targetDir / fileName
-                fileSystem.write(tmpImg) { write(finalImgBytes) }
-                fileSystem.atomicMove(tmpImg, finalImg)
-                totalBytes += finalImgBytes.size.toLong()
-                block.copy(image = req.copy(url = "file://${finalImg.toString().replace('\\', '/')}"))
-            } else {
-                block
+        var imageIndex = 0
+        val cachedBlocks = blocks.map { block ->
+            if (block !is NovelBlock.Image) return@map block
+            val index = imageIndex++
+            val file = existing[index] ?: cacheImage(
+                block.image, targetDir, "img_" + index.toString().padStart(3, '0'),
+            ).also {
+                downloaded++
+                downloadRepository.updateProgress(chapterId, DownloadStatus.DOWNLOADING, totalParts, downloaded)
             }
+            totalBytes += fileSystem.metadata(file).size ?: 0L
+            block.copy(image = ImageRequest(url = "file://${file.toString().replace('\\', '/')}"))
         }
-        val finalContent = rawContent.copy(blocks = rewrittenBlocks)
-        val jsonBytes = ContractJson.encodeToString(finalContent).encodeToByteArray()
-        val tmpJson = targetDir / "content.json.tmp"
-        val finalJson = targetDir / "content.json"
-        fileSystem.write(tmpJson) { write(jsonBytes) }
-        fileSystem.atomicMove(tmpJson, finalJson)
-        totalBytes += jsonBytes.size.toLong()
+        existing.filterKeys { it >= imageIndex }.values.forEach { fileSystem.delete(it) }
+        val json = ContractJson.encodeToString(content.copy(blocks = cachedBlocks)).encodeToByteArray()
+        writeAtomically(targetDir, "content.json", json)
+        downloadRepository.markCompleted(chapterId, totalParts, targetDir.toString(), totalBytes + json.size)
+    }
 
-        downloadRepository.markCompleted(
-            chapterId = chapterId,
-            totalPages = 1,
-            localDir = targetDir.toString(),
-            sizeBytes = totalBytes,
+    private suspend fun cacheImage(request: ImageRequest, directory: Path, basename: String): Path {
+        val (raw, mimeType) = decodeDataUriBytes(request.url) ?: networkClient.downloadBytesWithFallback(
+            urls = (listOf(request.url) + request.fallbackUrls).distinct(),
+            method = request.method,
+            headers = request.headers,
         )
+        val bytes = ImageTransformPipeline.process(raw, request.transforms)
+        check(bytes.isNotEmpty()) { "章节图片为空" }
+        return writeAtomically(directory, "$basename.${detectExtension(bytes, mimeType, request.url)}", bytes)
+    }
+
+    private fun writeAtomically(directory: Path, filename: String, bytes: ByteArray): Path {
+        val temporary = directory / "$filename.tmp"
+        val destination = directory / filename
+        fileSystem.write(temporary) { write(bytes) }
+        fileSystem.atomicMove(temporary, destination)
+        return destination
     }
 
     private fun chapterDir(sourceId: String, mediaId: String, chapterId: String): Path {
@@ -345,22 +342,6 @@ class ChapterDownloadManager(
 
     private fun sanitizeSegment(raw: String): String =
         raw.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "unknown" }
-
-    private fun findExistingPageFile(dir: Path, idx: Int): Path? {
-        val prefix = idx.toString().padStart(4, '0') + "."
-        if (!fileSystem.exists(dir)) return null
-        return fileSystem.list(dir).firstOrNull { path ->
-            path.name.startsWith(prefix) && !path.name.endsWith(".tmp")
-        }
-    }
-
-    private fun deleteDirectoryRecursively(path: Path) {
-        if (!fileSystem.exists(path)) return
-        try {
-            fileSystem.deleteRecursively(path, mustExist = false)
-        } catch (_: Throwable) {
-        }
-    }
 
     private fun detectExtension(bytes: ByteArray, mimeType: String?, url: String): String {
         if (bytes.size >= 12 &&

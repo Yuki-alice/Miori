@@ -2,7 +2,8 @@ package com.miori.feature.comic.local
 
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
-import kotlinx.coroutines.test.runTest
+import com.miori.core.storage.LocalFileAccessor
+import com.miori.core.storage.PlatformFileContext
 import java.io.File
 import java.nio.file.Files
 import java.util.zip.ZipEntry
@@ -10,6 +11,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
 
 class LocalComicScannerTest {
 
@@ -58,7 +60,8 @@ class LocalComicScannerTest {
                 zos.closeEntry()
             }
 
-            val accessor = LocalFileAccessor(PlatformFileContext())
+            val fileContext = PlatformFileContext()
+            val accessor = ComicFileAccessor(fileContext)
             val scanned = accessor.scanRoot(root.absolutePath)
             assertEquals(2, scanned.size)
 
@@ -89,7 +92,7 @@ class LocalComicScannerTest {
             val entries = cbzPages.filterIsInstance<LocalComicPageSource.ZipEntryPage>().map { it.entryName }
             assertEquals(listOf("2.png", "10.png"), entries)
 
-            val readBytes = accessor.readZipEntryBytes(cbzFile.canonicalPath, "2.png")
+            val readBytes = LocalFileAccessor(fileContext).readZipEntryBytes(cbzFile.canonicalPath, "2.png")
             assertEquals(listOf<Byte>(2, 4), readBytes.toList())
 
             val singleComic = scanned.first { it.title == "星海短篇集" }

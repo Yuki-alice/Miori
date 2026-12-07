@@ -43,8 +43,10 @@ import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.UpdateTimelineRecord
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaType
+import com.miori.core.model.SourceFailure
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.components.message
 import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.feature.comic.local.LocalComicPageSource
 import kotlinx.datetime.DateTimeUnit
@@ -73,6 +75,7 @@ fun UpdatesScreen(
     onAction: (UpdatesAction) -> Unit,
     onReadChapter: (mediaId: String, chapterId: String, mediaType: MediaType) -> Unit,
     onOpenDetail: (mediaId: String) -> Unit,
+    onSignIn: ((ChapterDownloadRecord) -> Unit)? = null,
 ) {
     val grouped = remember(state.entries) {
         val tz = TimeZone.currentSystemDefault()
@@ -253,6 +256,7 @@ fun UpdatesScreen(
                 onTogglePause = { onAction(UpdatesAction.TogglePauseQueue) },
                 onCancelOrDelete = { chapterId -> onAction(UpdatesAction.CancelDownload(chapterId)) },
                 onRetry = { mediaId, chapterId -> onAction(UpdatesAction.DownloadChapter(mediaId, chapterId)) },
+                onSignIn = onSignIn,
                 onClearAll = { onAction(UpdatesAction.ClearAllDownloads) },
                 onDismiss = { onAction(UpdatesAction.SetQueueSheetVisible(false)) },
             )
@@ -353,6 +357,7 @@ private fun DownloadQueueModal(
     onTogglePause: () -> Unit,
     onCancelOrDelete: (chapterId: String) -> Unit,
     onRetry: (mediaId: String, chapterId: String) -> Unit,
+    onSignIn: ((ChapterDownloadRecord) -> Unit)?,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -441,10 +446,13 @@ private fun DownloadQueueModal(
                                     )
                                     val statusText = when (item.status) {
                                         DownloadStatus.QUEUED -> "等待下载..."
-                                        DownloadStatus.DOWNLOADING -> "下载中 ${item.downloadedPages}/${item.totalPages.coerceAtLeast(1)} 页"
+                                        DownloadStatus.DOWNLOADING -> {
+                                            val unit = if (item.mediaType == MediaType.NOVEL) "项" else "页"
+                                            "下载中 ${item.downloadedPages}/${item.totalPages.coerceAtLeast(1)} $unit"
+                                        }
                                         DownloadStatus.PAUSED -> "已暂停"
                                         DownloadStatus.COMPLETED -> "已完成 · ${formatBytes(item.sizeBytes)}"
-                                        DownloadStatus.FAILED -> "失败：${item.errorMessage.orEmpty()}"
+                                        DownloadStatus.FAILED -> (item.failure ?: SourceFailure.UNEXPECTED).message()
                                     }
                                     Text(
                                         text = statusText,
@@ -458,9 +466,12 @@ private fun DownloadQueueModal(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     if (item.status == DownloadStatus.FAILED) {
+                                        val signIn = onSignIn.takeIf { item.failure == SourceFailure.SIGN_IN_REQUIRED }
                                         TextButton(
-                                            text = "重试",
-                                            onClick = { onRetry(item.mediaId, item.chapterId) },
+                                            text = if (signIn != null) "重新登录" else "重试",
+                                            onClick = {
+                                                if (signIn != null) signIn(item) else onRetry(item.mediaId, item.chapterId)
+                                            },
                                         )
                                     }
                                     TextButton(
