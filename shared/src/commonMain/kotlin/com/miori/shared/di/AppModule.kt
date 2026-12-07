@@ -135,6 +135,7 @@ fun sharedAppModule(
             downloadRepository = get(),
             localNovelImporter = getOrNull(),
             pluginRepository = getOrNull(),
+            downloadManager = getOrNull(),
         )
     }
     viewModelOf(::UpdatesViewModel)

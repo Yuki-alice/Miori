@@ -20,6 +20,7 @@ import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaType
 import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.feature.comic.local.ScanLocalLibraryUseCase
+import com.miori.shared.download.ChapterDownloadManager
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -65,6 +66,9 @@ data class LibraryUiState(
     val manualPathInput: String = "",
     val showCategoryManager: Boolean = false,
     val contextMenuMedia: LibraryMediaRecord? = null,
+    val selectedMediaIds: Set<String> = emptySet(),
+    val isSelecting: Boolean = false,
+    val showBatchCategoryDialog: Boolean = false,
     val cardStyle: LibraryCardStyle = LibraryCardStyle.OUTSIDE_TITLE,
     val sortBy: LibrarySortBy = LibrarySortBy.LAST_READ,
     val sortAscending: Boolean = false,
@@ -83,6 +87,9 @@ data class LibraryUiState(
             statusFilter,
             sourceFilter,
         ).size
+
+    val isMultiSelectActive: Boolean
+        get() = isSelecting || selectedMediaIds.isNotEmpty()
 }
 
 sealed interface LibraryAction {
@@ -116,6 +123,16 @@ sealed interface LibraryAction {
     data object ResetLibraryFilters : LibraryAction
     data class SetContextMenuMedia(val media: LibraryMediaRecord?) : LibraryAction
     data class MarkAllChaptersRead(val mediaId: String, val isRead: Boolean) : LibraryAction
+    data class StartMultiSelect(val initialMediaId: String? = null) : LibraryAction
+    data class ToggleMediaSelection(val mediaId: String) : LibraryAction
+    data object SelectAllVisible : LibraryAction
+    data object ClearSelection : LibraryAction
+    data class SetBatchCategoryDialogVisible(val visible: Boolean) : LibraryAction
+    data class AssignBatchCategory(val categoryId: String) : LibraryAction
+    data class CreateAndAssignBatchCategory(val name: String) : LibraryAction
+    data class MarkSelectedRead(val isRead: Boolean) : LibraryAction
+    data object DownloadSelectedUnread : LibraryAction
+    data object RemoveSelectedFromLibrary : LibraryAction
 }
 
 sealed interface LibraryEffect {
@@ -129,6 +146,7 @@ class LibraryViewModel(
     downloadRepository: DownloadRepository? = null,
     private val localNovelImporter: LocalNovelImporter? = null,
     pluginRepository: PluginRepository? = null,
+    private val downloadManager: ChapterDownloadManager? = null,
 ) : ViewModel() {
 
     private val localControl = MutableStateFlow(LibraryControlState())
@@ -232,6 +250,8 @@ class LibraryViewModel(
             afterSearch.sortedWith(comparator.reversed())
         }
 
+        val mediaIds = media.map { it.id }.toSet()
+
         LibraryUiState(
             items = sorted,
             cachedCountsByMediaId = cachedCounts,
@@ -254,6 +274,9 @@ class LibraryViewModel(
             manualPathInput = ctrl.manualPathInput,
             showCategoryManager = ctrl.showCategoryManager,
             contextMenuMedia = ctrl.contextMenuMedia,
+            selectedMediaIds = ctrl.selectedMediaIds.intersect(mediaIds),
+            isSelecting = ctrl.isSelecting,
+            showBatchCategoryDialog = ctrl.showBatchCategoryDialog,
             cardStyle = settings.libraryCardStyle,
             sortBy = settings.librarySortBy,
             sortAscending = settings.librarySortAscending,
@@ -421,6 +444,125 @@ class LibraryViewModel(
                     )
                 }
             }
+            is LibraryAction.StartMultiSelect -> {
+                localControl.update { current ->
+                    current.copy(
+                        contextMenuMedia = null,
+                        isSelecting = true,
+                        selectedMediaIds = if (action.initialMediaId != null) {
+                            current.selectedMediaIds + action.initialMediaId
+                        } else {
+                            current.selectedMediaIds
+                        },
+                    )
+                }
+            }
+            is LibraryAction.ToggleMediaSelection -> {
+                localControl.update { current ->
+                    val next = current.selectedMediaIds.toMutableSet().apply {
+                        if (!add(action.mediaId)) remove(action.mediaId)
+                    }
+                    current.copy(
+                        selectedMediaIds = next,
+                        isSelecting = next.isNotEmpty(),
+                    )
+                }
+            }
+            LibraryAction.SelectAllVisible -> {
+                val visibleIds = state.value.items.map { it.id }.toSet()
+                localControl.update { it.copy(selectedMediaIds = visibleIds, isSelecting = visibleIds.isNotEmpty()) }
+            }
+            LibraryAction.ClearSelection -> {
+                localControl.update { it.clearSelection() }
+            }
+            is LibraryAction.SetBatchCategoryDialogVisible -> {
+                localControl.update { it.copy(showBatchCategoryDialog = action.visible) }
+            }
+            is LibraryAction.AssignBatchCategory -> {
+                val selectedIds = state.value.selectedMediaIds.toList()
+                val currentMap = state.value.mediaCategoryMap
+                if (selectedIds.isEmpty()) return
+                localControl.update { it.copy(showBatchCategoryDialog = false).clearSelection() }
+                viewModelScope.launch {
+                    selectedIds.forEach { mediaId ->
+                        val existing = currentMap[mediaId] ?: emptySet()
+                        libraryRepository.setMediaCategories(mediaId, existing + action.categoryId)
+                    }
+                    _effects.trySend(LibraryEffect.ShowMessage("已将 ${selectedIds.size} 部作品加入分类"))
+                }
+            }
+            is LibraryAction.CreateAndAssignBatchCategory -> {
+                val selectedIds = state.value.selectedMediaIds.toList()
+                val currentMap = state.value.mediaCategoryMap
+                val name = action.name.trim()
+                if (selectedIds.isEmpty() || name.isEmpty()) return
+                localControl.update { it.copy(showBatchCategoryDialog = false).clearSelection() }
+                viewModelScope.launch {
+                    val created = libraryRepository.createCategory(name)
+                    if (created != null) {
+                        selectedIds.forEach { mediaId ->
+                            val existing = currentMap[mediaId] ?: emptySet()
+                            libraryRepository.setMediaCategories(mediaId, existing + created.id)
+                        }
+                        _effects.trySend(LibraryEffect.ShowMessage("已新建分类「${created.name}」并加入 ${selectedIds.size} 部作品"))
+                    }
+                }
+            }
+            is LibraryAction.MarkSelectedRead -> {
+                val selectedIds = state.value.selectedMediaIds.toList()
+                if (selectedIds.isEmpty()) return
+                localControl.update { it.clearSelection() }
+                viewModelScope.launch {
+                    selectedIds.forEach { mediaId ->
+                        val chapters = libraryRepository.getChapters(mediaId)
+                        if (chapters.isNotEmpty()) {
+                            libraryRepository.setChaptersRead(chapters.map { it.id }, action.isRead)
+                        }
+                    }
+                    _effects.trySend(
+                        LibraryEffect.ShowMessage(
+                            if (action.isRead) "已将 ${selectedIds.size} 部作品标为已读" else "已将 ${selectedIds.size} 部作品重置为未读",
+                        ),
+                    )
+                }
+            }
+            LibraryAction.DownloadSelectedUnread -> {
+                val dm = downloadManager ?: run {
+                    _effects.trySend(LibraryEffect.ShowMessage("下载器未就绪"))
+                    return
+                }
+                val selectedItems = state.value.items.filter { it.id in state.value.selectedMediaIds }
+                if (selectedItems.isEmpty()) return
+                localControl.update { it.clearSelection() }
+                viewModelScope.launch {
+                    var enqueuedCount = 0
+                    selectedItems.filter { it.sourceId != "local" }.forEach { media ->
+                        val unreadIds = libraryRepository.getChapters(media.id)
+                            .filter { !it.isRead }
+                            .map { it.id }
+                        if (unreadIds.isNotEmpty()) {
+                            dm.enqueueChapters(media.id, unreadIds)
+                            enqueuedCount += unreadIds.size
+                        }
+                    }
+                    _effects.trySend(
+                        LibraryEffect.ShowMessage(
+                            if (enqueuedCount > 0) "已将 $enqueuedCount 个未读章节加入下载队列" else "所选作品暂无可缓存的在线未读章节",
+                        ),
+                    )
+                }
+            }
+            LibraryAction.RemoveSelectedFromLibrary -> {
+                val selectedIds = state.value.selectedMediaIds.toList()
+                if (selectedIds.isEmpty()) return
+                localControl.update { it.clearSelection() }
+                viewModelScope.launch {
+                    selectedIds.forEach { mediaId ->
+                        libraryRepository.setInLibrary(mediaId, false)
+                    }
+                    _effects.trySend(LibraryEffect.ShowMessage("已将 ${selectedIds.size} 部作品移出书架"))
+                }
+            }
         }
     }
 
@@ -488,6 +630,15 @@ class LibraryViewModel(
         val showAddPathDialog: Boolean = false,
         val manualPathInput: String = "",
         val showCategoryManager: Boolean = false,
+        val showBatchCategoryDialog: Boolean = false,
         val contextMenuMedia: LibraryMediaRecord? = null,
-    )
+        val selectedMediaIds: Set<String> = emptySet(),
+        val isSelecting: Boolean = false,
+    ) {
+        fun clearSelection(): LibraryControlState = copy(
+            selectedMediaIds = emptySet(),
+            isSelecting = false,
+            showBatchCategoryDialog = false,
+        )
+    }
 }

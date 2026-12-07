@@ -35,6 +35,7 @@ import com.miori.shared.ui.LibraryMediaCard
 import com.miori.shared.updates.UpdatesScreen
 import com.miori.shared.updates.UpdatesUiState
 import kotlinx.coroutines.flow.emptyFlow
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
@@ -119,15 +120,17 @@ private fun LibraryFilterSheetAmoledPreview() {
         surfaceVariant = Color(0xFF181A1F),
     )
     MiuixTheme(colors = amoled) {
-        LibraryFilterSheet(
-            state = LibraryUiState(
-                items = sampleMediaList(),
-                unreadOnly = true,
-                cardStyle = LibraryCardStyle.OVERLAY_TITLE,
-            ),
-            onAction = {},
-            onDismiss = {},
-        )
+        Scaffold {
+            LibraryFilterSheet(
+                state = LibraryUiState(
+                    items = sampleMediaList(),
+                    unreadOnly = true,
+                    cardStyle = LibraryCardStyle.OVERLAY_TITLE,
+                ),
+                onAction = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 
