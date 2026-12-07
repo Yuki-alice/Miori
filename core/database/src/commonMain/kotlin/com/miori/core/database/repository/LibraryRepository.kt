@@ -578,27 +578,31 @@ class LibraryRepository(
     suspend fun saveReaderPreferences(
         scopeId: String,
         prefs: ReaderPreferences,
-    ) = withContext(ioDispatcher) {
-        queries.upsertPreference(
-            scope_id = scopeId,
-            reading_mode = prefs.readingMode.name,
-            scale_type = prefs.scaleType.name,
-            background_theme = prefs.background.name,
-            tap_zone_mode = prefs.tapZoneMode.name,
-            show_page_number = if (prefs.showPageNumber) 1L else 0L,
-            webtoon_padding_dp = prefs.webtoonPaddingDp.toLong(),
-            preload_pages = prefs.preloadPages.toLong(),
-            keep_screen_on = if (prefs.keepScreenOn) 1L else 0L,
-            double_page_mode = if (prefs.doublePageMode) 1L else 0L,
-            auto_crop_borders = if (prefs.autoCropBorders) 1L else 0L,
-            volume_key_paging = if (prefs.volumeKeyPaging) 1L else 0L,
-            brightness_dim = prefs.brightnessDim.toDouble(),
-        )
+    ) = progressWrites.withLock {
+        withContext(ioDispatcher) {
+            queries.upsertPreference(
+                scope_id = scopeId,
+                reading_mode = prefs.readingMode.name,
+                scale_type = prefs.scaleType.name,
+                background_theme = prefs.background.name,
+                tap_zone_mode = prefs.tapZoneMode.name,
+                show_page_number = if (prefs.showPageNumber) 1L else 0L,
+                webtoon_padding_dp = prefs.webtoonPaddingDp.toLong(),
+                preload_pages = prefs.preloadPages.toLong(),
+                keep_screen_on = if (prefs.keepScreenOn) 1L else 0L,
+                double_page_mode = if (prefs.doublePageMode) 1L else 0L,
+                auto_crop_borders = if (prefs.autoCropBorders) 1L else 0L,
+                volume_key_paging = if (prefs.volumeKeyPaging) 1L else 0L,
+                brightness_dim = prefs.brightnessDim.toDouble(),
+            )
+        }
     }
 
-    suspend fun clearPerComicPreferences(mediaId: String) = withContext(ioDispatcher) {
-        if (mediaId != ReaderPreferences.GLOBAL_SCOPE_ID) {
-            queries.deletePreferenceByScope(mediaId)
+    suspend fun clearPerComicPreferences(mediaId: String) = progressWrites.withLock {
+        withContext(ioDispatcher) {
+            if (mediaId != ReaderPreferences.GLOBAL_SCOPE_ID) {
+                queries.deletePreferenceByScope(mediaId)
+            }
         }
     }
 
@@ -634,22 +638,26 @@ class LibraryRepository(
     suspend fun saveNovelPreferences(
         scopeId: String,
         prefs: NovelPreferences,
-    ) = withContext(ioDispatcher) {
-        queries.upsertNovelPreference(
-            scope_id = scopeId,
-            reading_mode = prefs.readingMode.name,
-            font_size_sp = prefs.fontSizeSp.toLong(),
-            line_height_mult = prefs.lineHeightMultiplier.toDouble(),
-            paragraph_spacing_dp = prefs.paragraphSpacingDp.toLong(),
-            padding_horizontal_dp = prefs.paddingHorizontalDp.toLong(),
-            first_line_indent = if (prefs.firstLineIndent) 1L else 0L,
-            theme = prefs.theme.name,
-        )
+    ) = progressWrites.withLock {
+        withContext(ioDispatcher) {
+            queries.upsertNovelPreference(
+                scope_id = scopeId,
+                reading_mode = prefs.readingMode.name,
+                font_size_sp = prefs.fontSizeSp.toLong(),
+                line_height_mult = prefs.lineHeightMultiplier.toDouble(),
+                paragraph_spacing_dp = prefs.paragraphSpacingDp.toLong(),
+                padding_horizontal_dp = prefs.paddingHorizontalDp.toLong(),
+                first_line_indent = if (prefs.firstLineIndent) 1L else 0L,
+                theme = prefs.theme.name,
+            )
+        }
     }
 
-    suspend fun clearPerBookNovelPreferences(mediaId: String) = withContext(ioDispatcher) {
-        if (mediaId != NovelPreferences.GLOBAL_SCOPE_ID) {
-            queries.deleteNovelPreferenceByScope(mediaId)
+    suspend fun clearPerBookNovelPreferences(mediaId: String) = progressWrites.withLock {
+        withContext(ioDispatcher) {
+            if (mediaId != NovelPreferences.GLOBAL_SCOPE_ID) {
+                queries.deleteNovelPreferenceByScope(mediaId)
+            }
         }
     }
 
