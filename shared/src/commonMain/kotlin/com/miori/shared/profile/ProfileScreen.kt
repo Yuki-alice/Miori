@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +30,7 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
+import com.miori.shared.stats.ReadingMetrics
 import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -44,7 +44,6 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.ContactsBook
 import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.icon.extended.Folder
 import top.yukonga.miuix.kmp.icon.extended.ListView
@@ -329,64 +328,15 @@ private fun ReadingOverviewCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                OverviewMetric(
-                    label = "今日阅读",
-                    value = formatReadingDuration(todaySeconds),
-                    modifier = Modifier.weight(1f),
-                )
-                OverviewMetric(
-                    label = "累计阅读",
-                    value = formatReadingDuration(overview.totalReadingSecondsAllTime),
-                    modifier = Modifier.weight(1f),
-                )
-                OverviewMetric(
-                    label = "书架藏书",
-                    value = "${overview.totalLibraryMedia} 部",
-                    modifier = Modifier.weight(1f),
-                )
-                OverviewMetric(
-                    label = "已读章节",
-                    value = "${overview.totalReadChapters} 话",
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverviewMetric(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            modifier = Modifier.height(26.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = value,
-                style = MiuixTheme.textStyles.headline2,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
+            ReadingMetrics(
+                metrics = listOf(
+                    "今日阅读" to formatReadingDuration(todaySeconds),
+                    "累计阅读" to formatReadingDuration(overview.totalReadingSecondsAllTime),
+                    "书架藏书" to "${overview.totalLibraryMedia} 部",
+                    "已读章节" to "${overview.totalReadChapters} 话",
+                ),
             )
         }
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-        )
     }
 }
 

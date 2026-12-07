@@ -122,7 +122,13 @@ fun HistoryScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${record.chapterTitle} · 第 ${record.lastPage + 1}/${record.totalPages.coerceAtLeast(1)} 页",
+                                    text = if (record.mediaType == MediaType.NOVEL) {
+                                        val progress = (record.lastPage.toLong() * 100 / (record.totalPages - 1).coerceAtLeast(1))
+                                            .coerceIn(0, 100)
+                                        "${record.chapterTitle} · $progress%"
+                                    } else {
+                                        "${record.chapterTitle} · 第 ${record.lastPage + 1}/${record.totalPages.coerceAtLeast(1)} 页"
+                                    },
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     maxLines = 1,

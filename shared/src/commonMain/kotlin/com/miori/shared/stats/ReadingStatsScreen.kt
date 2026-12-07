@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -96,31 +97,14 @@ fun ReadingStatsScreen(
                             style = MiuixTheme.textStyles.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            StatsKpiItem(
-                                label = "${state.selectedPeriod.label}时长",
-                                value = formatReadingDuration(state.periodStats.totalSeconds),
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatsKpiItem(
-                                label = "活跃天数",
-                                value = "${state.periodStats.activeDays} 天",
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatsKpiItem(
-                                label = "累计总时长",
-                                value = formatReadingDuration(state.overview.totalReadingSecondsAllTime),
-                                modifier = Modifier.weight(1f),
-                            )
-                            StatsKpiItem(
-                                label = "已读章节",
-                                value = "${state.overview.totalReadChapters}/${state.overview.totalChapters}",
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        ReadingMetrics(
+                            metrics = listOf(
+                                "${state.selectedPeriod.label}时长" to formatReadingDuration(state.periodStats.totalSeconds),
+                                "活跃天数" to "${state.periodStats.activeDays} 天",
+                                "累计总时长" to formatReadingDuration(state.overview.totalReadingSecondsAllTime),
+                                "已读章节" to "${state.overview.totalReadChapters}/${state.overview.totalChapters}",
+                            ),
+                        )
                     }
                 }
             }
@@ -212,42 +196,11 @@ fun ReadingStatsScreen(
 }
 
 @Composable
-private fun StatsKpiItem(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Box(
-            modifier = Modifier.height(26.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = value,
-                style = MiuixTheme.textStyles.headline2,
-                fontWeight = FontWeight.SemiBold,
-                color = MiuixTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
-    val hasAnyData = remember(bars) { bars.any { it.durationSeconds > 0L } }
-    val maxSeconds = remember(bars) { bars.maxOfOrNull { it.durationSeconds }?.coerceAtLeast(60L) ?: 60L }
-    val showEveryNth = if (bars.size > 10) 5 else 1
+    val peakSeconds = remember(bars) { bars.maxOf { it.durationSeconds } }
+    val maxSeconds = peakSeconds.coerceAtLeast(60L)
+    val labelInterval = if (bars.size > 10) 5 else 1
+    val barHeight = 112.dp
 
     Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -262,79 +215,73 @@ private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "峰值 ${formatReadingDuration(bars.maxOfOrNull { it.durationSeconds } ?: 0L)}",
+                    text = "峰值 ${formatReadingDuration(peakSeconds)}",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(112.dp),
-            ) {
+            Box {
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(if (bars.size > 14) 3.dp else 8.dp),
-                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    bars.forEach { bar ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.BottomCenter,
+                    bars.forEachIndexed { index, bar ->
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            val barModifier = if (bar.durationSeconds > 0L) {
-                                val fraction = (bar.durationSeconds.toFloat() / maxSeconds.toFloat()).coerceIn(0.08f, 1f)
-                                Modifier
-                                    .fillMaxWidth()
-                                    .fillMaxHeight(fraction)
-                            } else {
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                            }
                             Box(
-                                modifier = barModifier
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
-                                    .background(
-                                        if (bar.durationSeconds > 0L) {
-                                            MiuixTheme.colorScheme.primary
-                                        } else {
-                                            MiuixTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                        },
-                                    ),
-                            )
+                                modifier = Modifier.fillMaxWidth().height(barHeight),
+                                contentAlignment = Alignment.BottomCenter,
+                            ) {
+                                val hasReading = bar.durationSeconds > 0L
+                                val height = if (hasReading) {
+                                    barHeight * (bar.durationSeconds.toFloat() / maxSeconds).coerceIn(0.08f, 1f)
+                                } else {
+                                    4.dp
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(height)
+                                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                        .background(
+                                            if (hasReading) MiuixTheme.colorScheme.primary
+                                            else MiuixTheme.colorScheme.outline,
+                                        ),
+                                )
+                            }
+                            val isEdge = index == 0 || index == bars.lastIndex
+                            if (isEdge || (index % labelInterval == 0 && bars.lastIndex - index >= labelInterval)) {
+                                val alignment = when {
+                                    labelInterval > 1 && index == 0 -> Alignment.Start
+                                    labelInterval > 1 && index == bars.lastIndex -> Alignment.End
+                                    else -> Alignment.CenterHorizontally
+                                }
+                                Text(
+                                    text = bar.shortLabel,
+                                    fontSize = 10.sp,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    maxLines = 1,
+                                    // Monthly labels can extend beyond their individual bar as most bars have no label.
+                                    modifier = Modifier.fillMaxWidth().wrapContentWidth(alignment, unbounded = true),
+                                )
+                            }
                         }
                     }
                 }
-                if (!hasAnyData) {
-                    Text(
-                        text = "该周期暂无阅读时长",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                bars.forEachIndexed { idx, bar ->
-                    val label = if (idx == 0 || idx == bars.lastIndex || idx % showEveryNth == 0) {
-                        bar.shortLabel
-                    } else {
-                        ""
+                if (peakSeconds == 0L) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(barHeight),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "该周期暂无阅读时长",
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        )
                     }
-                    Text(
-                        text = label,
-                        fontSize = 10.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                    )
                 }
             }
         }
