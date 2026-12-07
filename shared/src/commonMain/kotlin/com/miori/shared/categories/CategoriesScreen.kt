@@ -31,6 +31,7 @@ import com.miori.shared.library.LibraryAction
 import com.miori.shared.library.LibraryUiState
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -41,6 +42,7 @@ fun CategoriesScreen(
     libraryState: LibraryUiState,
     contentPadding: PaddingValues,
     onAction: (LibraryAction) -> Unit,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     var newCategoryName by remember { mutableStateOf("") }
     var editingId by remember { mutableStateOf<String?>(null) }
@@ -67,7 +69,7 @@ fun CategoriesScreen(
             modifier = Modifier
                 .widthIn(max = 960.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -111,8 +113,8 @@ fun CategoriesScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                     AppEmptyState(
                         title = "暂无自定义分类",
-                        description = "在上方创建分组后，可在书架顶部横向切换分类，或在作品详情页分配所属分组。",
-                        icon = AppIcons.ListView,
+                        description = "在上方新建分类后，可在书架顶部横向切换，或在作品详情页分配所属分组。",
+                        icon = AppIcons.Tags,
                     )
                 }
             } else {

@@ -92,13 +92,13 @@ fun ExploreScreen(
                     actions = {
                         IconButton(onClick = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) }) {
                             Icon(
-                                imageVector = AppIcons.Tune,
-                                contentDescription = "订阅管理",
+                                imageVector = AppIcons.Channels,
+                                contentDescription = "频道管理",
                             )
                         }
                         IconButton(onClick = onOpenPluginRepos) {
                             Icon(
-                                imageVector = AppIcons.Download,
+                                imageVector = AppIcons.Store,
                                 contentDescription = "插件仓库",
                             )
                         }
@@ -138,8 +138,8 @@ fun ExploreScreen(
                             state.visiblePlugins.isEmpty() -> item {
                                 AppEmptyState(
                                     title = "暂未安装可用图源",
-                                    description = "前往插件仓库安装或启用源插件后，即可在此订阅频道预览。",
-                                    icon = AppIcons.Download,
+                                    description = "前往插件仓库安装并启用图源后，即可在此订阅和浏览频道内容。",
+                                    icon = AppIcons.Store,
                                     actionLabel = "打开插件仓库",
                                     onAction = onOpenPluginRepos,
                                 )
@@ -148,8 +148,8 @@ fun ExploreScreen(
                             state.shelves.isEmpty() -> item {
                                 AppEmptyState(
                                     title = "暂无订阅频道",
-                                    description = "点击右上角调节按钮，选择要展示在探索页的图源频道。",
-                                    icon = AppIcons.Tune,
+                                    description = "点击右上角频道管理按钮，选择要在探索页显示的图源频道。",
+                                    icon = AppIcons.Channels,
                                     actionLabel = "管理订阅频道",
                                     onAction = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) },
                                 )

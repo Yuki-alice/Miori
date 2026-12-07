@@ -438,8 +438,8 @@ private fun LibraryEmptyView(
     } else {
         AppEmptyState(
             title = "书架还是空的",
-            description = "点击左上角导入本地漫画目录或 EPUB/TXT 小说，也可从探索页收藏在线作品。",
-            icon = AppIcons.ContactsBook,
+            description = "点击左上角导入本地漫画目录或 EPUB/TXT 小说，也可在探索页将在线作品加入书架。",
+            icon = AppIcons.Book,
             actionLabel = "导入本地作品",
             onAction = onImport,
         )
@@ -500,12 +500,12 @@ private fun ImportSourceModal(
                     )
                     ArrowPreference(
                         title = "导入本地小说",
-                        summary = "支持 .epub 与 .txt 格式文档解析分章",
+                        summary = "导入 EPUB 或 TXT 格式小说",
                         onClick = onImportNovel,
                     )
                     ArrowPreference(
-                        title = "手动输入目录或文件路径",
-                        summary = "直接粘贴路径完成快速索引或导入",
+                        title = "手动输入路径",
+                        summary = "输入本地文件夹或小说路径直接导入",
                         onClick = onOpenManualPath,
                     )
                 }
@@ -579,12 +579,12 @@ fun LibraryFilterSheet(
 
                     SmallTitle(text = "筛选")
                     FilterToggleRow(
-                        label = "仅看包含未读章节",
+                        label = "仅看未读",
                         checked = state.unreadOnly,
                         onCheckedChange = { onAction(LibraryAction.SetUnreadOnly(it)) },
                     )
                     FilterToggleRow(
-                        label = "仅看已离线缓存/本地作品",
+                        label = "仅看已缓存/本地",
                         checked = state.downloadedOnly,
                         onCheckedChange = { onAction(LibraryAction.SetDownloadedOnly(it)) },
                     )
@@ -692,12 +692,12 @@ fun LibraryFilterSheet(
 
                     SmallTitle(text = "附加信息显示")
                     FilterToggleRow(
-                        label = "左上未读章节数",
+                        label = "左上角未读数",
                         checked = state.badgeFlags.showUnread,
                         onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("unread", it)) },
                     )
                     FilterToggleRow(
-                        label = "右上来源图标",
+                        label = "右上角来源图标",
                         checked = state.badgeFlags.showSourceIcon,
                         onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("sourceIcon", it)) },
                     )
@@ -712,12 +712,12 @@ fun LibraryFilterSheet(
                         onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("readProgress", it)) },
                     )
                     FilterToggleRow(
-                        label = "离线缓存章数角标",
+                        label = "已缓存章数角标",
                         checked = state.badgeFlags.showCached,
                         onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("cached", it)) },
                     )
                     FilterToggleRow(
-                        label = "媒体类型标签 (小说)",
+                        label = "类型角标",
                         checked = state.badgeFlags.showMediaType,
                         onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("mediaType", it)) },
                     )

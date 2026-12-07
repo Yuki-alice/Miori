@@ -52,6 +52,7 @@ import com.miori.shared.updates.UpdatesUiState
 import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -71,6 +72,7 @@ fun DownloadsScreen(
     onOpenDetail: (mediaId: String) -> Unit,
     onClearAll: () -> Unit,
     onSignIn: ((ChapterDownloadRecord) -> Unit)? = null,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DownloadTab.QUEUE) }
     DownloadsContent(
@@ -83,6 +85,7 @@ fun DownloadsScreen(
         onOpenDetail = onOpenDetail,
         onClearAll = onClearAll,
         onSignIn = onSignIn,
+        scrollBehavior = scrollBehavior,
     )
 }
 
@@ -97,6 +100,7 @@ internal fun DownloadsContent(
     onOpenDetail: (mediaId: String) -> Unit,
     onClearAll: () -> Unit,
     onSignIn: ((ChapterDownloadRecord) -> Unit)? = null,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     val (completedTasks, queueTasks) = remember(updatesState.downloads) {
         updatesState.downloads.partition { it.status == DownloadStatus.COMPLETED }
@@ -135,7 +139,7 @@ internal fun DownloadsContent(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(listColumns),
                 state = if (isQueueTab) queueGridState else completedGridState,
-                modifier = Modifier.weight(1f).fillMaxWidth().appVerticalScroll(),
+                modifier = Modifier.weight(1f).fillMaxWidth().appVerticalScroll(scrollBehavior),
                 overscrollEffect = null,
                 contentPadding = PaddingValues(top = 12.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

@@ -55,6 +55,9 @@ import com.miori.shared.updates.UpdatesUiState
 import kotlinx.coroutines.flow.Flow
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -141,6 +144,7 @@ internal fun ShellDestinationContent(
                 },
                 availableSources = visibleSources,
                 isCurrentChannelSubscribed = isChannelSubscribed,
+                useCompactBar = useRail,
                 blurStyle = settings.topBarBlurStyle,
                 onSwitchSource = { nextSourceId ->
                     onShellAction(AppShellAction.ReplaceSourceBrowse(nextSourceId))
@@ -158,7 +162,7 @@ internal fun ShellDestinationContent(
                     onBrowseHubAction(BrowseHubAction.UpdateGlobalQuery(route.initialQuery))
                 }
             }
-            ShellSubPage("全局搜索", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("全局搜索", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 BrowseHubScreen(
                     state = browseHubState,
                     contentPadding = pagePadding,
@@ -174,6 +178,7 @@ internal fun ShellDestinationContent(
                         onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
                     },
                     displayMode = BrowseHubDisplayMode.SEARCH_ONLY,
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
@@ -184,7 +189,7 @@ internal fun ShellDestinationContent(
                     onBrowseHubAction(BrowseHubAction.SelectTab(BrowseHubTab.SOURCES))
                 }
             }
-            ShellSubPage("插件与仓库", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("插件与仓库", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 BrowseHubScreen(
                     state = browseHubState,
                     contentPadding = pagePadding,
@@ -200,6 +205,7 @@ internal fun ShellDestinationContent(
                         onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
                     },
                     displayMode = BrowseHubDisplayMode.PLUGINS_AND_REPOS,
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
@@ -207,7 +213,7 @@ internal fun ShellDestinationContent(
         ShellRoute.ReadingStats -> {
             val statsVm: ReadingStatsViewModel = koinViewModel()
             val statsState by statsVm.state.collectAsStateWithLifecycle()
-            ShellSubPage("阅读统计", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("阅读统计", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 ReadingStatsScreen(
                     state = statsState,
                     contentPadding = pagePadding,
@@ -215,12 +221,13 @@ internal fun ShellDestinationContent(
                     onOpenDetail = { mediaId ->
                         onShellAction(AppShellAction.OpenComicDetail(mediaId))
                     },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.History -> {
-            ShellSubPage("观看历史", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("阅读历史", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 HistoryScreen(
                     history = shellState.history,
                     contentPadding = pagePadding,
@@ -238,12 +245,13 @@ internal fun ShellDestinationContent(
                         onShellAction(AppShellAction.RemoveHistory(mediaId))
                     },
                     onClearAll = { onShellAction(AppShellAction.ClearHistory) },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.Updates -> {
-            ShellSubPage("追更动态", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("追更动态", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 UpdatesScreen(
                     state = updatesState,
                     contentPadding = pagePadding,
@@ -259,12 +267,13 @@ internal fun ShellDestinationContent(
                     onOpenDetail = { mediaId ->
                         onShellAction(AppShellAction.OpenComicDetail(mediaId))
                     },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.Downloads -> {
-            ShellSubPage("离线下载", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("离线下载", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 DownloadsScreen(
                     updatesState = updatesState,
                     cacheSummary = shellState.downloadCacheSummary,
@@ -275,22 +284,24 @@ internal fun ShellDestinationContent(
                         onShellAction(AppShellAction.OpenComicDetail(mediaId))
                     },
                     onClearAll = { onShellAction(AppShellAction.ClearDownloadCache) },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.Categories -> {
-            ShellSubPage("分类管理", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("分类管理", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 CategoriesScreen(
                     libraryState = libraryState,
                     contentPadding = pagePadding,
                     onAction = onLibraryAction,
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.Storage -> {
-            ShellSubPage("数据存储", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("存储管理", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 StorageScreen(
                     appSettings = shellState.appSettings,
                     roots = libraryState.roots,
@@ -304,12 +315,13 @@ internal fun ShellDestinationContent(
                         onShellAction(AppShellAction.SetCacheLimitMb(limitMb))
                     },
                     onClearCache = { onShellAction(AppShellAction.ClearDownloadCache) },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
 
         ShellRoute.Settings -> {
-            ShellSubPage("设置", useRail, settings.topBarBlurStyle, onBack) { pagePadding ->
+            ShellSubPage("应用设置", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 SettingsScreen(
                     appSettings = shellState.appSettings,
                     roots = libraryState.roots,
@@ -349,6 +361,7 @@ internal fun ShellDestinationContent(
                     onSelectBottomNavLabelMode = { mode ->
                         onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
                     },
+                    scrollBehavior = scrollBehavior,
                 )
             }
         }
@@ -443,16 +456,23 @@ private fun ShellSubPage(
     useRail: Boolean,
     blurStyle: TopBarBlurStyle,
     onBack: () -> Unit,
-    content: @Composable (PaddingValues) -> Unit,
+    content: @Composable (PaddingValues, ScrollBehavior) -> Unit,
 ) {
-    FullScreenSubPage(title, useRail, blurStyle, onBack) { pagePadding, backdrop ->
+    val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+    FullScreenSubPage(
+        title = title,
+        useCompactBar = useRail,
+        blurStyle = blurStyle,
+        onBack = onBack,
+        scrollBehavior = scrollBehavior,
+    ) { pagePadding, backdrop ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .background(MiuixTheme.colorScheme.surface),
         ) {
-            content(pagePadding)
+            content(pagePadding, scrollBehavior)
         }
     }
 }

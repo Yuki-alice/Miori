@@ -4,9 +4,9 @@ import kotlinx.serialization.Serializable
 
 enum class AppThemeMode(val label: String) {
     SYSTEM("跟随系统"),
-    LIGHT("浅色模式"),
-    DARK("深色模式"),
-    AMOLED_DARK("AMOLED 纯黑"),
+    LIGHT("浅色"),
+    DARK("深色"),
+    AMOLED_DARK("纯黑"),
 }
 
 enum class AccentPalette(val label: String) {
@@ -15,31 +15,31 @@ enum class AccentPalette(val label: String) {
     VIOLET("暮山紫"),
     AMBER("琥珀橙"),
     ROSE("绯樱粉"),
-    MONET("壁纸动态取色"),
+    MONET("动态取色"),
 }
 
 enum class TopBarBlurStyle(val label: String) {
     GAUSSIAN("高斯模糊"),
     PROGRESSIVE("渐进模糊"),
-    OFF("关闭模糊"),
+    OFF("关闭"),
 }
 
 enum class BottomNavStyle(val label: String) {
     DOCKED("经典贴底"),
-    FLOATING_MIUIX("Miuix 悬浮胶囊"),
-    FLOATING_LIQUID_GLASS("液态玻璃胶囊"),
+    FLOATING_MIUIX("悬浮胶囊"),
+    FLOATING_LIQUID_GLASS("液态玻璃"),
 }
 
 enum class BottomNavLabelMode(val label: String) {
     ICON_AND_TEXT("图标与文字"),
-    SELECTED_ONLY("仅选中显示文字"),
+    SELECTED_ONLY("仅选中显示"),
     ICON_ONLY("仅图标"),
 }
 
 enum class LibraryCardStyle(val label: String) {
-    OUTSIDE_TITLE("外置标题网格"),
-    OVERLAY_TITLE("叠底渐变网格"),
-    COMPACT_LIST("紧凑列表"),
+    OUTSIDE_TITLE("标准网格"),
+    OVERLAY_TITLE("沉浸封面"),
+    COMPACT_LIST("简洁列表"),
 }
 
 enum class LibrarySortBy(val label: String) {

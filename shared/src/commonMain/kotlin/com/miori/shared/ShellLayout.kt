@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -166,7 +167,10 @@ private fun CompactMainTabsLayout(
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
                 when (settings.bottomNavStyle) {
                     BottomNavStyle.DOCKED -> {
                         val displayMode = when (settings.bottomNavLabelMode) {
@@ -226,12 +230,18 @@ private fun CompactMainTabsLayout(
                                 )
                             }
                         }
-                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 44.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             GlassNavigationBar(
                                 items = navItems,
                                 selectedIndex = selectedIndex,
                                 onSelect = { index -> coordinator.select(index) },
                                 backdrop = if (blurStyle != TopBarBlurStyle.OFF) sharedBackdrop else null,
+                                modifier = Modifier.widthIn(max = 264.dp),
                             )
                         }
                     }
@@ -467,7 +477,7 @@ internal fun FullScreenSubPage(
 }
 
 private fun AppDestination.icon(selected: Boolean): ImageVector = when (this) {
-    AppDestination.LIBRARY -> if (selected) AppIcons.LibraryBookshelfSelected else AppIcons.LibraryBookshelf
-    AppDestination.EXPLORE -> if (selected) AppIcons.HomeSelected else AppIcons.Home
-    AppDestination.PROFILE -> if (selected) AppIcons.ContactsSelected else AppIcons.Contacts
+    AppDestination.LIBRARY -> if (selected) AppIcons.BookSelected else AppIcons.Book
+    AppDestination.EXPLORE -> if (selected) AppIcons.CompassSelected else AppIcons.Compass
+    AppDestination.PROFILE -> if (selected) AppIcons.ProfileSelected else AppIcons.Profile
 }

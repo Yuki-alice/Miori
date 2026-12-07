@@ -51,13 +51,14 @@ import com.miori.core.model.SourceFailure
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppErrorState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppLoadingState
 import com.miori.core.ui.components.MediaGridCard
 import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.core.ui.components.SourceIconBadge
-import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.rememberBarBackdrop
@@ -97,6 +98,7 @@ fun SourceBrowseScreen(
     onOpenDetail: (MediaItem) -> Unit,
     availableSources: List<InstalledPluginRecord> = emptyList(),
     isCurrentChannelSubscribed: Boolean = false,
+    useCompactBar: Boolean = false,
     blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
     onSwitchSource: (String) -> Unit = {},
     onToggleSubscribeCurrentChannel: ((ExploreChannelSubscription) -> Unit)? = null,
@@ -108,6 +110,7 @@ fun SourceBrowseScreen(
         onOpenDetail = onOpenDetail,
         availableSources = availableSources,
         isCurrentChannelSubscribed = isCurrentChannelSubscribed,
+        useCompactBar = useCompactBar,
         blurStyle = blurStyle,
         onSwitchSource = onSwitchSource,
         onToggleSubscribeCurrentChannel = onToggleSubscribeCurrentChannel,
@@ -145,6 +148,7 @@ internal fun SourceBrowseContent(
     onOpenDetail: (MediaItem) -> Unit,
     availableSources: List<InstalledPluginRecord> = emptyList(),
     isCurrentChannelSubscribed: Boolean = false,
+    useCompactBar: Boolean = false,
     blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
     onSwitchSource: (String) -> Unit = {},
     onToggleSubscribeCurrentChannel: ((ExploreChannelSubscription) -> Unit)? = null,
@@ -188,83 +192,68 @@ internal fun SourceBrowseContent(
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
-                BlurredBar(backdrop = backdrop, style = blurStyle) {
-                    Column {
-                        val topBarColor = if (backdrop != null && blurStyle != TopBarBlurStyle.OFF) {
-                            Color.Transparent
-                        } else {
-                            MiuixTheme.colorScheme.surface
+                AdaptiveTopAppBar(
+                    title = sourceTitle,
+                    useCompactBar = useCompactBar,
+                    backdrop = backdrop,
+                    blurStyle = blurStyle,
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(imageVector = AppIcons.Back, contentDescription = "返回")
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(topBarColor)
-                                .statusBarsPadding()
-                                .height(56.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(onClick = onBack) {
-                                Icon(imageVector = AppIcons.Back, contentDescription = "返回")
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = canSwitchSource) { showSourceSwitcher = true }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                            ) {
-                                Text(
-                                    text = sourceTitle,
-                                    style = MiuixTheme.textStyles.title3,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MiuixTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                    },
+                    actions = {
+                        if (canSwitchSource) {
+                            IconButton(onClick = { showSourceSwitcher = true }) {
                                 Icon(
-                                    imageVector = if (searchExpanded) AppIcons.Close else AppIcons.Search,
-                                    contentDescription = "源内搜索",
+                                    imageVector = AppIcons.Channels,
+                                    contentDescription = "切换图源",
                                 )
                             }
-                            if (activeFilterDefs.isNotEmpty()) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    IconButton(onClick = { onAction(SourceBrowseAction.OpenFilterSheet) }) {
-                                        Icon(
-                                            imageVector = AppIcons.Filter,
-                                            contentDescription = "筛选条件",
+                        }
+                        IconButton(onClick = { searchExpanded = !searchExpanded }) {
+                            Icon(
+                                imageVector = if (searchExpanded) AppIcons.Close else AppIcons.Search,
+                                contentDescription = "源内搜索",
+                            )
+                        }
+                        if (activeFilterDefs.isNotEmpty()) {
+                            Box(contentAlignment = Alignment.Center) {
+                                IconButton(onClick = { onAction(SourceBrowseAction.OpenFilterSheet) }) {
+                                    Icon(
+                                        imageVector = AppIcons.Filter,
+                                        contentDescription = "筛选条件",
+                                    )
+                                }
+                                if (state.activeFilterCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 4.dp, end = 4.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(MiuixTheme.colorScheme.primary)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                    ) {
+                                        Text(
+                                            text = state.activeFilterCount.toString(),
+                                            color = MiuixTheme.colorScheme.onPrimary,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
                                         )
-                                    }
-                                    if (state.activeFilterCount > 0) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(top = 4.dp, end = 4.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(MiuixTheme.colorScheme.primary)
-                                                .padding(horizontal = 4.dp, vertical = 1.dp),
-                                        ) {
-                                            Text(
-                                                text = state.activeFilterCount.toString(),
-                                                color = MiuixTheme.colorScheme.onPrimary,
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
                                     }
                                 }
                             }
-                            IconButton(onClick = { showMoreMenu = true }) {
-                                Icon(
-                                    imageVector = AppIcons.More,
-                                    contentDescription = "更多图源选项",
-                                )
-                            }
                         }
-
-                        if (searchExpanded) {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(
+                                imageVector = AppIcons.More,
+                                contentDescription = "更多图源选项",
+                            )
+                        }
+                    },
+                    bottomContent = if (searchExpanded) {
+                        {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -285,8 +274,10 @@ internal fun SourceBrowseContent(
                                 )
                             }
                         }
-                    }
-                }
+                    } else {
+                        null
+                    },
+                )
             },
         ) { innerPadding ->
             val combinedTop = innerPadding.calculateTopPadding()

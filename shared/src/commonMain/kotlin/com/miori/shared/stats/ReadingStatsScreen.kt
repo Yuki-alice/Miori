@@ -40,6 +40,7 @@ import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
 import com.miori.feature.comic.local.LocalComicPageSource
 import com.miori.shared.profile.formatReadingDuration
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -51,6 +52,7 @@ fun ReadingStatsScreen(
     contentPadding: PaddingValues,
     onAction: (ReadingStatsAction) -> Unit,
     onOpenDetail: (mediaId: String) -> Unit,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     val maxBookSeconds = remember(state.periodStats.mediaBreakdown) {
         state.periodStats.mediaBreakdown.maxOfOrNull { it.durationSeconds }?.coerceAtLeast(1L) ?: 1L
@@ -67,7 +69,7 @@ fun ReadingStatsScreen(
             modifier = Modifier
                 .widthIn(max = 960.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -175,7 +177,7 @@ fun ReadingStatsScreen(
                     AppEmptyState(
                         title = "${state.selectedPeriod.label}暂无阅读记录",
                         description = "在漫画或小说阅读器内停留并翻页后，将自动统计每日与单本阅读时长。",
-                        icon = AppIcons.Recent,
+                        icon = AppIcons.ReadingRecord,
                     )
                 }
             } else {

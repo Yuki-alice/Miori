@@ -49,6 +49,7 @@ import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.path
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -68,6 +69,7 @@ fun StorageScreen(
     onToggleAutoDeleteReadCache: (Boolean) -> Unit,
     onSelectCacheLimitMb: (Int) -> Unit,
     onClearCache: () -> Unit,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     var showPathModal by remember { mutableStateOf(false) }
     var pathDraft by remember { mutableStateOf("") }
@@ -96,7 +98,7 @@ fun StorageScreen(
             modifier = Modifier
                 .widthIn(max = 960.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -160,8 +162,8 @@ fun StorageScreen(
                     SwitchPreference(
                         checked = appSettings.autoDeleteReadCache,
                         onCheckedChange = onToggleAutoDeleteReadCache,
-                        title = "读完章节自动清理本地缓存",
-                        summary = "阅读器翻到章节末页并标记已读后，自动删除该话缓存",
+                        title = "读完后自动清理缓存",
+                        summary = "章节标记为已读后自动删除已下载文件",
                     )
                 }
             }
@@ -190,9 +192,9 @@ fun StorageScreen(
             if (roots.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "roots-empty") {
                     AppEmptyState(
-                        title = "暂未挂载本地资源目录",
+                        title = "暂未添加本地目录",
                         description = "通过上方按钮添加本地漫画文件夹或导入 EPUB/TXT 小说。",
-                        icon = AppIcons.Folder,
+                        icon = AppIcons.Storage,
                     )
                 }
             } else {

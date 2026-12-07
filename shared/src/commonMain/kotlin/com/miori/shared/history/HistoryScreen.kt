@@ -29,6 +29,7 @@ import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.feature.comic.local.toCoilCoverModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -42,6 +43,7 @@ fun HistoryScreen(
     onOpenDetail: (mediaId: String) -> Unit,
     onRemoveItem: (mediaId: String) -> Unit,
     onClearAll: () -> Unit,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize(),
@@ -54,7 +56,7 @@ fun HistoryScreen(
             modifier = Modifier
                 .widthIn(max = 1080.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,

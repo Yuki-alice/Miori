@@ -49,6 +49,7 @@ import com.miori.core.ui.theme.seedColor
 import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -78,6 +79,7 @@ fun SettingsScreen(
     onSelectTopBarBlurStyle: (TopBarBlurStyle) -> Unit = {},
     onSelectBottomNavStyle: (BottomNavStyle) -> Unit = {},
     onSelectBottomNavLabelMode: (BottomNavLabelMode) -> Unit = {},
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     val limitBytes = appSettings.cacheLimitMb.toLong() * 1024L * 1024L
     val overLimit = appSettings.cacheLimitMb > 0 && downloadCacheSummary.totalSizeBytes >= limitBytes
@@ -87,7 +89,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .widthIn(max = 860.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -105,7 +107,7 @@ fun SettingsScreen(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            SettingSectionLabel("色彩主题模式")
+                            SettingSectionLabel("主题模式")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,7 +121,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingSectionLabel("强调色方案")
+                            SettingSectionLabel("主题色")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -133,7 +135,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingSectionLabel("顶栏模糊风格")
+                            SettingSectionLabel("顶栏模糊")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -153,13 +155,13 @@ fun SettingsScreen(
 
             item(key = "navigation-group") {
                 Column {
-                    SmallTitle(text = "导航栏样式")
+                    SmallTitle(text = "导航栏")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            SettingSectionLabel("移动端底部导航样式 (宽屏自动切换左侧导轨)")
+                            SettingSectionLabel("底部导航样式")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -174,7 +176,7 @@ fun SettingsScreen(
                             }
 
                             if (appSettings.bottomNavStyle != BottomNavStyle.FLOATING_MIUIX) {
-                                SettingSectionLabel("底栏标签显示")
+                                SettingSectionLabel("导航文字")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -195,19 +197,19 @@ fun SettingsScreen(
 
             item(key = "privacy-group") {
                 Column {
-                    SmallTitle(text = "隐私与内容过滤")
+                    SmallTitle(text = "隐私与内容")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         SwitchPreference(
                             checked = appSettings.incognitoMode,
                             onCheckedChange = onToggleIncognito,
-                            title = "无痕阅读模式",
-                            summary = "开启后不记录观看历史、章节进度与阅读时长",
+                            title = "无痕阅读",
+                            summary = "不记录阅读历史、进度与时长",
                         )
                         SwitchPreference(
                             checked = appSettings.showNsfw,
                             onCheckedChange = onToggleShowNsfw,
-                            title = "显示 18+ / NSFW 图源与内容",
-                            summary = "关闭时将在探索页、全局搜索与插件列表中隐藏标注 18+ 的图源",
+                            title = "显示成人内容 (18+)",
+                            summary = "关闭后在探索、搜索与插件列表中隐藏标注 18+ 的图源",
                         )
                     }
                 }
@@ -215,7 +217,7 @@ fun SettingsScreen(
 
             item(key = "cache-group") {
                 Column {
-                    SmallTitle(text = "追更与离线缓存")
+                    SmallTitle(text = "追更与缓存")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(
@@ -233,7 +235,7 @@ fun SettingsScreen(
                                     )
                                     if (overLimit) {
                                         Text(
-                                            text = "已超出预设上限 (${appSettings.cacheLimitMb} MB)",
+                                            text = "已超出设置上限 (${appSettings.cacheLimitMb} MB)",
                                             style = MiuixTheme.textStyles.footnote1,
                                             color = AppTheme.semantic.danger,
                                         )
@@ -251,31 +253,31 @@ fun SettingsScreen(
                                 onCheckedChange = { enabled ->
                                     onUpdateAutoDownload(enabled, appSettings.autoDownloadWifiOnly)
                                 },
-                                title = "追更发现新章节时自动加入下载队列",
-                                summary = "检查更新发现新话后自动排队缓存",
+                                title = "发现新章节时自动缓存",
+                                summary = "检查更新后自动排队下载新章节",
                             )
 
                             if (appSettings.autoDownloadOnUpdate) {
                                 SwitchPreference(
                                     checked = appSettings.autoDownloadWifiOnly,
                                     onCheckedChange = { wifiOnly -> onUpdateAutoDownload(true, wifiOnly) },
-                                    title = "仅在 Wi-Fi 下自动下载更新",
-                                    summary = "移动网络下暂停自动缓存入队",
+                                    title = "仅 Wi-Fi 下自动缓存",
+                                    summary = "使用移动数据时暂停自动下载",
                                 )
                             }
 
                             SwitchPreference(
                                 checked = appSettings.autoDeleteReadCache,
                                 onCheckedChange = onToggleAutoDeleteReadCache,
-                                title = "读完本话后自动清理本地缓存",
-                                summary = "翻至章节末页并标记已读后释放空间",
+                                title = "读完后自动清理缓存",
+                                summary = "章节标记为已读后自动删除已下载文件",
                             )
 
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                SettingSectionLabel("缓存容量预警上限")
+                                SettingSectionLabel("缓存空间上限")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -296,13 +298,13 @@ fun SettingsScreen(
 
             item(key = "comic-reader-defaults") {
                 Column {
-                    SmallTitle(text = "默认漫画阅读器偏好")
+                    SmallTitle(text = "漫画阅读默认设置")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SettingSectionLabel("默认阅读模式")
+                            SettingSectionLabel("阅读模式")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -316,7 +318,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingSectionLabel("默认背景色")
+                            SettingSectionLabel("阅读背景")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -330,7 +332,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingSectionLabel("默认点击热区")
+                            SettingSectionLabel("点击翻页区域")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -347,14 +349,14 @@ fun SettingsScreen(
                         SwitchPreference(
                             checked = globalPrefs.doublePageMode,
                             onCheckedChange = { onUpdateGlobalPrefs(globalPrefs.copy(doublePageMode = it)) },
-                            title = "默认启用双页拼排",
-                            summary = "水平翻页时自动将宽跨页单独展示",
+                            title = "双页显示",
+                            summary = "宽屏翻页时自动合并显示双页，跨页图单独展示",
                         )
                         SwitchPreference(
                             checked = globalPrefs.autoCropBorders,
                             onCheckedChange = { onUpdateGlobalPrefs(globalPrefs.copy(autoCropBorders = it)) },
-                            title = "默认自动切白边",
-                            summary = "自动裁切扫描漫画四周纯白或纯黑留白",
+                            title = "自动裁切白边",
+                            summary = "自动去除漫画页面四周空白边缘",
                         )
                     }
                 }
@@ -362,13 +364,13 @@ fun SettingsScreen(
 
             item(key = "novel-reader-defaults") {
                 Column {
-                    SmallTitle(text = "默认小说阅读器偏好")
+                    SmallTitle(text = "小说阅读默认设置")
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            SettingSectionLabel("默认翻页形态")
+                            SettingSectionLabel("翻页方式")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -382,7 +384,7 @@ fun SettingsScreen(
                                 }
                             }
 
-                            SettingSectionLabel("默认纸张与护眼主题")
+                            SettingSectionLabel("背景主题")
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -401,7 +403,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(text = "默认字号：${globalNovelPrefs.fontSizeSp} sp", style = MiuixTheme.textStyles.body2)
+                                Text(text = "正文字号：${globalNovelPrefs.fontSizeSp}", style = MiuixTheme.textStyles.body2)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(
                                         text = "A-",
@@ -429,7 +431,7 @@ fun SettingsScreen(
             }
 
             item(key = "local-roots-header") {
-                SmallTitle(text = "已配置的本地资源目录 (${roots.size})")
+                SmallTitle(text = "本地目录 (${roots.size})")
             }
 
             if (roots.isEmpty()) {
@@ -437,7 +439,7 @@ fun SettingsScreen(
                     Card(modifier = Modifier.fillMaxWidth()) {
                         BasicComponent(
                             title = "暂未添加本地目录",
-                            summary = "可在书架左上角导入按钮或「我的 → 数据存储」中添加目录。",
+                            summary = "可在书架左上角导入，或在「我的 → 存储管理」中添加本地目录",
                         )
                     }
                 }

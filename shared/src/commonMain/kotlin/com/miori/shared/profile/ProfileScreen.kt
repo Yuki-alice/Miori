@@ -43,7 +43,6 @@ import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -136,18 +135,18 @@ fun ProfileScreen(
 
                 item(key = "activity-group") {
                     Column {
-                        SmallTitle(text = "记录与离线")
+                        SmallTitle(text = "阅读与下载")
                         Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
-                                title = "观看历史",
+                                title = "阅读历史",
                                 summary = if (historyCount > 0) "$historyCount 条最近记录" else "暂无记录",
                                 startAction = { ProfileMenuIcon(AppIcons.Recent) },
                                 onClick = onOpenHistory,
                             )
                             ArrowPreference(
                                 title = "追更动态",
-                                summary = "查看已收藏在线作品的章节更新",
-                                startAction = { ProfileMenuIcon(AppIcons.Refresh) },
+                                summary = "查看收藏作品的最新章节",
+                                startAction = { ProfileMenuIcon(AppIcons.Update) },
                                 onClick = onOpenUpdates,
                             )
                             ArrowPreference(
@@ -155,7 +154,7 @@ fun ProfileScreen(
                                 summary = if (cacheSummary.completedChapters > 0) {
                                     "${cacheSummary.completedChapters} 话已缓存 · ${formatBytes(cacheSummary.totalSizeBytes)}"
                                 } else {
-                                    "管理正在下载与已缓存章节"
+                                    "查看下载队列与已缓存章节"
                                 },
                                 startAction = { ProfileMenuIcon(AppIcons.Download) },
                                 onClick = onOpenDownloads,
@@ -166,18 +165,18 @@ fun ProfileScreen(
 
                 item(key = "library-source-group") {
                     Column {
-                        SmallTitle(text = "组织与扩展")
+                        SmallTitle(text = "书架与扩展")
                         Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
                                 title = "分类管理",
-                                summary = if (categoriesCount > 0) "$categoriesCount 个自定义分类" else "创建、重命名与排序书架分组",
-                                startAction = { ProfileMenuIcon(AppIcons.ListView) },
+                                summary = if (categoriesCount > 0) "$categoriesCount 个自定义分类" else "新建与管理书架分组",
+                                startAction = { ProfileMenuIcon(AppIcons.Tags) },
                                 onClick = onOpenCategories,
                             )
                             ArrowPreference(
                                 title = "插件管理",
-                                summary = if (pluginsCount > 0) "$pluginsCount 个已安装图源" else "管理仓库订阅、图源启停与认证",
-                                startAction = { ProfileMenuIcon(AppIcons.Tune) },
+                                summary = if (pluginsCount > 0) "$pluginsCount 个已安装图源" else "安装、启用与登录图源插件",
+                                startAction = { ProfileMenuIcon(AppIcons.Plugin) },
                                 onClick = onOpenPlugins,
                             )
                         }
@@ -186,17 +185,17 @@ fun ProfileScreen(
 
                 item(key = "system-group") {
                     Column {
-                        SmallTitle(text = "系统")
+                        SmallTitle(text = "应用")
                         Card(modifier = Modifier.fillMaxWidth()) {
                             ArrowPreference(
-                                title = "数据存储",
-                                summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 下载缓存",
-                                startAction = { ProfileMenuIcon(AppIcons.Folder) },
+                                title = "存储管理",
+                                summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 缓存",
+                                startAction = { ProfileMenuIcon(AppIcons.Storage) },
                                 onClick = onOpenStorage,
                             )
                             ArrowPreference(
-                                title = "设置",
-                                summary = "主题、导航栏风格、阅读器与隐私",
+                                title = "应用设置",
+                                summary = "主题、导航栏、阅读器与隐私",
                                 startAction = { ProfileMenuIcon(AppIcons.Settings) },
                                 onClick = onOpenSettings,
                             )
@@ -213,67 +212,45 @@ private fun ProfileBrandHeader(
     platformName: String,
     incognitoMode: Boolean,
 ) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .squircleBackground(
-                    color = MiuixTheme.colorScheme.primaryContainer,
-                    cornerRadius = 16.dp,
-                ),
-            contentAlignment = Alignment.Center,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                imageVector = AppIcons.LibraryBookshelf,
-                contentDescription = "Miori",
-                tint = MiuixTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
+            Text(
+                text = "Miori",
+                style = MiuixTheme.textStyles.title2,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
             )
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "Miori",
-                    style = MiuixTheme.textStyles.title2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                if (incognitoMode) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = "无痕中",
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+            if (incognitoMode) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                ) {
+                    Text(
+                        text = "无痕中",
+                        style = MiuixTheme.textStyles.footnote2,
+                        color = MiuixTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
-            Text(
-                text = "跨平台离线与插件漫画小说阅读器 · $platformName",
-                style = MiuixTheme.textStyles.footnote1,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
+        Text(
+            text = "离线与多源阅读",
+            style = MiuixTheme.textStyles.footnote1,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

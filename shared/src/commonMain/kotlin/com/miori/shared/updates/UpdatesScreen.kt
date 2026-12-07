@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -74,6 +75,7 @@ fun UpdatesScreen(
     onReadChapter: (mediaId: String, chapterId: String, mediaType: MediaType) -> Unit,
     onOpenDetail: (mediaId: String) -> Unit,
     onSignIn: ((ChapterDownloadRecord) -> Unit)? = null,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     val grouped = remember(state.entries) {
         val tz = TimeZone.currentSystemDefault()
@@ -109,7 +111,7 @@ fun UpdatesScreen(
             modifier = Modifier
                 .widthIn(max = 1080.dp)
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
@@ -220,8 +222,8 @@ fun UpdatesScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "updates-empty") {
                     AppEmptyState(
                         title = "暂无追更动态",
-                        description = "将远端作品加入书架后，点击「检查书架更新」即可按时间线汇总最新章节。",
-                        icon = AppIcons.Refresh,
+                        description = "将在线作品加入书架后，点击「检查书架更新」即可查看最新章节汇总。",
+                        icon = AppIcons.Update,
                     )
                 }
             } else {

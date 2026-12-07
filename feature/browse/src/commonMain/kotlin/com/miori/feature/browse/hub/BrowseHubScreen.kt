@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.TabRow
@@ -89,6 +90,7 @@ fun BrowseHubScreen(
     onOpenSource: (sourceId: String, initialQuery: String?) -> Unit,
     onOpenRemoteDetail: (sourceId: String, item: MediaItem) -> Unit,
     displayMode: BrowseHubDisplayMode = BrowseHubDisplayMode.ALL,
+    scrollBehavior: ScrollBehavior? = null,
 ) {
     val scope = rememberCoroutineScope()
     val jsPickerLauncher = rememberFilePickerLauncher(
@@ -120,7 +122,7 @@ fun BrowseHubScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .appVerticalScroll(),
+                .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
                 start = 16.dp,
