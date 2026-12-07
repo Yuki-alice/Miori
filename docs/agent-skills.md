@@ -21,6 +21,8 @@ All upstream skills are pinned to explicit 2026 commit revisions from official v
 | `verification-before-completion` | [SKILL.md](../.agents/skills/verification-before-completion/SKILL.md) | `obra/superpowers` | `22f0b46` | MIT | Fresh test/build evidence check before reporting completion |
 | `doc-coauthoring` | [SKILL.md](../.agents/skills/doc-coauthoring/SKILL.md) | `anthropics/skills` (Anthropic) | `c82f95b` | Apache-2.0 | Structured technical spec and documentation drafting workflow |
 | `coding-guidelines` | [SKILL.md](../.agents/skills/coding-guidelines/SKILL.md) | `actionbook/rust-skills` | `5c40d3a` | MIT | Idiomatic Rust style, error handling, ownership, and safety |
+| `miuix-components` | [SKILL.md](../.agents/skills/miuix-components/SKILL.md) | `limczhh/miuix-skill` | `9098b23` | MIT | Miuix `0.9.5-rc05` component catalog, `miuix-glass`, `miuix-icons-symbol`, `miuix-nav`, and migration rules |
+| `miuix-guidelines` | [SKILL.md](../.agents/skills/miuix-guidelines/SKILL.md) | `limczhh/miuix-skill` | `9098b23` | MIT | HyperOS-style Miuix page shell, `HorizontalPager`, overlays, and Glass adoption rules |
 
 ---
 
@@ -28,7 +30,7 @@ All upstream skills are pinned to explicit 2026 commit revisions from official v
 
 | Skill | Directory | Scope |
 | :--- | :--- | :--- |
-| `kmp-miuix-feature` | [SKILL.md](../.agents/skills/kmp-miuix-feature/SKILL.md) | AGP 9 KMP feature module setup, UDF/MVI conventions, Miuix `0.9.4`, Koin DI wiring, de-branding checks |
+| `kmp-miuix-feature` | [SKILL.md](../.agents/skills/kmp-miuix-feature/SKILL.md) | AGP 9 KMP feature module setup, UDF/MVI conventions, Miuix `0.9.5-rc05`, Koin DI wiring, de-branding checks |
 | `sqldelight-schema-evolution` | [SKILL.md](../.agents/skills/sqldelight-schema-evolution/SKILL.md) | SQLite 3.18 dialect rules, `N.sqm` authoring, data preservation invariants, Desktop/Android migrations |
 | `plugin-contract-authoring` | [SKILL.md](../.agents/skills/plugin-contract-authoring/SKILL.md) | `@miori/plugin-sdk` `.d.ts` <-> `core/model` <-> `QuickJsPluginSession` sync and `:plugin:cli` testing |
 

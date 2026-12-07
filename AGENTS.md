@@ -23,7 +23,7 @@ This document defines mandatory engineering, naming, architecture, documentation
    - Keep runnable platform entry points (`androidApp`, `desktopApp`, reserved `iosApp`) strictly decoupled from the shared KMP library (`shared`, applying `com.android.kotlin.multiplatform.library`) and domain/feature modules (`core/*`, `plugin/*`, `feature/*`).
    - Do not reintroduce deprecated `composeApp` monolithic setups or `kotlin-android` inside `androidApp` (AGP 9 has built-in Kotlin support).
 2. **Toolchain & KMP purity**:
-   - Target **JDK 21** (`jvmToolchain(21)`), **Gradle 9.4.1**, **AGP 9.2.1**, **Kotlin 2.5.0**, **CMP 1.13.0**, **Miuix `0.9.4`**, `compileSdk 37.1`, `minSdk 26`.
+   - Target **JDK 21** (`jvmToolchain(21)`), **Gradle 9.4.1**, **AGP 9.2.1**, **Kotlin 2.5.0**, **CMP 1.13.0**, **Miuix `0.9.5-rc05`**, `compileSdk 37.2`, `minSdk 26`.
    - Keep `commonMain` free of JVM-only APIs (`java.io.*`, `java.util.zip.*`, `okhttp3.*`) so iOS support remains clean (`okio`, `kotlinx-datetime`, `cryptography-kotlin`, `ksoup`, `ktor`, `coil3`, `sqldelight`).
 3. **UI & State Management**:
    - Follow UDF / lightweight MVI: single `@Immutable` `StateFlow` per screen, `sealed interface Action`, `Channel<Effect>`, Koin DI, and SQLDelight offline-first SSOT.
@@ -64,7 +64,7 @@ This document defines mandatory engineering, naming, architecture, documentation
 - [docs/README.md](./docs/README.md) — Documentation hub organized by contributor role.
 - [docs/prd.md](./docs/prd.md) — Functional product requirements, priorities, and explicit non-goals.
 - [docs/roadmap.md](./docs/roadmap.md) — Versioned delivery roadmap (`v0.1` through `v1.0` and beyond).
-- [docs/ui-design.md](./docs/ui-design.md) — Miuix `0.9.4` UI/UX specification, breakpoints, matrix grid, and Desktop input rules.
+- [docs/ui-design.md](./docs/ui-design.md) — Miuix `0.9.5-rc05` UI/UX specification, breakpoints, matrix grid, and Desktop input rules.
 - [docs/architecture.md](./docs/architecture.md) — Module graph, UDF/MVI data flow, plugin sandbox, and download pipeline diagrams.
 - [docs/development.md](./docs/development.md) — Toolchain matrix, platform setup, build/test commands, and known library gotchas.
 - [docs/database.md](./docs/database.md) — SQLDelight ER schema, version migrations (`1.sqm`–`2.sqm`), and migration rules.
@@ -87,6 +87,8 @@ This document defines mandatory engineering, naming, architecture, documentation
 | `verification-before-completion` | Community (`obra/superpowers`) | Evidence-first build/test verification before claiming completion |
 | `doc-coauthoring` | Official (`anthropics/skills`) | Structured technical spec and documentation drafting workflow |
 | `coding-guidelines` | Community (`actionbook/rust-skills`) | Idiomatic Rust error handling, ownership, and safety rules |
-| `kmp-miuix-feature` | Project-local | Adding KMP + Compose + Miuix `0.9.4` features with Koin DI & UDF |
+| `miuix-components` | Community (`limczhh/miuix-skill`) | Miuix `0.9.5-rc05` APIs, `miuix-glass`, `miuix-icons-symbol`, `miuix-nav` & migrations |
+| `miuix-guidelines` | Community (`limczhh/miuix-skill`) | HyperOS-style Miuix layout rules, shell architecture, overlays & glass adoption |
+| `kmp-miuix-feature` | Project-local | Adding KMP + Compose + Miuix `0.9.5-rc05` features with Koin DI & UDF |
 | `sqldelight-schema-evolution` | Project-local | Evolving `AppDatabase.sq` + `*.sqm` safely under SQLite 3.18 |
 | `plugin-contract-authoring` | Project-local | Updating `@miori/plugin-sdk`, QuickJS bridge, and `:plugin:cli` tests |

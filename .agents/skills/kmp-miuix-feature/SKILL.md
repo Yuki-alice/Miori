@@ -1,7 +1,7 @@
 ---
 name: kmp-miuix-feature
 description: >-
-  Guides adding or modifying Kotlin Multiplatform, Compose Multiplatform, and Miuix 0.9.4
+  Guides adding or modifying Kotlin Multiplatform, Compose Multiplatform, and Miuix 0.9.5-rc05
   features in this repository with proper AGP 9 module boundaries, UDF state management,
   Koin DI wiring, de-branding compliance, and JDK 21 Gradle verification. Use when building
   new screens, ViewModels, or KMP feature modules.
@@ -27,7 +27,7 @@ Follow this project runbook whenever adding or modifying UI screens, ViewModels,
    - `sealed interface <Feature>Action` for user intents.
    - `sealed interface <Feature>Effect` via `Channel(Channel.BUFFERED)` for one-off toasts or navigation.
 3. Combine SQLDelight repository `Flow`s directly in ViewModels (`stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ...)`).
-4. Stick to verified Miuix `0.9.4` APIs already used in [shared/src/commonMain/kotlin/com/miori/shared/App.kt](../../../shared/src/commonMain/kotlin/com/miori/shared/App.kt) and [feature/browse](../../../feature/browse/src/commonMain/kotlin/com/miori/feature/browse/filter/FilterSheet.kt):
+4. Follow `miuix-components` and `miuix-guidelines` skills for exact Miuix `0.9.5-rc05` APIs, `miuix-glass`, `miuix-icons-symbol`, and HyperOS page shell conventions:
    - Use `MiuixTheme.colorScheme` / `MiuixTheme.textStyles`.
    - For tri-state checkboxes, use Miuix native `Checkbox(state = ToggleableState.On | Off | Indeterminate, ...)`.
    - For remote and local covers alike, pass `LibraryMediaRecord.toCoilCoverModel()` / `HistoryRecord.toCoilCoverModel()` (from [MediaCoverModel.kt](../../../feature/comic/src/commonMain/kotlin/com/miori/feature/comic/local/MediaCoverModel.kt)) to Coil `AsyncImage`.

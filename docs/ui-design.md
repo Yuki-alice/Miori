@@ -1,19 +1,20 @@
 # Miori UI / UX 设计规范
 
-本文档定义 **Miori** 跨平台界面视觉语言、L1–L4 页面层级、响应式布局、Miuix `0.9.4` 组件使用标准以及桌面键鼠交互约定。所有 UI 开发统一基于 `:core:ui` 沉淀的设计系统，保持纯正 **Miuix `0.9.4` / HyperOS 美学一致性**。
+本文档定义 **Miori** 跨平台界面视觉语言、L1–L4 页面层级、响应式布局、Miuix `0.9.5-rc05` 组件使用标准以及桌面键鼠交互约定。所有 UI 开发统一基于 `:core:ui` 沉淀的设计系统，保持纯正 **Miuix `0.9.5-rc05` / HyperOS 美学一致性**。
 
 ---
 
-## 1. 设计原则与 Miuix `0.9.4` 约定
+## 1. 设计原则与 Miuix `0.9.5-rc05` 约定
 
 1. **克制与内容优先**：封面网格与探索横滑流不套厚重边框卡片，靠明度阶梯、标准圆角封面（`9.dp`）与大方留白建立视觉秩序；偏好设置与分组列表使用 `SmallTitle` + `Card` + `miuix-preference` 标准行。
 2. **纯 Miuix 原生交互**：
    - 使用 `top.yukonga.miuix.kmp.basic.*`（`Scaffold`、`TopAppBar`、`SmallTopAppBar`、`NavigationBar`、`FloatingNavigationBar`、`NavigationRail`、`Card`、`SearchBar`、`InputField`、`PullToRefresh`、`HorizontalScrollBar`、`VerticalScrollBar`、`FloatingToolbar`、`FloatingActionButton`、`SnackbarHost`）。
+   - 使用 `top.yukonga.miuix.kmp.glass.*`（`GlassNavigationBar`、`GlassTopAppBar`、`GlassBottomSheet`、`GlassDialog`、`GlassCard`）与 `top.yukonga.miuix.kmp.icon.symbol.*`（`miuix-icons-symbol` 可变符号图标）。
    - 使用 `top.yukonga.miuix.kmp.preference.*`（`SwitchPreference`、`OverlayDropdownPreference`、`ArrowPreference`、`CheckboxPreference`、`RadioButtonPreference`、`SliderPreference`）与 `OverlayIconDropdownMenu` / `OverlayDialog` / `OverlayBottomSheet` / `OverlayListPopup`。
    - 所有垂直列表/网格严格遵循物理手感链：`Modifier.scrollEndHaptic().overScrollVertical().nestedScroll(scrollBehavior.nestedScrollConnection)` 并设 `overscrollEffect = null`。
 3. **跨端视觉降级与安全区**：
-   - `miuix-blur`（`LayerBackdrop` / `textureBlur` / `progressiveTextureBlur`）统一由 `isRuntimeShaderSupported()` 守卫，Desktop 与 Android 13+ 全量启用，旧版 Android 自动平滑降级为半透明/纯色表面。
-   - `rememberLayerBackdrop` 必须显式绘制不透明底色，且内容容器的 `.background(surface)` 须位于 `.layerBackdrop(backdrop)` 之后。
+   - `miuix-blur` / `miuix-glass`（`LayerBackdrop` / `textureBlur` / `progressiveTextureBlur`）统一由 `top.yukonga.miuix.kmp.material.isRuntimeShaderSupported()` 守卫，Desktop 与 Android 13+ 全量启用，旧版 Android 自动平滑降级为半透明/纯色表面。
+   - 推荐使用 `rememberLayerBackdrop(backgroundColor = surfaceColor)` 单通道不透明底层记录，且内容容器保持不透明底色。
 
 ---
 

@@ -1,6 +1,6 @@
 # Miori
 
-A cross-platform comic and novel reader built with **Kotlin Multiplatform (KMP)**, **Compose Multiplatform (CMP)**, **Miuix `0.9.4`**, an embedded **QuickJS (`quickjs-kt`)** TypeScript plugin sandbox, a native image-transform pipeline, and a lightweight **Rust + `wry`** Desktop WebView sidecar.
+A cross-platform comic and novel reader built with **Kotlin Multiplatform (KMP)**, **Compose Multiplatform (CMP)**, **Miuix `0.9.5-rc05`**, an embedded **QuickJS (`quickjs-kt`)** TypeScript plugin sandbox, a native image-transform pipeline, and a lightweight **Rust + `wry`** Desktop WebView sidecar.
 
 ---
 
@@ -63,7 +63,7 @@ A cross-platform comic and novel reader built with **Kotlin Multiplatform (KMP)*
 
 ### Prerequisites
 - **JDK 21 LTS** (verified with Eclipse Temurin / OpenJDK `21.0.12`)
-- **Android SDK** (`compileSdk` 37 minor 1 / `buildTools` `37.0.0`, `minSdk` 26) for Android builds
+- **Android SDK** (`compileSdk` 37 minor 2 / `buildTools` `37.0.0`, `minSdk` 26) for Android builds
 - **Rust toolchain (`cargo`)** only when building `native/webview-helper`
 
 On Windows PowerShell, ensure JDK 21 is active in your shell:

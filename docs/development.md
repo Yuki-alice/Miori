@@ -14,8 +14,8 @@ Sources of truth: [gradle/libs.versions.toml](../gradle/libs.versions.toml) and 
 | **Gradle** | **9.4.1** | Wrapper configured in `gradle/wrapper/gradle-wrapper.properties` |
 | **AGP** | **9.2.1** | Built-in Kotlin in `:androidApp`; `com.android.kotlin.multiplatform.library` in KMP libs |
 | **Kotlin / CMP** | **2.5.0 / 1.13.0** | K2 compiler; Compose Compiler plugin `2.5.0` |
-| **Android SDK** | `compileSdk 37.1`, `targetSdk 36`, `minSdk 26` | `buildToolsVersion "37.0.0"`; `android.suppressUnsupportedCompileSdk=37.1` in `gradle.properties` |
-| **Miuix KMP** | **0.9.4** (Stable) | `miuix-ui`, `miuix-preference`, `miuix-icons`, `miuix-nav` |
+| **Android SDK** | `compileSdk 37.2`, `targetSdk 36`, `minSdk 26` | `buildToolsVersion "37.0.0"`; `android.suppressUnsupportedCompileSdk=37.2` in `gradle.properties` |
+| **Miuix KMP** | **0.9.5-rc05** | `miuix-ui`, `miuix-preference`, `miuix-icons-symbol`, `miuix-material`, `miuix-glass`, `miuix-nav` |
 | **Image & Zoom** | **Coil `3.5.0`** + **`zoomimage-compose-coil3 1.7.0`** | Unified local/archive/remote loader + subsampling zoom |
 | **Database** | **SQLDelight `2.4.1`** | SQLite 3.18 dialect (`minSdk 26`) |
 | **Network / DI** | **Ktor `3.6.2`** / **Koin `4.2.2`** | `ktor-client-okhttp` (Android), `ktor-client-cio` (JVM), `ktor-client-mock` (tests) |
@@ -86,7 +86,7 @@ Keep these project-verified behaviors in mind when modifying or extending module
 2. **SQLDelight SQLite 3.18 Dialect**: `ON CONFLICT (...) DO UPDATE` fails SQLDelight compilation. Use grouped `INSERT OR IGNORE ...; UPDATE ...;` (so primary keys and cascading foreign keys are preserved) or `INSERT OR REPLACE` strictly on child/leaf tables (`reading_history`, `reader_preference`, `plugin_kv`, `chapter_download`).
 3. **QuickJS Async Bridge**: Evaluating a function that returns a JS `Promise` in `quickjs-kt` yields a Promise handle string in script mode; all async plugin calls must go through `__host_invoke_to_host` + `CompletableDeferred` (`onInvokeSuccess` / `onInvokeError`). Structured errors thrown from `HostHttpBridge` (`PLUGIN_ERR::<CODE>::...`) are decoded back into `PluginException` in `QuickJsPluginSession.mapPluginThrowable`.
 4. **`FileKit 0.17.1`**: `rememberFilePickerLauncher` takes `type = FileKitType.File(extensions = listOf("js"))` and picked `PlatformFile` instances provide `suspend fun readString()`. `rememberDirectoryPickerLauncher` takes no `title` string argument directly.
-5. **Miuix `0.9.4`**: Native `Checkbox(state: ToggleableState, ...)` directly supports tri-state checkboxes (`On` / `Off` / `Indeterminate`) used by `FilterSheetOverlay`.
+5. **Miuix `0.9.5-rc05`**: Native `Checkbox(state: ToggleableState, ...)` directly supports tri-state checkboxes (`On` / `Off` / `Indeterminate`) used by `FilterSheetOverlay`. Icons use `miuix-icons-symbol` (`MiuixIcons.Symbol.*`) and Glass chrome uses `miuix-glass`.
 6. **Rust `tao 0.34`**: Uses `tao::platform::run_return::EventLoopExtRunReturn::run_return` instead of `EventLoop::run` (`-> !`) so `webview-helper` exits cleanly and prints JSON to `stdout`.
 7. **`kotlinx-datetime 0.8.0`**: Convert epoch milliseconds via `kotlin.time.Instant.fromEpochMilliseconds(ts).toLocalDateTime(TimeZone.currentSystemDefault()).date`, and format ISO dates with `date.toString()`.
 8. **Dispatchers in Tests**: `LibraryRepository`, `PluginRepository`, and `DownloadRepository` accept `ioDispatcher: CoroutineDispatcher = Dispatchers.IO`. Pass `testDispatcher` in ViewModel unit tests that rely on `advanceUntilIdle()`.

@@ -18,7 +18,7 @@ Welcome to the documentation index for **Miori**. Choose the guide matching what
 
 - [Product Requirements Document (PRD)](./prd.md) — Functional specifications, priority tiers (`P0`/`P1`/`P2`), privacy rules, and explicit non-goals.
 - [Release Roadmap](./roadmap.md) — Versioned evolution roadmap from `v0.1` through `v1.0` and `v1.x+`.
-- [UI / UX Design Specification](./ui-design.md) — Miuix `0.9.4` component discipline, 3-tier breakpoints, responsive grid matrix, customizable cards, HUD & Desktop input specs.
+- [UI / UX Design Specification](./ui-design.md) — Miuix `0.9.5-rc05` component discipline, 3-tier breakpoints, responsive grid matrix, customizable cards, HUD & Desktop input specs.
 - [Architecture Overview](./architecture.md) — Module graph, presentation/domain/data layers, challenge recovery, offline chapter cache pipeline.
 - [Development Guide](./development.md) — Verified dependency matrix, build/test commands across JVM, Android, Rust, and TypeScript CLI.
 - [Database Schema & Migrations](./database.md) — All 11 SQLDelight tables, ER relationships, `1.sqm` & `2.sqm` evolution history, SQLite 3.18 dialect rules.
