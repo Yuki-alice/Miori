@@ -13,6 +13,8 @@ flowchart TD
 
     Shared --> FeatureBrowse[":feature:browse"]
     Shared --> FeatureComic[":feature:comic"]
+    Shared --> FeatureNovel[":feature:novel"]
+    Shared --> CoreStorage[":core:storage"]
     Shared --> PluginEngine[":plugin:engine"]
     Shared --> CoreWebView[":core:webview"]
 
@@ -21,6 +23,12 @@ flowchart TD
     FeatureComic --> CoreImage[":core:image"]
     FeatureComic --> CoreDatabase[":core:database"]
     FeatureComic --> CoreNetwork[":core:network"]
+    FeatureComic --> CoreStorage
+    FeatureNovel --> CoreStorage
+    FeatureComic --> CoreUI[":core:ui"]
+    FeatureNovel --> CoreUI
+    FeatureNovel --> CoreDatabase
+    FeatureNovel --> PluginEngine
 
     PluginEngine --> CoreDatabase
     PluginEngine --> CoreNetwork
@@ -42,13 +50,16 @@ flowchart TD
 
 - **`:core:model`** (Pure KMP): Immutable `@Serializable` contract DTOs (`MediaItem`, `MediaDetail`, `Chapter`, `Comment`, `FilterDef`, `FeedDef`, `ImageRequest`, `ImageTransform`, `AuthScheme`, `PluginRepoModels`, `PluginException`). Zero Android/UI/network dependencies.
 - **`:core:database`** (KMP Android + JVM): SQLDelight `AppDatabase` (`11` tables), `LibraryRepository`, `PluginRepository`, `DownloadRepository`.
+- **`:core:storage`** (KMP Android + JVM) provides file and ZIP reads for local paths and Android SAF URIs. It also supplies the platform download cache directory.
+- **`:core:ui`** provides the Compose design system and shared reader support, including viewport observation, volume-key events, and the keep-screen-on effect.
 - **`:core:network`** (KMP Android + JVM): Ktor Client wrapped by `ManagedNetworkClient` (`PersistentCookieStore`, `TokenBucketRateLimiter`, `HttpResponseCache`, `CloudflareDetector`, `downloadBytesWithFallback`).
 - **`:core:image`** (KMP Android + JVM): Declarative `ImageTransformPipeline` (pre-decode `AesDecrypt`/`XorDecrypt` followed by `VerticalTileReverse`, `GridBlit`, `Crop`) integrated into Coil 3 via `RemoteImageRequestFetcher`.
 - **`:core:webview`** + **`native/webview-helper`**: Platform `WebViewBroker` (`AndroidWebViewBroker` + `WrySidecarWebViewBroker` spawning the Rust `tao` + `wry` process).
 - **`:plugin:engine`** & **`:plugin:cli`** (UI-free KMP + JVM CLI): `QuickJsPluginSession` (single-threaded `limitedParallelism(1)`), `HostHttpBridge`, `HostHtmlBridge` (Ksoup), `HostCryptoBridge` (`cryptography-kotlin`), `DatabaseHostStorageBridge`, `PluginManager`, `ExecutePluginWithRecoveryUseCase`.
-- **`:feature:comic`** (KMP Compose + Miuix): Local library scanner (`LocalFileAccessor`, `ComicMetadataParser`, `NaturalOrderComparator`), `LocalComicImageLoader`, `TapZoneResolver`, and unified `ComicReaderScreen`/`ComicReaderViewModel` supporting local, direct remote, and lazy-resolved pages.
+- **`:feature:comic`** owns comic discovery on disk (`ComicFileAccessor`, `ComicMetadataParser`, `NaturalOrderComparator`), the comic image loader, and reading modes for local and remote pages.
+- **`:feature:novel`** owns EPUB and TXT import, plugin novel content loading, scrolling, and text pagination. Both readers use the `ChapterCommentsProvider` contract from `:core:model`.
 - **`:feature:browse`** (KMP Compose + Miuix): `BrowseHubScreen`/`BrowseHubViewModel` (Installed sources, concurrent global search, external repo subscriptions & `.js` install), `SourceBrowseScreen`/`SourceBrowseViewModel` (`FeedDef` + dual cursor/page pagination), `FilterSheetOverlay`, `PluginSettingsDialog`, `PluginAuthDialog`.
-- **`:shared`** (KMP Library): Koin DI assembly ([AppModule.kt](../shared/src/commonMain/kotlin/com/miori/shared/di/AppModule.kt)), adaptive navigation shell ([App.kt](../shared/src/commonMain/kotlin/com/miori/shared/App.kt)), `LibraryScreen`, `UpdatesScreen`, `ComicDetailScreen`, `HistoryScreen`, `SettingsScreen`, `CheckLibraryUpdatesUseCase`, `ChapterDownloadManager`, and `CompositeChapterPageLoader`.
+- **`:shared`** assembles Koin dependencies, navigation, and cross-feature workflows. `App.kt` owns the root composition and back stack. `ShellLayout.kt` owns the adaptive layout, and `ShellDestinationContent.kt` connects routes to screens.
 
 ---
 
@@ -120,6 +131,18 @@ sequenceDiagram
         Loader->>JS: getComicPages(...) (online stream)
     end
 ```
+
+Both comic and novel loaders check the completed download before requesting the source. The queue preserves completed files when paused. It validates what is already on disk before resuming, and a missing or invalid cache returns the chapter to a retryable state.
+
+### 3.3 Reading Position
+
+Comic chapters store a page index and novel chapters store a character offset. Both readers enqueue a SQLDelight transaction after a chapter loads and when the settled reading position changes. The transaction updates the chapter and reading history together. A chapter read waits for pending progress writes before restoring its saved position.
+
+Mode switches and viewport changes rebuild the reader layout around the current position. A chapter change discards late position events from the previous chapter. Android and Desktop share the regression cases in [ReaderResumeTest.kt](../shared/src/commonTest/kotlin/com/miori/shared/reader/ReaderResumeTest.kt) and [ReaderViewportResumeTest.kt](../shared/src/commonTest/kotlin/com/miori/shared/reader/ReaderViewportResumeTest.kt).
+
+### 3.4 Source Failures
+
+Discovery, detail, and download screens use the same failure categories for expired sign-in, rate limits, network failures, and source service errors. The download queue also records cache invalidation. When sign-in succeeds, the screen resumes the failed operation, including the submitted query and cursor for discovery pagination.
 
 ---
 

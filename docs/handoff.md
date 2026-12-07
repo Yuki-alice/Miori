@@ -31,7 +31,7 @@
 
 ### 1.3 数据库 Schema v4 与阅读统计（`:core:database`）
 - 新增 [4.sqm](../core/database/src/commonMain/sqldelight/com/miori/core/database/4.sqm) 迁移及 [ReadingStatsRepository.kt](../core/database/src/commonMain/kotlin/com/miori/core/database/repository/ReadingStatsRepository.kt)（严格遵守 SQLite 3.18 方言约束）。
-- 阅读器内使用低开销每 15 秒批量落库机制记录按日与按书的阅读秒数；支持无痕阅读模式跳过统计写入。
+- 阅读器处于前台且章节加载成功时，每 30 秒记录阅读时长，暂停或退出时保存剩余秒数。无痕阅读期间暂停计时。
 
 ---
 
@@ -40,7 +40,7 @@
 在 Android API 35 模拟器（`miori_verify_api35`，`x86_64`，SwiftShader 渲染）上完成了重构后的首轮真机视觉巡检，覆盖 **现代手机比例（`1080x2400 @ 420dpi`，9 张）** 与 **横屏平板比例（`2560x1600 @ 320dpi`，5 张）**，发现并已在代码中完整修复以下 8 项问题：
 
 1. **Android 系统返回键 / 返回手势直接退出到桌面**：
-   - 修复：在 `App` / `AppRootContent` 增加 `backHandler` 槽位，并在 [MainActivity.kt](../androidApp/src/main/kotlin/com/miori/android/MainActivity.kt) 接入 `androidx.activity.compose.BackHandler(enabled = shellState.backStack.size > 1)`。
+   - 当前由 [App.kt](../shared/src/commonMain/kotlin/com/miori/shared/App.kt) 的 Miuix `NavDisplay` 处理系统返回。导航条目持有自己的 ViewModel 并保存路由参数。
 2. **浅色模式下部分页面毛玻璃透明度过高与漫画阅读器黑底 HUD 对比度失效**：
    - 根因：`BlurBars` 中的 `Modifier.textureBlur` 缺少 `onDrawSurface` 表面遮罩，导致 SwiftShader 上完全透明；且阅读器 `layerBackdrop` 仅包在 `else` 分支内，加之底部文字与按钮图标未显式绑定前景对比色。
    - 修复：在 [BlurBars.kt](../core/ui/src/commonMain/kotlin/com/miori/core/ui/effect/BlurBars.kt) 全面改用经 `LiquidGlassNavigationBar` 验证通过的 `Modifier.drawBackdrop` + `onDrawSurface` 半透明着色；在 [ComicReaderScreen.kt](../feature/comic/src/commonMain/kotlin/com/miori/feature/comic/reader/ComicReaderScreen.kt) 与 [NovelReaderScreen.kt](../feature/novel/src/commonMain/kotlin/com/miori/feature/novel/reader/NovelReaderScreen.kt) 将 `layerBackdrop` 提升到持续存在的顶层容器，并为底部 HUD 提供 `CompositionLocalProvider(LocalContentColor provides onSurface)` 及显式文字/图标颜色。
@@ -62,14 +62,24 @@
 
 ## 3. 验证清单与待完成事项
 
-### 已通过（最新代码）
+### 上次交接的验证记录
 - 全量单元测试与平台构建（JDK 21）：
   - `:core:model:jvmTest`、`:core:database:jvmTest`、`:core:network:jvmTest`、`:core:image:jvmTest`、`:core:webview:jvmTest`、`:core:ui:jvmTest`
   - `:plugin:engine:jvmTest`、`:feature:comic:jvmTest`、`:feature:browse:jvmTest`、`:shared:desktopTest`
   - `:desktopApp:compileKotlinDesktop`、`:androidApp:assembleDebug`
   - `:plugin:cli:run --args="test plugin/plugin-sdk-ts/examples/demo_comic_source.js"`
 
-### 待完成（因用户要求暂停测试并先行提交）
+### macOS 与 Compose 预览复核
+
+- 在 macOS 渲染了 360 dp 窄屏和 1120 dp 宽屏预览。窄屏复核了书架图标、「我的」底栏、晴空蓝选中状态和漫画阅读器控制栏。探索货架和单源发现页的窄屏长标题按空间省略，宽屏货架保留完整源名，箭头靠右。
+- 阅读统计和「我的」的指标在窄屏分行显示。阅读统计的日期与柱条共列，近 30 天无数据时保留零值基线及空状态提示。
+- macOS 桌面窗口使用隔离数据复核了侧边导航、探索页纵向滚轮、滚动条往返定位、统计页返回「我的」，以及三页本地漫画的左右方向键和浅色控制栏。滚动条拖动由 JVM Compose 回归覆盖。
+- JDK 21 下 11 个模块共 56 项 JVM/Desktop 测试通过，Desktop 编译和离线示例插件 CLI 验证通过。
+
+### Android 平台复验状态
+
+- 状态栏系统图标颜色和系统返回手势仍需 Android 设备验证。以下为原 Android 截图清单。
+
 - **模拟器复测确认截图**（基于上述 8 项修复重新安装的 APK 尚未重新截图验收）：
   - `phone_fix_01_library`：确认状态栏深色图标与新 `LibraryBookshelf` 书架图标。
   - `phone_fix_02_explore` 与 `tablet_fix_02_explore`：确认完整源名称不再提前截断，且平板端右箭头 `>` 贴右对齐。
@@ -78,7 +88,6 @@
   - `phone_fix_06_source_browse`：确认单源发现页源标题与右侧操作按钮零重叠。
   - `phone_fix_07_reading_stats`：确认零数据柱状图基线/提示显示效果，且按下 `adb shell input keyevent 4` 后正常返回「我的」而不退出到系统桌面。
   - `phone_fix_08_reader_hud`：确认漫画阅读器打开顶部/底部连续毛玻璃 HUD 时标题、图标、进度滑块与 `1/3` 页码均高对比可见。
-- **Desktop 端实机窗口视觉抽检**：运行 `./gradlew :desktopApp:run`，抽查左侧 `NavigationRail`、宽屏探索页滚轮/滚动条及阅读器快捷键响应。
 
 ---
 
