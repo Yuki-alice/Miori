@@ -18,6 +18,9 @@ class PersistentCookieStore(
     private val mutex = Mutex()
     private val entries = mutableListOf<CookieItem>()
     private var loaded = false
+    private var revision = 0L
+
+    internal suspend fun revision(): Long = mutex.withLock { revision }
 
     private suspend fun ensureLoaded() {
         if (!loaded) {
@@ -50,8 +53,7 @@ class PersistentCookieStore(
         )
         mutex.withLock {
             ensureLoaded()
-            upsertLocked(item)
-            persistence.save(entries.toList())
+            saveChangesLocked(upsertLocked(item))
         }
     }
 
@@ -68,6 +70,7 @@ class PersistentCookieStore(
         val defaultHost = parsed.host.lowercase()
         mutex.withLock {
             ensureLoaded()
+            var changed = false
             for (raw in cookies) {
                 val item = CookieItem(
                     name = raw.name,
@@ -75,9 +78,9 @@ class PersistentCookieStore(
                     domain = raw.domain?.trimStart('.')?.lowercase() ?: defaultHost,
                     path = raw.path ?: "/",
                 )
-                upsertLocked(item)
+                if (upsertLocked(item)) changed = true
             }
-            persistence.save(entries.toList())
+            saveChangesLocked(changed)
         }
     }
 
@@ -88,6 +91,7 @@ class PersistentCookieStore(
     suspend fun clearCookies(domain: String? = null) {
         mutex.withLock {
             ensureLoaded()
+            val previousSize = entries.size
             if (domain == null) {
                 entries.clear()
             } else {
@@ -97,23 +101,29 @@ class PersistentCookieStore(
                     d == target || d.endsWith(".$target") || target.endsWith(".$d")
                 }
             }
-            persistence.save(entries.toList())
+            saveChangesLocked(entries.size != previousSize)
         }
     }
 
     override fun close() = Unit
 
-    private fun upsertLocked(item: CookieItem) {
+    private suspend fun saveChangesLocked(changed: Boolean) {
+        if (changed) revision++
+        persistence.save(entries.toList())
+    }
+
+    private fun upsertLocked(item: CookieItem): Boolean {
         val domain = item.domain?.trimStart('.')?.lowercase().orEmpty()
         val path = item.path ?: "/"
-        entries.removeAll { existing ->
+        val index = entries.indexOfFirst { existing ->
             existing.name == item.name &&
                 (existing.domain?.trimStart('.')?.lowercase().orEmpty() == domain) &&
                 ((existing.path ?: "/") == path)
         }
-        if (item.value.isNotEmpty()) {
-            entries.add(item)
-        }
+        if (index >= 0 && entries[index] == item) return false
+        if (index >= 0) entries.removeAt(index)
+        if (item.value.isNotEmpty()) entries.add(item)
+        return index >= 0 || item.value.isNotEmpty()
     }
 
     private fun matchingCookies(url: Url): List<CookieItem> {

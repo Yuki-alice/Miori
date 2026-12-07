@@ -44,6 +44,7 @@ enum class PluginErrorCode {
     AUTH_EXPIRED,
     RATE_LIMITED,
     NETWORK_ERROR,
+    SOURCE_UNAVAILABLE,
     CONTRACT_VIOLATION,
     SCRIPT_EXECUTION_ERROR,
 }
@@ -55,3 +56,31 @@ class PluginException(
     val retryAfterMs: Long? = null,
     cause: Throwable? = null,
 ) : RuntimeException(message, cause)
+
+enum class SourceFailure {
+    SIGN_IN_REQUIRED,
+    RATE_LIMITED,
+    NETWORK_UNAVAILABLE,
+    SOURCE_UNAVAILABLE,
+    CACHE_MISSING,
+    UNEXPECTED,
+}
+
+fun Throwable.toSourceFailure(): SourceFailure = when ((this as? PluginException)?.code) {
+    PluginErrorCode.AUTH_EXPIRED -> SourceFailure.SIGN_IN_REQUIRED
+    PluginErrorCode.RATE_LIMITED -> SourceFailure.RATE_LIMITED
+    PluginErrorCode.NETWORK_ERROR -> SourceFailure.NETWORK_UNAVAILABLE
+    PluginErrorCode.SOURCE_UNAVAILABLE -> SourceFailure.SOURCE_UNAVAILABLE
+    else -> SourceFailure.UNEXPECTED
+}
+
+fun sourceHttpFailure(status: Int, retryAfter: String? = null): PluginException? = when (status) {
+    401 -> PluginException(PluginErrorCode.AUTH_EXPIRED, "Source sign-in required")
+    429 -> PluginException(
+        PluginErrorCode.RATE_LIMITED,
+        "Rate limited by source",
+        retryAfterMs = retryAfter?.trim()?.toLongOrNull()?.takeIf { it in 0L..86_400L }?.times(1_000L),
+    )
+    in 500..599 -> PluginException(PluginErrorCode.SOURCE_UNAVAILABLE, "Source returned HTTP $status")
+    else -> null
+}

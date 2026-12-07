@@ -33,14 +33,7 @@ kotlin {
             implementation(libs.ksoup)
             implementation(libs.cryptography.core)
             implementation(libs.cryptography.provider.optimal)
-            implementation(libs.ktor.client.core)
             implementation(libs.kermit)
-        }
-        androidMain.dependencies {
-            implementation(libs.ktor.client.okhttp)
-        }
-        jvmMain.dependencies {
-            implementation(libs.ktor.client.cio)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

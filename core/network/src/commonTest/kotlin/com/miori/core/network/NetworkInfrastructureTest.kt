@@ -9,6 +9,7 @@ import com.miori.core.model.PluginException
 import com.miori.core.model.RateLimitConfig
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.HttpTimeoutCapability
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.Url
@@ -22,6 +23,70 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NetworkInfrastructureTest {
+
+    @Test
+    fun `managed requests do not reuse cached responses after cookies change`() = runTest {
+        var requests = 0
+        ManagedNetworkClient(engine = MockEngine { request ->
+            requests++
+            respond(request.headers[HttpHeaders.Cookie] ?: "anonymous")
+        }).use { client ->
+            val options = HttpRequestOptions(url = "https://example.invalid/account")
+            suspend fun fetch() = client.requestText("source", null, options).text
+
+            assertEquals("anonymous", fetch())
+            assertEquals("anonymous", fetch())
+            assertEquals(1, requests)
+            client.cookieStore.importFromWebView(options.url, listOf(CookieItem("session", "first")))
+            assertEquals("session=first", fetch())
+            client.setCookies(options.url, listOf(CookieItem("session", "second")))
+            assertEquals("session=second", fetch())
+            client.clearCookies()
+            assertEquals("anonymous", fetch())
+            assertEquals(4, requests)
+        }
+    }
+
+    @Test
+    fun `managed requests honor redirect and timeout options even when the redirect is cached`() = runTest {
+        var timeout: Long? = null
+        ManagedNetworkClient(engine = MockEngine { request ->
+            timeout = request.getCapabilityOrNull(HttpTimeoutCapability)?.requestTimeoutMillis
+            if (request.url.encodedPath == "/start") {
+                respond("", HttpStatusCode.Found, headersOf(HttpHeaders.Location, "/end"))
+            } else {
+                respond("redirected")
+            }
+        }).use { client ->
+            val options = HttpRequestOptions(url = "https://example.invalid/start")
+            assertEquals("redirected", client.requestText("source", null, options).text)
+            val direct = client.requestText("source", null, options.copy(followRedirects = false, timeoutMs = 700))
+            assertEquals(302, direct.status)
+            assertEquals(options.url, direct.finalUrl)
+            assertEquals(700L, timeout)
+        }
+    }
+
+    @Test
+    fun `managed requests keep source caches separate and honor no-store`() = runTest {
+        var requests = 0
+        ManagedNetworkClient(engine = MockEngine { request ->
+            val headers = if (request.url.encodedPath == "/private") {
+                headersOf(HttpHeaders.CacheControl, "no-store")
+            } else {
+                headersOf()
+            }
+            respond((++requests).toString(), headers = headers)
+        }).use { client ->
+            val sharedUrl = HttpRequestOptions(url = "https://example.invalid/public")
+            assertEquals("1", client.requestText("first", null, sharedUrl).text)
+            assertEquals("2", client.requestText("second", null, sharedUrl).text)
+            assertEquals("1", client.requestText("first", null, sharedUrl).text)
+            val privateUrl = sharedUrl.copy(url = "https://example.invalid/private")
+            assertEquals("3", client.requestText("first", null, privateUrl).text)
+            assertEquals("4", client.requestText("first", null, privateUrl).text)
+        }
+    }
 
     @Test
     fun `rate limiter enforces permits per window and resets after period`() = runTest {

@@ -21,6 +21,7 @@ import com.miori.core.model.MediaType
 import com.miori.core.model.NovelContent
 import com.miori.core.model.ContractJson
 import com.miori.core.model.PluginException
+import com.miori.core.model.sourceHttpFailure
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PagedResult
 import com.miori.core.model.PluginErrorCode
@@ -28,13 +29,15 @@ import com.miori.core.model.PluginManifest
 import com.miori.core.model.PostCommentRequest
 import com.miori.core.model.SettingDef
 import com.miori.core.model.TagSearchRoute
+import com.miori.core.network.ManagedNetworkClient
 import com.miori.plugin.engine.bridge.AesBridgeRequest
 import com.miori.plugin.engine.bridge.HostCryptoBridge
 import com.miori.plugin.engine.bridge.HostHtmlBridge
 import com.miori.plugin.engine.bridge.HostHttpBridge
 import com.miori.plugin.engine.bridge.HostStorageBridge
 import com.miori.plugin.engine.bridge.InMemoryHostStorageBridge
-import com.miori.plugin.engine.bridge.KtorHostHttpBridge
+import com.miori.plugin.engine.bridge.ManagedHostHttpBridge
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -236,11 +239,10 @@ class QuickJsPluginSession private constructor(
     private inline fun <reified T> decodeJsonContract(method: String, raw: String): T {
         return try {
             ContractJson.decodeFromString<T>(raw)
-        } catch (t: Throwable) {
+        } catch (_: Exception) {
             throw PluginException(
                 code = PluginErrorCode.CONTRACT_VIOLATION,
-                message = "Plugin '${manifest.id}' returned invalid JSON for $method(): ${t.message}\nRaw: ${raw.take(400)}",
-                cause = t,
+                message = "Source returned invalid JSON for $method()",
             )
         }
     }
@@ -263,46 +265,12 @@ class QuickJsPluginSession private constructor(
         try {
             quickJs.evaluate<Any?>(script)
             deferred.await()
-        } catch (t: Throwable) {
-            throw mapPluginThrowable(t)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw if (error is PluginException) error else decodePluginFailure(error.message.orEmpty())
         } finally {
             pendingCalls.remove(callId)
-        }
-    }
-
-    private fun mapPluginThrowable(t: Throwable): PluginException {
-        if (t is PluginException) return t
-        val msg = t.message.orEmpty()
-        return when {
-            msg.contains("PLUGIN_ERR::CHALLENGE_REQUIRED::") -> {
-                val payload = msg.substringAfter("PLUGIN_ERR::CHALLENGE_REQUIRED::")
-                val url = payload.substringBefore("|")
-                val detail = payload.substringAfter("|", "Challenge required")
-                PluginException(PluginErrorCode.CHALLENGE_REQUIRED, detail, challengeUrl = url, cause = t)
-            }
-            msg.contains("PLUGIN_ERR::AUTH_EXPIRED::") -> {
-                PluginException(
-                    PluginErrorCode.AUTH_EXPIRED,
-                    msg.substringAfter("PLUGIN_ERR::AUTH_EXPIRED::"),
-                    cause = t,
-                )
-            }
-            msg.contains("PLUGIN_ERR::RATE_LIMITED::") -> {
-                val retry = msg.substringAfter("PLUGIN_ERR::RATE_LIMITED::").toLongOrNull()
-                PluginException(PluginErrorCode.RATE_LIMITED, "Rate limited by source", retryAfterMs = retry, cause = t)
-            }
-            msg.contains("PLUGIN_ERR::NETWORK_ERROR::") -> {
-                PluginException(
-                    PluginErrorCode.NETWORK_ERROR,
-                    msg.substringAfter("PLUGIN_ERR::NETWORK_ERROR::"),
-                    cause = t,
-                )
-            }
-            else -> PluginException(
-                PluginErrorCode.SCRIPT_EXECUTION_ERROR,
-                "Plugin '${manifest.id}' execution error: $msg",
-                cause = t,
-            )
         }
     }
 
@@ -331,7 +299,10 @@ class QuickJsPluginSession private constructor(
             isEsModule: Boolean = false,
         ): QuickJsPluginSession {
             val dispatcher = Dispatchers.Default.limitedParallelism(1)
-            val resolvedHttp = httpBridge ?: KtorHostHttpBridge()
+            val resolvedHttp = httpBridge ?: ManagedHostHttpBridge(
+                networkClient = ManagedNetworkClient(),
+                ownsNetworkClient = true,
+            )
             val ownHttp = httpBridge == null
 
             return withContext(dispatcher) {
@@ -362,11 +333,10 @@ class QuickJsPluginSession private constructor(
                 } catch (t: Throwable) {
                     qjs.close()
                     if (ownHttp) resolvedHttp.close()
-                    if (t is PluginException) throw t
+                    if (t is PluginException || t is CancellationException) throw t
                     throw PluginException(
                         code = PluginErrorCode.SCRIPT_EXECUTION_ERROR,
-                        message = "Failed to load plugin '$scriptName': ${t.message}",
-                        cause = t,
+                        message = "Source could not be loaded or has an invalid manifest",
                     )
                 }
             }
@@ -408,8 +378,10 @@ class QuickJsPluginSession private constructor(
                 }
                 function("onInvokeError") { args ->
                     val callId = (args[0] as Number).toLong()
-                    val message = (args[1] as? String) ?: "Unknown plugin error"
-                    pendingCalls.remove(callId)?.completeExceptionally(RuntimeException(message))
+                    val message = args[1] as? String ?: ""
+                    val status = (args.getOrNull(2) as? Number)?.toInt()
+                    val retryAfter = args.getOrNull(3) as? String
+                    pendingCalls.remove(callId)?.completeExceptionally(decodePluginFailure(message, status, retryAfter))
                 }
                 function("appInfoJson") {
                     """{"version":${ContractJson.encodeToString(appInfo.version)},"platform":${ContractJson.encodeToString(appInfo.platform)},"locale":${ContractJson.encodeToString(appInfo.locale)}}"""
@@ -483,12 +455,11 @@ class QuickJsPluginSession private constructor(
 
                 function("log") { args ->
                     val level = args[0] as String
-                    val message = args[1] as String
                     when (level) {
-                        "debug" -> logger.d { message }
-                        "info" -> logger.i { message }
-                        "warn" -> logger.w { message }
-                        else -> logger.e { message }
+                        "debug" -> logger.d { "Plugin debug event" }
+                        "info" -> logger.i { "Plugin information event" }
+                        "warn" -> logger.w { "Plugin warning event" }
+                        "error" -> logger.e { "Plugin error event" }
                     }
                 }
             }
@@ -498,13 +469,37 @@ class QuickJsPluginSession private constructor(
             PluginErrorCode.CHALLENGE_REQUIRED ->
                 "PLUGIN_ERR::CHALLENGE_REQUIRED::${ex.challengeUrl.orEmpty()}|${ex.message}"
             PluginErrorCode.AUTH_EXPIRED ->
-                "PLUGIN_ERR::AUTH_EXPIRED::${ex.message}"
+                "PLUGIN_ERR::AUTH_EXPIRED::"
             PluginErrorCode.RATE_LIMITED ->
                 "PLUGIN_ERR::RATE_LIMITED::${ex.retryAfterMs?.toString().orEmpty()}"
             PluginErrorCode.NETWORK_ERROR ->
-                "PLUGIN_ERR::NETWORK_ERROR::${ex.message}"
-            else -> ex.message
+                "PLUGIN_ERR::NETWORK_ERROR::"
+            PluginErrorCode.SOURCE_UNAVAILABLE ->
+                "PLUGIN_ERR::SOURCE_UNAVAILABLE::"
+            else -> "Source request failed"
         }
+    }
+}
+
+private fun decodePluginFailure(message: String, status: Int? = null, retryAfter: String? = null): PluginException {
+    return when {
+        "PLUGIN_ERR::CHALLENGE_REQUIRED::" in message -> {
+            val url = message.substringAfter("PLUGIN_ERR::CHALLENGE_REQUIRED::").substringBefore('|')
+            PluginException(PluginErrorCode.CHALLENGE_REQUIRED, "Source challenge required", challengeUrl = url)
+        }
+        "PLUGIN_ERR::AUTH_EXPIRED::" in message ->
+            PluginException(PluginErrorCode.AUTH_EXPIRED, "Source sign-in required")
+        "PLUGIN_ERR::RATE_LIMITED::" in message -> PluginException(
+            PluginErrorCode.RATE_LIMITED,
+            "Rate limited by source",
+            retryAfterMs = message.substringAfter("PLUGIN_ERR::RATE_LIMITED::").toLongOrNull(),
+        )
+        "PLUGIN_ERR::NETWORK_ERROR::" in message ->
+            PluginException(PluginErrorCode.NETWORK_ERROR, "Source HTTP request failed")
+        "PLUGIN_ERR::SOURCE_UNAVAILABLE::" in message ->
+            PluginException(PluginErrorCode.SOURCE_UNAVAILABLE, "Source service unavailable")
+        else -> status?.let { sourceHttpFailure(it, retryAfter) }
+            ?: PluginException(PluginErrorCode.SCRIPT_EXECUTION_ERROR, "Source operation failed")
     }
 }
 
@@ -600,10 +595,10 @@ private const val PLUGIN_BOOTSTRAP_JS = """
       }
     },
     log: {
-      debug: (m) => native.log("debug", String(m)),
-      info: (m) => native.log("info", String(m)),
-      warn: (m) => native.log("warn", String(m)),
-      error: (m) => native.log("error", String(m))
+      debug: () => native.log("debug"),
+      info: () => native.log("info"),
+      warn: () => native.log("warn"),
+      error: () => native.log("error")
     },
     errors: {
       challengeRequired: (url, msg) => new Error("PLUGIN_ERR::CHALLENGE_REQUIRED::" + url + "|" + (msg || "Challenge required")),
@@ -632,7 +627,7 @@ private const val PLUGIN_BOOTSTRAP_JS = """
     return Boolean(p && typeof p[method] === "function");
   };
 
-  globalThis.__host_invoke = async function (method, args, passCtx) {
+  globalThis.__host_invoke = async function (method, args, passCtx, callContext) {
     const p = globalThis.__registered_plugin;
     if (!p) throw new Error("No plugin registered");
     const fn = p[method];
@@ -640,17 +635,31 @@ private const val PLUGIN_BOOTSTRAP_JS = """
       if (method === "init") return "null";
       throw new Error("Plugin does not implement method: " + method);
     }
-    const callArgs = passCtx === false ? args : [ctx, ...args];
+    const callArgs = passCtx === false ? args : [callContext || ctx, ...args];
     const res = await fn.apply(p, callArgs);
     return JSON.stringify(res === undefined ? null : res);
   };
 
   globalThis.__host_invoke_to_host = function (callId, method, args, passCtx) {
+    let status;
+    let retryAfter;
+    const callContext = Object.assign({}, ctx, {
+      http: Object.assign({}, ctx.http, {
+        async request(req) {
+          const response = await ctx.http.request(req);
+          status = response.status;
+          const retryHeader = Object.entries(response.headers || {})
+            .find(([name]) => name.toLowerCase() === "retry-after");
+          retryAfter = retryHeader ? retryHeader[1] : undefined;
+          return response;
+        }
+      })
+    });
     Promise.resolve()
-      .then(() => globalThis.__host_invoke(method, args, passCtx))
+      .then(() => globalThis.__host_invoke(method, args, passCtx, callContext))
       .then(
         (json) => native.onInvokeSuccess(callId, json),
-        (err) => native.onInvokeError(callId, err && err.message ? String(err.message) : String(err))
+        (err) => native.onInvokeError(callId, err && err.message ? String(err.message) : String(err), status ?? null, retryAfter ?? null)
       );
   };
 })();

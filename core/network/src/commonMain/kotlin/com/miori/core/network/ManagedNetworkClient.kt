@@ -6,9 +6,11 @@ import com.miori.core.model.HttpResponse
 import com.miori.core.model.PluginErrorCode
 import com.miori.core.model.PluginException
 import com.miori.core.model.RateLimitConfig
+import com.miori.core.model.sourceHttpFailure
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.cookies.HttpCookies
 import io.ktor.client.request.headers
 import io.ktor.client.request.request
@@ -22,6 +24,7 @@ import io.ktor.http.Parameters
 import io.ktor.http.contentType
 import io.ktor.http.formUrlEncode
 import io.ktor.util.toMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -47,6 +50,7 @@ class ManagedNetworkClient(
     } else {
         HttpClient { configureClient() }
     }
+    private val clientWithoutRedirects = client.config { followRedirects = false }
 
     private fun io.ktor.client.HttpClientConfig<*>.configureClient() {
         followRedirects = true
@@ -64,16 +68,18 @@ class ManagedNetworkClient(
         rateLimit: RateLimitConfig?,
         options: HttpRequestOptions,
     ): HttpResponse {
-        responseCache.getIfValid(options)?.let { return it }
+        val cookieRevision = cookieStore.revision()
+        responseCache.getIfValid(options, sourceId, cookieRevision)?.let { return it }
 
         if (sourceId != null && rateLimit != null) {
             getOrCreateLimiter(sourceId, rateLimit).acquire()
         }
 
-        val method = options.method.uppercase()
-        val response = try {
-            client.request(options.url) {
-                this.method = HttpMethod.parse(method)
+        val requestClient = if (options.followRedirects) client else clientWithoutRedirects
+        val result = try {
+            val response = requestClient.request(options.url) {
+                method = HttpMethod.parse(options.method.uppercase())
+                options.timeoutMs?.let { timeout { requestTimeoutMillis = it } }
                 headers {
                     options.headers.forEach { (k, v) -> append(k, v) }
                 }
@@ -90,34 +96,32 @@ class ManagedNetworkClient(
                     }
                 }
             }
-        } catch (t: Throwable) {
+            HttpResponse(
+                status = response.status.value,
+                finalUrl = response.call.request.url.toString(),
+                headers = response.headers.toMap().mapValues { (_, values) -> values.joinToString(", ") },
+                text = response.bodyAsText(),
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
             throw PluginException(
                 code = PluginErrorCode.NETWORK_ERROR,
-                message = "HTTP request failed for ${options.url}: ${t.message}",
-                cause = t,
+                message = "Source HTTP request failed",
             )
         }
 
-        val responseHeaders = response.headers.toMap()
-            .mapValues { (_, values) -> values.joinToString(", ") }
-        val finalUrl = response.call.request.url.toString()
-        val text = response.bodyAsText()
-
-        if (CloudflareDetector.isChallenge(response.status.value, responseHeaders, text)) {
+        if (CloudflareDetector.isChallenge(result.status, result.headers, result.text)) {
             throw PluginException(
                 code = PluginErrorCode.CHALLENGE_REQUIRED,
-                message = "Cloudflare challenge required for $finalUrl",
-                challengeUrl = finalUrl,
+                message = "Cloudflare challenge required for ${result.finalUrl}",
+                challengeUrl = result.finalUrl,
             )
         }
 
-        val result = HttpResponse(
-            status = response.status.value,
-            finalUrl = finalUrl,
-            headers = responseHeaders,
-            text = text,
-        )
-        responseCache.putIfCacheable(options, result)
+        if (cookieRevision == cookieStore.revision()) {
+            responseCache.putIfCacheable(options, result, sourceId, cookieRevision)
+        }
         return result
     }
 
@@ -131,7 +135,7 @@ class ManagedNetworkClient(
         headers: Map<String, String> = emptyMap(),
     ): Pair<ByteArray, String?> {
         require(urls.isNotEmpty()) { "At least one URL is required" }
-        var lastError: Throwable? = null
+        var sourceFailure: PluginException? = null
         for (url in urls) {
             try {
                 val res = client.request(url) {
@@ -146,18 +150,18 @@ class ManagedNetworkClient(
                         ?.trim()
                     return res.bodyAsBytes() to contentType
                 }
-                lastError = PluginException(
-                    code = PluginErrorCode.NETWORK_ERROR,
-                    message = "HTTP ${res.status.value} downloading $url",
-                )
-            } catch (t: Throwable) {
-                lastError = t
+                if (sourceFailure == null) {
+                    sourceFailure = sourceHttpFailure(res.status.value, res.headers[HttpHeaders.RetryAfter])
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Continue through this image's configured fallback hosts.
             }
         }
-        throw PluginException(
+        throw sourceFailure ?: PluginException(
             code = PluginErrorCode.NETWORK_ERROR,
-            message = "All image hosts failed (${urls.size}): ${lastError?.message}",
-            cause = lastError,
+            message = "Image load failed on the configured hosts",
         )
     }
 
@@ -178,6 +182,7 @@ class ManagedNetworkClient(
     }
 
     override fun close() {
+        clientWithoutRedirects.close()
         client.close()
     }
 }

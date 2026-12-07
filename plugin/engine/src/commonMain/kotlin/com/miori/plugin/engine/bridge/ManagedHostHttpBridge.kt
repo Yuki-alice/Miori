@@ -11,9 +11,10 @@ import com.miori.core.network.ManagedNetworkClient
  * shared CookieJar persistence, per-source rate limiting, TTL caching, and Cloudflare detection.
  */
 class ManagedHostHttpBridge(
-    private val sourceId: String,
-    private val rateLimit: RateLimitConfig?,
+    private val sourceId: String? = null,
+    private val rateLimit: RateLimitConfig? = null,
     private val networkClient: ManagedNetworkClient,
+    private val ownsNetworkClient: Boolean = false,
 ) : HostHttpBridge {
 
     override suspend fun request(options: HttpRequestOptions): HttpResponse =
@@ -28,5 +29,9 @@ class ManagedHostHttpBridge(
 
     override suspend fun clearCookies(domain: String?) {
         networkClient.clearCookies(domain)
+    }
+
+    override fun close() {
+        if (ownsNetworkClient) networkClient.close()
     }
 }

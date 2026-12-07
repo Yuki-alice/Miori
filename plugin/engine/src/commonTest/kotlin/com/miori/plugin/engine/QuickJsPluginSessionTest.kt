@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 
 class QuickJsPluginSessionTest {
 
-    private class FakeHttpBridge : HostHttpBridge {
+    private open class FakeHttpBridge : HostHttpBridge {
         override suspend fun request(options: HttpRequestOptions): HttpResponse {
             return HttpResponse(
                 status = 200,
@@ -37,6 +37,44 @@ class QuickJsPluginSessionTest {
         override suspend fun getCookies(url: String): List<CookieItem> = emptyList()
         override suspend fun setCookies(url: String, cookies: List<CookieItem>) = Unit
         override suspend fun clearCookies(domain: String?) = Unit
+    }
+
+    @Test
+    fun `failed plugin calls diagnose HTTP status while handled responses stay available`() = runTest {
+        val bridge = object : FakeHttpBridge() {
+            override suspend fun request(options: HttpRequestOptions): HttpResponse {
+                val status = options.url.substringAfterLast('/').toInt()
+                return HttpResponse(status, options.url, mapOf("Retry-After" to "12"), "private fixture payload")
+            }
+        }
+        val script = """
+            definePlugin({
+              manifest: {
+                id: "org.test.failures", name: "Failure fixture", version: "1.0.0",
+                apiVersion: 1, minAppVersion: "0.1.0", lang: "en", mediaTypes: ["comic"], capabilities: ["popular"]
+              },
+              async getPopular(ctx, request) {
+                const response = await ctx.http.request({url: "https://example.invalid/" + request.page});
+                if (response.status === 404) return {items: [], hasNext: false};
+                throw new Error(response.text);
+              }
+            });
+        """.trimIndent()
+
+        QuickJsPluginSession.load(script, httpBridge = bridge).use { session ->
+            val expected = mapOf(
+                401 to "AUTH_EXPIRED",
+                429 to "RATE_LIMITED",
+                503 to "SOURCE_UNAVAILABLE",
+            )
+            for ((status, code) in expected) {
+                val error = assertFailsWith<PluginException> { session.getPopular(PageRequest(page = status)) }
+                assertEquals(code, error.code.name)
+                assertEquals(if (status == 429) 12_000L else null, error.retryAfterMs)
+                assertTrue("private fixture payload" !in error.message)
+            }
+            assertTrue(session.getPopular(PageRequest(page = 404)).items.isEmpty())
+        }
     }
 
     @Test
