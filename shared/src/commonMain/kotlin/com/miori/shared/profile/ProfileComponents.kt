@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,12 +25,10 @@ import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LibraryOverviewStats
 import com.miori.core.ui.components.AppIcons
-import com.miori.core.ui.theme.AppTheme
-import com.miori.shared.stats.ReadingMetrics
 import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -36,89 +37,289 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
 @Composable
-internal fun ProfileHeroCard(
+internal fun ProfileAccountHeader(
     platformName: String,
     incognitoMode: Boolean,
-    onToggleIncognito: ((Boolean) -> Unit)? = null,
+    pluginsCount: Int,
+    enabledPluginsCount: Int,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(82.dp)
+                .clip(CircleShape)
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (incognitoMode) AppIcons.Hide else AppIcons.BookSelected,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+                tint = if (incognitoMode) {
+                    MiuixTheme.colorScheme.primary
+                } else {
+                    MiuixTheme.colorScheme.onSurfaceContainerVariant
+                },
+            )
+        }
+        Spacer(modifier = Modifier.width(18.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                text = "Miori",
+                style = MiuixTheme.textStyles.title2,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = if (incognitoMode) "无痕阅读模式" else "本地优先 · 多源阅读",
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$platformName · 已启用 $enabledPluginsCount/$pluginsCount 个图源",
+                style = MiuixTheme.textStyles.footnote2,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProfileOverviewCard(
+    todaySeconds: Long,
+    overview: LibraryOverviewStats,
+    cacheSummary: DownloadCacheSummary,
+    onClick: () -> Unit,
+) {
+    val readProgress = if (overview.totalChapters > 0L) {
+        (overview.totalReadChapters.toFloat() / overview.totalChapters.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val readProgressText = if (overview.totalChapters > 0L) {
+        "${overview.totalReadChapters}/${overview.totalChapters} 话"
+    } else {
+        "0 话"
+    }
+    val cacheProgress = if (cacheSummary.completedChapters > 0L) {
+        (cacheSummary.completedChapters.toFloat() / maxOf(overview.totalChapters, cacheSummary.completedChapters, 1L).toFloat())
+            .coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val cacheProgressText = if (cacheSummary.completedChapters > 0L) {
+        "${cacheSummary.completedChapters} 话 · ${formatBytes(cacheSummary.totalSizeBytes)}"
+    } else {
+        "0 话"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(18.dp),
+        pressFeedbackType = PressFeedbackType.Sink,
+        onClick = onClick,
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.BookSelected,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
-
-                Column(
+                ProfileStatColumn(
+                    label = "今日阅读",
+                    value = formatReadingDuration(todaySeconds),
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "Miori",
-                            style = MiuixTheme.textStyles.title3,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MiuixTheme.colorScheme.onSurface,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = platformName,
-                                style = MiuixTheme.textStyles.footnote2,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                        if (incognitoMode && onToggleIncognito == null) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.14f))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = "无痕中",
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = "离线与多源阅读",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                )
+                ProfileStatColumn(
+                    label = "累计阅读",
+                    value = formatReadingDuration(overview.totalReadingSecondsAllTime),
+                    modifier = Modifier.weight(1f),
+                )
+                ProfileStatColumn(
+                    label = "书架藏书",
+                    value = "${overview.totalLibraryMedia}",
+                    modifier = Modifier.weight(1f),
+                )
             }
+            Spacer(modifier = Modifier.height(22.dp))
+            ProfileProgressRow(
+                title = "阅读总进度",
+                valueText = readProgressText,
+                progress = readProgress,
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            ProfileProgressRow(
+                title = "离线缓存",
+                valueText = cacheProgressText,
+                progress = cacheProgress,
+            )
+        }
+    }
+}
 
+@Composable
+private fun ProfileStatColumn(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = value,
+            style = MiuixTheme.textStyles.title3,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.footnote2,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ProfileProgressRow(
+    title: String,
+    valueText: String,
+    progress: Float,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body2,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = valueText,
+                style = MiuixTheme.textStyles.footnote1,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
+        LinearProgressIndicator(
+            progress = progress.coerceIn(0f, 1f),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun ProfileContentGroup(
+    historyCount: Int,
+    cacheSummary: DownloadCacheSummary,
+    onOpenReadingStats: () -> Unit,
+    onOpenUpdates: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenHistory: () -> Unit,
+) {
+    Column {
+        SmallTitle(text = "内容")
+        Card(modifier = Modifier.fillMaxWidth()) {
+            ArrowPreference(
+                title = "阅读数据统计",
+                startAction = { ProfileMenuIcon(AppIcons.ReadingRecord) },
+                onClick = onOpenReadingStats,
+            )
+            ArrowPreference(
+                title = "追更动态",
+                startAction = { ProfileMenuIcon(AppIcons.Update) },
+                onClick = onOpenUpdates,
+            )
+            ArrowPreference(
+                title = "离线下载",
+                summary = if (cacheSummary.completedChapters > 0) {
+                    "${cacheSummary.completedChapters} 话已缓存 · ${formatBytes(cacheSummary.totalSizeBytes)}"
+                } else {
+                    null
+                },
+                startAction = { ProfileMenuIcon(AppIcons.Download) },
+                onClick = onOpenDownloads,
+            )
+            ArrowPreference(
+                title = "观看历史",
+                summary = if (historyCount > 0) "$historyCount 条最近记录" else null,
+                startAction = { ProfileMenuIcon(AppIcons.Recent) },
+                onClick = onOpenHistory,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProfileManagementGroup(
+    categoriesCount: Int,
+    pluginsCount: Int,
+    enabledPluginsCount: Int,
+    rootsCount: Int,
+    cacheSummary: DownloadCacheSummary,
+    onOpenCategories: () -> Unit,
+    onOpenPlugins: () -> Unit,
+    onOpenStorage: () -> Unit,
+) {
+    Column {
+        SmallTitle(text = "扩展与管理")
+        Card(modifier = Modifier.fillMaxWidth()) {
+            ArrowPreference(
+                title = "分类管理",
+                summary = if (categoriesCount > 0) "$categoriesCount 个自定义分类" else null,
+                startAction = { ProfileMenuIcon(AppIcons.Tags) },
+                onClick = onOpenCategories,
+            )
+            ArrowPreference(
+                title = "插件管理",
+                summary = if (pluginsCount > 0) {
+                    "已安装 $pluginsCount 个图源（$enabledPluginsCount 个启用）"
+                } else {
+                    null
+                },
+                startAction = { ProfileMenuIcon(AppIcons.Plugin) },
+                onClick = onOpenPlugins,
+            )
+            ArrowPreference(
+                title = "存储管理",
+                summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 离线缓存",
+                startAction = { ProfileMenuIcon(AppIcons.Storage) },
+                onClick = onOpenStorage,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ProfileOtherGroup(
+    incognitoMode: Boolean,
+    appearanceSummary: String,
+    onToggleIncognito: ((Boolean) -> Unit)?,
+    onOpenSettings: () -> Unit,
+) {
+    Column {
+        SmallTitle(text = "其他")
+        Card(modifier = Modifier.fillMaxWidth()) {
             if (onToggleIncognito != null) {
-                HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
                 SwitchPreference(
                     checked = incognitoMode,
                     onCheckedChange = onToggleIncognito,
@@ -134,185 +335,12 @@ internal fun ProfileHeroCard(
                             tint = if (incognitoMode) {
                                 MiuixTheme.colorScheme.primary
                             } else {
-                                MiuixTheme.colorScheme.onSurfaceSecondary
+                                MiuixTheme.colorScheme.onSurface
                             },
                         )
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun ProfileReadingOverviewCard(
-    todaySeconds: Long,
-    overview: LibraryOverviewStats,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(16.dp),
-        pressFeedbackType = PressFeedbackType.Sink,
-        onClick = onClick,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "阅读数据统计",
-                    style = MiuixTheme.textStyles.headline2,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Text(
-                        text = "详细统计",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                    Icon(
-                        imageVector = AppIcons.ChevronForward,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.08f))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "今日阅读时长",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                    Text(
-                        text = formatReadingDuration(todaySeconds),
-                        style = MiuixTheme.textStyles.title2,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                }
-                if (overview.totalChapters > 0L) {
-                    Text(
-                        text = "总进度 ${overview.totalReadChapters}/${overview.totalChapters} 话",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-            }
-
-            ReadingMetrics(
-                metrics = listOf(
-                    "累计阅读" to formatReadingDuration(overview.totalReadingSecondsAllTime),
-                    "书架藏书" to "${overview.totalLibraryMedia} 部",
-                    "已读章节" to "${overview.totalReadChapters} 话",
-                ),
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ProfileActivityGroup(
-    historyCount: Int,
-    cacheSummary: DownloadCacheSummary,
-    onOpenHistory: () -> Unit,
-    onOpenUpdates: () -> Unit,
-    onOpenDownloads: () -> Unit,
-) {
-    Column {
-        SmallTitle(text = "阅读与下载")
-        Card(modifier = Modifier.fillMaxWidth()) {
-            ArrowPreference(
-                title = "阅读历史",
-                summary = if (historyCount > 0) "$historyCount 条最近记录" else "暂无阅读历史",
-                startAction = { ProfileMenuIcon(AppIcons.Recent) },
-                onClick = onOpenHistory,
-            )
-            ArrowPreference(
-                title = "追更动态",
-                summary = "检查与查看收藏作品的新章节",
-                startAction = { ProfileMenuIcon(AppIcons.Update) },
-                onClick = onOpenUpdates,
-            )
-            ArrowPreference(
-                title = "离线下载",
-                summary = if (cacheSummary.completedChapters > 0) {
-                    "${cacheSummary.completedChapters} 话已缓存 · ${formatBytes(cacheSummary.totalSizeBytes)}"
-                } else {
-                    "管理下载队列与已缓存章节"
-                },
-                startAction = { ProfileMenuIcon(AppIcons.Download) },
-                onClick = onOpenDownloads,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ProfileExtensionGroup(
-    categoriesCount: Int,
-    pluginsCount: Int,
-    enabledPluginsCount: Int,
-    onOpenCategories: () -> Unit,
-    onOpenPlugins: () -> Unit,
-) {
-    Column {
-        SmallTitle(text = "书架与扩展")
-        Card(modifier = Modifier.fillMaxWidth()) {
-            ArrowPreference(
-                title = "分类管理",
-                summary = if (categoriesCount > 0) "$categoriesCount 个自定义书架分类" else "新建、重命名与排序书架分组",
-                startAction = { ProfileMenuIcon(AppIcons.Tags) },
-                onClick = onOpenCategories,
-            )
-            ArrowPreference(
-                title = "插件管理",
-                summary = if (pluginsCount > 0) {
-                    "已安装 $pluginsCount 个图源（$enabledPluginsCount 个启用）"
-                } else {
-                    "安装、启用与登录图源插件"
-                },
-                startAction = { ProfileMenuIcon(AppIcons.Plugin) },
-                onClick = onOpenPlugins,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun ProfileSystemGroup(
-    rootsCount: Int,
-    cacheSummary: DownloadCacheSummary,
-    appearanceSummary: String,
-    onOpenStorage: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    Column {
-        SmallTitle(text = "存储与偏好")
-        Card(modifier = Modifier.fillMaxWidth()) {
-            ArrowPreference(
-                title = "存储管理",
-                summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 离线缓存",
-                startAction = { ProfileMenuIcon(AppIcons.Storage) },
-                onClick = onOpenStorage,
-            )
             ArrowPreference(
                 title = "应用设置",
                 summary = appearanceSummary,
@@ -326,23 +354,16 @@ internal fun ProfileSystemGroup(
 @Composable
 internal fun ProfileMenuIcon(
     icon: ImageVector,
-    tint: Color = MiuixTheme.colorScheme.primary,
+    tint: Color = MiuixTheme.colorScheme.onSurface,
 ) {
-    Box(
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
         modifier = Modifier
-            .padding(end = 12.dp)
-            .size(34.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .background(tint.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = tint,
-            modifier = Modifier.size(19.dp),
-        )
-    }
+            .padding(end = 10.dp)
+            .size(26.dp),
+    )
 }
 
 fun formatReadingDuration(seconds: Long): String {

@@ -1,6 +1,7 @@
 package com.miori.shared.shell
 
 import com.miori.core.model.MediaType
+import com.miori.shared.settings.SettingsCategory
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
@@ -39,6 +40,8 @@ sealed interface ShellRoute {
     data object Storage : ShellRoute
     @Serializable
     data object Settings : ShellRoute
+    @Serializable
+    data class SettingsDetail(val category: SettingsCategory) : ShellRoute
 
     @Serializable
     data class ComicDetail(
@@ -92,6 +95,7 @@ internal fun NavBackStack.navigate(action: AppShellAction.Navigation) {
         AppShellAction.OpenCategories -> ShellRoute.Categories
         AppShellAction.OpenStorage -> ShellRoute.Storage
         AppShellAction.OpenSettings -> ShellRoute.Settings
+        is AppShellAction.OpenSettingsCategory -> ShellRoute.SettingsDetail(action.category)
         is AppShellAction.OpenComicDetail -> ShellRoute.ComicDetail(mediaId = action.mediaId)
         is AppShellAction.OpenRemoteDetail -> ShellRoute.ComicDetail(
             sourceId = action.sourceId,

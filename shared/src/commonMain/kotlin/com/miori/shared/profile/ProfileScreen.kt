@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -21,7 +20,6 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
-import com.miori.core.ui.theme.MiuixSpacing
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -98,7 +96,7 @@ fun ProfileScreen(
                     modifier = Modifier
                         .widthIn(max = 1120.dp)
                         .fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(MiuixSpacing.CardOuterHorizontal),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     LazyColumn(
                         modifier = Modifier
@@ -107,24 +105,26 @@ fun ProfileScreen(
                             .appVerticalScroll(),
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
-                            start = MiuixSpacing.CardOuterHorizontal,
+                            start = 12.dp,
                             end = 0.dp,
-                            top = combinedTop + 10.dp,
-                            bottom = combinedBottom + MiuixSpacing.PageBottomExtra,
+                            top = combinedTop + 18.dp,
+                            bottom = combinedBottom + 28.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(MiuixSpacing.CardOuterBottom),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        item(key = "hero-card") {
-                            ProfileHeroCard(
+                        item(key = "account-header") {
+                            ProfileAccountHeader(
                                 platformName = platformName,
                                 incognitoMode = incognitoMode,
-                                onToggleIncognito = onToggleIncognito,
+                                pluginsCount = pluginsCount,
+                                enabledPluginsCount = enabledPluginsCount,
                             )
                         }
-                        item(key = "reading-stats-card") {
-                            ProfileReadingOverviewCard(
+                        item(key = "account-overview") {
+                            ProfileOverviewCard(
                                 todaySeconds = todayReadingSeconds,
                                 overview = overview,
+                                cacheSummary = cacheSummary,
                                 onClick = onOpenReadingStats,
                             )
                         }
@@ -138,36 +138,39 @@ fun ProfileScreen(
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
                             start = 0.dp,
-                            end = MiuixSpacing.CardOuterHorizontal,
-                            top = combinedTop + 10.dp,
-                            bottom = combinedBottom + MiuixSpacing.PageBottomExtra,
+                            end = 12.dp,
+                            top = combinedTop + 18.dp,
+                            bottom = combinedBottom + 28.dp,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(MiuixSpacing.CardOuterBottom),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        item(key = "activity-group") {
-                            ProfileActivityGroup(
+                        item(key = "content-group") {
+                            ProfileContentGroup(
                                 historyCount = historyCount,
                                 cacheSummary = cacheSummary,
-                                onOpenHistory = onOpenHistory,
+                                onOpenReadingStats = onOpenReadingStats,
                                 onOpenUpdates = onOpenUpdates,
                                 onOpenDownloads = onOpenDownloads,
+                                onOpenHistory = onOpenHistory,
                             )
                         }
-                        item(key = "extension-group") {
-                            ProfileExtensionGroup(
+                        item(key = "management-group") {
+                            ProfileManagementGroup(
                                 categoriesCount = categoriesCount,
                                 pluginsCount = pluginsCount,
                                 enabledPluginsCount = enabledPluginsCount,
-                                onOpenCategories = onOpenCategories,
-                                onOpenPlugins = onOpenPlugins,
-                            )
-                        }
-                        item(key = "system-group") {
-                            ProfileSystemGroup(
                                 rootsCount = rootsCount,
                                 cacheSummary = cacheSummary,
-                                appearanceSummary = appearanceSummary,
+                                onOpenCategories = onOpenCategories,
+                                onOpenPlugins = onOpenPlugins,
                                 onOpenStorage = onOpenStorage,
+                            )
+                        }
+                        item(key = "other-group") {
+                            ProfileOtherGroup(
+                                incognitoMode = incognitoMode,
+                                appearanceSummary = appearanceSummary,
+                                onToggleIncognito = onToggleIncognito,
                                 onOpenSettings = onOpenSettings,
                             )
                         }
@@ -181,51 +184,56 @@ fun ProfileScreen(
                         .appVerticalScroll(scrollBehavior),
                     overscrollEffect = null,
                     contentPadding = PaddingValues(
-                        start = MiuixSpacing.CardOuterHorizontal,
-                        end = MiuixSpacing.CardOuterHorizontal,
-                        top = combinedTop + 10.dp,
-                        bottom = combinedBottom + MiuixSpacing.PageBottomExtra,
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = combinedTop + 18.dp,
+                        bottom = combinedBottom + 28.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(MiuixSpacing.CardOuterBottom),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    item(key = "hero-card") {
-                        ProfileHeroCard(
+                    item(key = "account-header") {
+                        ProfileAccountHeader(
                             platformName = platformName,
                             incognitoMode = incognitoMode,
-                            onToggleIncognito = onToggleIncognito,
+                            pluginsCount = pluginsCount,
+                            enabledPluginsCount = enabledPluginsCount,
                         )
                     }
-                    item(key = "reading-stats-card") {
-                        ProfileReadingOverviewCard(
+                    item(key = "account-overview") {
+                        ProfileOverviewCard(
                             todaySeconds = todayReadingSeconds,
                             overview = overview,
+                            cacheSummary = cacheSummary,
                             onClick = onOpenReadingStats,
                         )
                     }
-                    item(key = "activity-group") {
-                        ProfileActivityGroup(
+                    item(key = "content-group") {
+                        ProfileContentGroup(
                             historyCount = historyCount,
                             cacheSummary = cacheSummary,
-                            onOpenHistory = onOpenHistory,
+                            onOpenReadingStats = onOpenReadingStats,
                             onOpenUpdates = onOpenUpdates,
                             onOpenDownloads = onOpenDownloads,
+                            onOpenHistory = onOpenHistory,
                         )
                     }
-                    item(key = "extension-group") {
-                        ProfileExtensionGroup(
+                    item(key = "management-group") {
+                        ProfileManagementGroup(
                             categoriesCount = categoriesCount,
                             pluginsCount = pluginsCount,
                             enabledPluginsCount = enabledPluginsCount,
-                            onOpenCategories = onOpenCategories,
-                            onOpenPlugins = onOpenPlugins,
-                        )
-                    }
-                    item(key = "system-group") {
-                        ProfileSystemGroup(
                             rootsCount = rootsCount,
                             cacheSummary = cacheSummary,
-                            appearanceSummary = appearanceSummary,
+                            onOpenCategories = onOpenCategories,
+                            onOpenPlugins = onOpenPlugins,
                             onOpenStorage = onOpenStorage,
+                        )
+                    }
+                    item(key = "other-group") {
+                        ProfileOtherGroup(
+                            incognitoMode = incognitoMode,
+                            appearanceSummary = appearanceSummary,
+                            onToggleIncognito = onToggleIncognito,
                             onOpenSettings = onOpenSettings,
                         )
                     }

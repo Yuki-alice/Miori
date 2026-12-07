@@ -25,6 +25,7 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.MediaType
 import com.miori.shared.di.PlatformDescriptor
 import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.settings.SettingsCategory
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -78,6 +79,7 @@ sealed interface AppShellAction {
     data object OpenCategories : Navigation
     data object OpenStorage : Navigation
     data object OpenSettings : Navigation
+    data class OpenSettingsCategory(val category: SettingsCategory) : Navigation
 
     data class OpenComicDetail(val mediaId: String) : Navigation
     data class OpenRemoteDetail(

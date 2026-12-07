@@ -202,11 +202,6 @@ private fun PreviewSettings(mode: AppThemeMode, contentPadding: PaddingValues) {
         globalNovelPrefs = NovelPreferences(),
         downloadCacheSummary = DownloadCacheSummary(completedChapters = 6, totalSizeBytes = 128L * 1024L * 1024L),
         contentPadding = contentPadding,
-        onSelectThemeMode = {},
-        onToggleIncognito = {},
-        onToggleShowNsfw = {},
-        onUpdateAutoDownload = { _, _ -> },
-        onUpdateGlobalPrefs = {},
     )
 }
 

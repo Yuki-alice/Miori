@@ -1,6 +1,7 @@
 package com.miori.shared.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,7 +25,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -40,7 +40,7 @@ class ProfileAndSettingsLayoutTest {
             totalReadingSecondsAllTime = 7200L,
         )
 
-        val compactScene = ImageComposeScene(width = 390, height = 960, density = Density(1f)) {
+        withScene(width = 390, height = 960, content = {
             AppRootTheme(themeMode = AppThemeMode.LIGHT) {
                 ProfileScreen(
                     platformName = "Desktop",
@@ -67,26 +67,32 @@ class ProfileAndSettingsLayoutTest {
                     onOpenSettings = {},
                 )
             }
-        }
-        try {
-            compactScene.renderFrames()
-            val nodes = compactScene.allNodes()
+        }) { scene ->
+            val nodes = scene.allNodes()
             val texts = nodes.flatMap { it.texts() }
-            assertTrue(texts.any { it.contains("今日阅读时长") })
+            assertTrue(texts.any { it == "今日阅读" })
+            assertTrue(texts.any { it == "累计阅读" })
+            assertTrue(texts.any { it == "书架藏书" })
+            assertTrue(texts.any { it == "阅读总进度" })
+            assertTrue(texts.any { it == "离线缓存" })
             assertTrue(texts.any { it.contains("已安装 4 个图源（3 个启用）") })
 
-            val incognitoRow = nodes.firstOrNull { node ->
+            val scroll = assertNotNull(
+                nodes.firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action },
+            )
+            assertTrue(scroll(4))
+            scene.renderFrames(first = 5)
+
+            val incognitoRow = scene.allNodes().firstOrNull { node ->
                 node.texts().any { it == "无痕阅读" } &&
                     node.config.getOrNull(SemanticsActions.OnClick) != null
             }
             assertNotNull(incognitoRow, "Expected clickable incognito SwitchPreference row on compact profile")
             assertTrue(incognitoRow.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
             assertEquals(listOf(true), incognitoUpdates)
-        } finally {
-            compactScene.close()
         }
 
-        val wideScene = ImageComposeScene(width = 1080, height = 760, density = Density(1f)) {
+        withScene(width = 1080, height = 760, content = {
             AppRootTheme(themeMode = AppThemeMode.LIGHT) {
                 ProfileScreen(
                     platformName = "Desktop",
@@ -113,24 +119,21 @@ class ProfileAndSettingsLayoutTest {
                     onOpenSettings = {},
                 )
             }
-        }
-        try {
-            wideScene.renderFrames()
-            val nodes = wideScene.allNodes()
-            val statsTitle = assertNotNull(nodes.firstOrNull { it.texts().any { t -> t == "阅读数据统计" } })
-            val historyItem = assertNotNull(nodes.firstOrNull { it.texts().any { t -> t == "阅读历史" } })
+        }) { scene ->
+            val nodes = scene.allNodes()
+            val progressTitle = assertNotNull(nodes.firstOrNull { it.texts().any { t -> t == "阅读总进度" } })
+            val historyItem = assertNotNull(nodes.firstOrNull { it.texts().any { t -> t == "观看历史" } })
             assertTrue(
-                statsTitle.boundsInRoot.right < historyItem.boundsInRoot.left,
-                "Expected stats card (${statsTitle.boundsInRoot}) to sit to the left of right-pane menu (${historyItem.boundsInRoot})",
+                progressTitle.boundsInRoot.right < historyItem.boundsInRoot.left,
+                "Expected progress card (${progressTitle.boundsInRoot}) left of right-pane menu (${historyItem.boundsInRoot})",
             )
-        } finally {
-            wideScene.close()
         }
     }
 
     @Test
-    fun `settings screen keeps dependent controls visible when disabled and opens about dialog`() {
-        val scene = ImageComposeScene(width = 420, height = 900, density = Density(1f)) {
+    fun `settings hub renders sections and opens categories`() {
+        val openedCategories = mutableListOf<SettingsCategory>()
+        withScene(width = 420, height = 900, content = {
             AppRootTheme(themeMode = AppThemeMode.LIGHT) {
                 val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
                 FullScreenSubPage(
@@ -141,64 +144,132 @@ class ProfileAndSettingsLayoutTest {
                     scrollBehavior = scrollBehavior,
                 ) { pagePadding, _ ->
                     SettingsScreen(
-                        appSettings = AppSettings(
-                            bottomNavStyle = BottomNavStyle.FLOATING_MIUIX,
-                            autoDownloadOnUpdate = false,
-                        ),
+                        appSettings = AppSettings(bottomNavStyle = BottomNavStyle.FLOATING_MIUIX),
                         globalPrefs = ReaderPreferences(),
                         downloadCacheSummary = DownloadCacheSummary(completedChapters = 4, totalSizeBytes = 24_000_000L),
                         platformName = "Desktop",
                         contentPadding = pagePadding,
-                        onSelectThemeMode = {},
-                        onToggleIncognito = {},
-                        onToggleShowNsfw = {},
-                        onUpdateAutoDownload = { _, _ -> },
-                        onUpdateGlobalPrefs = {},
+                        onOpenCategory = { openedCategories += it },
                         onOpenStorage = {},
                         scrollBehavior = scrollBehavior,
                     )
                 }
             }
-        }
-        try {
-            scene.renderFrames()
-            val initialTexts = scene.allNodes().flatMap { it.texts() }
-            assertTrue(
-                initialTexts.any { it.contains("当前悬浮胶囊样式仅显示图标") },
-                "Dependent nav label preference should stay visible with disabled summary",
-            )
-            assertFalse(initialTexts.any { it.contains("清空缓存") }, "Settings should not duplicate storage clear button")
-            assertFalse(initialTexts.any { it.contains("暂未添加本地目录") }, "Settings should not duplicate local roots list")
+        }) { scene ->
+            val nodes = scene.allNodes()
+            val texts = nodes.flatMap { it.texts() }
+            listOf("个性化", "阅读体验", "书架与数据", "其他").forEach { section ->
+                assertTrue(texts.any { it == section }, "Expected settings section $section")
+            }
 
-            val scroll = assertNotNull(
-                scene.allNodes().firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action },
+            val appearanceRow = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.texts().any { it == "外观与导航" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
             )
-            assertTrue(scroll(6))
-            scene.renderFrames(first = 5)
-
-            val scrolledNodes = scene.allNodes()
-            val scrolledTexts = scrolledNodes.flatMap { it.texts() }
-            assertTrue(
-                scrolledTexts.any { it.contains("开启自动缓存后生效") },
-                "Dependent Wi-Fi auto-cache row should stay visible with prerequisite summary",
-            )
-            assertTrue(scrolledTexts.any { it.contains("存储与缓存管理") })
+            assertTrue(appearanceRow.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
 
             val aboutRow = assertNotNull(
-                scrolledNodes.firstOrNull { node ->
+                nodes.firstOrNull { node ->
                     node.texts().any { it == "关于 Miori" } &&
                         node.config.getOrNull(SemanticsActions.OnClick) != null
                 },
-                "Expected clickable About Miori row",
             )
             assertTrue(aboutRow.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
-            scene.renderFrames(first = 10)
+            assertEquals(listOf(SettingsCategory.APPEARANCE, SettingsCategory.ABOUT), openedCategories)
+        }
+    }
 
-            val dialogTexts = scene.allNodes().flatMap { it.texts() }
+    @Test
+    fun `appearance sub-page shows ThemeModeSelector and keeps nav label preference visible when disabled`() {
+        val selectedModes = mutableListOf<AppThemeMode>()
+        withScene(width = 420, height = 960, content = {
+            AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+                SettingsSubPageScreen(
+                    category = SettingsCategory.APPEARANCE,
+                    appSettings = AppSettings(
+                        themeMode = AppThemeMode.LIGHT,
+                        bottomNavStyle = BottomNavStyle.FLOATING_MIUIX,
+                    ),
+                    globalPrefs = ReaderPreferences(),
+                    contentPadding = PaddingValues(0.dp),
+                    onSelectThemeMode = { selectedModes += it },
+                )
+            }
+        }) { scene ->
+            val nodes = scene.allNodes()
+            val texts = nodes.flatMap { it.texts() }
+            assertTrue(texts.any { it == "浅色" })
+            assertTrue(texts.any { it == "深色" })
+            assertTrue(texts.any { it == "跟随系统" })
             assertTrue(
-                dialogTexts.any { it.contains("Compose Multiplatform") },
-                "Expected AboutAppDialog content to appear after clicking About row",
+                texts.any { it.contains("当前悬浮胶囊样式仅显示图标") },
+                "Dependent nav label preference should stay visible with disabled summary",
             )
+
+            val darkOption = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.texts().any { it == "深色" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+            )
+            assertTrue(darkOption.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertEquals(listOf(AppThemeMode.DARK), selectedModes)
+        }
+    }
+
+    @Test
+    fun `updates cache and about sub-pages render dependent controls and info cleanly`() {
+        withScene(width = 420, height = 840, content = {
+            AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+                SettingsSubPageScreen(
+                    category = SettingsCategory.UPDATES_CACHE,
+                    appSettings = AppSettings(autoDownloadOnUpdate = false),
+                    globalPrefs = ReaderPreferences(),
+                    downloadCacheSummary = DownloadCacheSummary(completedChapters = 4, totalSizeBytes = 24_000_000L),
+                    contentPadding = PaddingValues(0.dp),
+                    onOpenStorage = {},
+                )
+            }
+        }) { scene ->
+            val texts = scene.allNodes().flatMap { it.texts() }
+            assertTrue(
+                texts.any { it.contains("开启自动缓存后生效") },
+                "Dependent Wi-Fi auto-cache row should stay visible with prerequisite summary",
+            )
+            assertTrue(texts.any { it.contains("存储与缓存管理") })
+        }
+
+        withScene(width = 420, height = 840, content = {
+            AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+                SettingsSubPageScreen(
+                    category = SettingsCategory.ABOUT,
+                    appSettings = AppSettings(),
+                    globalPrefs = ReaderPreferences(),
+                    platformName = "Desktop",
+                    contentPadding = PaddingValues(0.dp),
+                )
+            }
+        }) { scene ->
+            val texts = scene.allNodes().flatMap { it.texts() }
+            assertTrue(texts.any { it == "Miori" })
+            assertTrue(texts.any { it.contains("Compose Multiplatform") })
+        }
+    }
+
+    private fun withScene(
+        width: Int,
+        height: Int,
+        content: @Composable () -> Unit,
+        block: (ImageComposeScene) -> Unit,
+    ) {
+        val scene = ImageComposeScene(width = width, height = height, density = Density(1f)) {
+            content()
+        }
+        try {
+            scene.renderFrames()
+            block(scene)
         } finally {
             scene.close()
         }

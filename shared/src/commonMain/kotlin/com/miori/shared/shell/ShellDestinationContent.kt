@@ -45,6 +45,7 @@ import com.miori.shared.library.LibraryAction
 import com.miori.shared.library.LibraryEffect
 import com.miori.shared.library.LibraryUiState
 import com.miori.shared.settings.SettingsScreen
+import com.miori.shared.settings.SettingsSubPageScreen
 import com.miori.shared.stats.ReadingStatsScreen
 import com.miori.shared.stats.ReadingStatsViewModel
 import com.miori.shared.stats.TrackReaderDuration
@@ -330,18 +331,26 @@ internal fun ShellDestinationContent(
                     downloadCacheSummary = shellState.downloadCacheSummary,
                     platformName = shellState.platformName,
                     contentPadding = pagePadding,
+                    onOpenCategory = { category ->
+                        onShellAction(AppShellAction.OpenSettingsCategory(category))
+                    },
+                    onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
+                    scrollBehavior = scrollBehavior,
+                )
+            }
+        }
+
+        is ShellRoute.SettingsDetail -> {
+            ShellSubPage(route.category.title, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+                SettingsSubPageScreen(
+                    category = route.category,
+                    appSettings = shellState.appSettings,
+                    globalPrefs = shellState.globalReaderPrefs,
+                    globalNovelPrefs = shellState.globalNovelPrefs,
+                    downloadCacheSummary = shellState.downloadCacheSummary,
+                    platformName = shellState.platformName,
+                    contentPadding = pagePadding,
                     onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
-                    onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
-                    onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
-                    onUpdateAutoDownload = { enabled, wifiOnly ->
-                        onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
-                    },
-                    onUpdateGlobalPrefs = { prefs ->
-                        onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
-                    },
-                    onUpdateGlobalNovelPrefs = { prefs ->
-                        onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
-                    },
                     onSelectAccentPalette = { palette ->
                         onShellAction(AppShellAction.SetAccentPalette(palette))
                     },
@@ -354,6 +363,17 @@ internal fun ShellDestinationContent(
                     onSelectBottomNavLabelMode = { mode ->
                         onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
                     },
+                    onUpdateGlobalPrefs = { prefs ->
+                        onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
+                    },
+                    onUpdateGlobalNovelPrefs = { prefs ->
+                        onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
+                    },
+                    onUpdateAutoDownload = { enabled, wifiOnly ->
+                        onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
+                    },
+                    onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
+                    onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
                     onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
                     scrollBehavior = scrollBehavior,
                 )

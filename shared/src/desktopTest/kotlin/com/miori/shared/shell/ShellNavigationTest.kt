@@ -1,6 +1,7 @@
 package com.miori.shared.shell
 
 import com.miori.core.model.ContractJson
+import com.miori.shared.settings.SettingsCategory
 import kotlinx.serialization.json.JsonPrimitive
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
 import kotlin.test.Test
@@ -39,5 +40,19 @@ class ShellNavigationTest {
         stack.navigate(AppShellAction.NavigateBack)
         stack.navigate(AppShellAction.NavigateBack)
         assertEquals(ShellRoute.MainTabs, (stack.single() as ShellEntry).route)
+    }
+
+    @Test
+    fun `settings category detail serializes cleanly and pops back to settings`() {
+        val stack = navBackStackOf(ShellEntry(ShellRoute.MainTabs))
+        stack.navigate(AppShellAction.OpenSettings)
+        stack.navigate(AppShellAction.OpenSettingsCategory(SettingsCategory.APPEARANCE))
+
+        val detailEntry = stack.last() as ShellEntry
+        assertEquals(ShellRoute.SettingsDetail(SettingsCategory.APPEARANCE), detailEntry.route)
+        assertEquals(detailEntry, ContractJson.decodeFromString<ShellEntry>(ContractJson.encodeToString(detailEntry)))
+
+        stack.navigate(AppShellAction.NavigateBack)
+        assertEquals(ShellRoute.Settings, (stack.last() as ShellEntry).route)
     }
 }
