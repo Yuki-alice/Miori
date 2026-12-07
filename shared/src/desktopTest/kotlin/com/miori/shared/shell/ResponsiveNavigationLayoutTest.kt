@@ -1,0 +1,235 @@
+package com.miori.shared.shell
+
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.unit.Density
+import com.miori.core.database.repository.AppSettings
+import com.miori.core.database.repository.AppThemeMode
+import com.miori.core.database.repository.BottomNavStyle
+import com.miori.core.database.repository.TopBarBlurStyle
+import com.miori.core.ui.theme.AppRootTheme
+import com.miori.feature.browse.explore.ExploreUiState
+import com.miori.shared.MainTabsShell
+import com.miori.shared.library.LibraryUiState
+import kotlinx.coroutines.flow.emptyFlow
+import kotlin.test.Test
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalComposeUiApi::class)
+class ResponsiveNavigationLayoutTest {
+    @Test
+    fun `docked wide rail auto-collapses below 1200dp and auto-expands at 1280dp`() {
+        val collapsedActions = mutableListOf<AppShellAction>()
+        withShellScene(
+            width = 1080,
+            height = 760,
+            useRail = true,
+            style = BottomNavStyle.DOCKED,
+            onShellAction = { collapsedActions += it },
+        ) { collapsedNodes ->
+            val collapsedRail = assertNotNull(
+                collapsedNodes.firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag) == "docked-navigation-rail"
+                },
+                "Expected docked-navigation-rail below 1200dp",
+            )
+            val collapsedWidth = collapsedRail.boundsInRoot.width
+            assertTrue(
+                collapsedWidth in 60f..120f,
+                "Expected collapsed rail width in 60f..120f, got ${collapsedRail.boundsInRoot}",
+            )
+            val collapsedTexts = collapsedNodes.flatMap { it.texts() }
+            assertTrue(
+                collapsedTexts.any { it == "设置" },
+                "Expected 设置 label in collapsed rail semantics tree, got $collapsedTexts",
+            )
+            val matchingNodesDump = collapsedNodes
+                .filter { node -> node.texts().any { it == "设置" || it == "书架" } }
+                .joinToString("\n") { node ->
+                    "texts=${node.texts()}, descs=${node.descriptions()}, bounds=${node.boundsInRoot}, keys=${node.config.map { it.key.name }}"
+                }
+            val settingsNode = assertNotNull(
+                collapsedNodes.firstOrNull { node ->
+                    node.texts().any { it == "设置" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+                "Expected clickable/selectable 设置 item in collapsed rail; matching nodes:\n$matchingNodesDump",
+            )
+            assertTrue(settingsNode.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertTrue(collapsedActions.contains(AppShellAction.OpenSettings))
+        }
+
+        withShellScene(
+            width = 1280,
+            height = 800,
+            useRail = true,
+            style = BottomNavStyle.DOCKED,
+        ) { expandedNodes ->
+            val expandedRail = assertNotNull(
+                expandedNodes.firstOrNull { node ->
+                    node.config.getOrNull(SemanticsProperties.TestTag) == "docked-navigation-rail"
+                },
+                "Expected docked-navigation-rail at 1280dp",
+            )
+            assertTrue(
+                expandedRail.boundsInRoot.width >= 200f,
+                "Expected auto-expanded rail width >= 200f at 1280dp, got ${expandedRail.boundsInRoot}",
+            )
+            val expandedTexts = expandedNodes.flatMap { it.texts() }
+            assertTrue(expandedTexts.any { it == "书架" }, "Expected 书架 in expanded rail")
+            assertTrue(expandedTexts.any { it == "探索" }, "Expected 探索 in expanded rail")
+            assertTrue(expandedTexts.any { it == "我的" }, "Expected 我的 in expanded rail")
+            assertTrue(expandedTexts.any { it == "设置" }, "Expected 设置 in expanded rail")
+        }
+    }
+
+    @Test
+    fun `liquid glass wide layout renders GlassNavigationRail with secondary shortcuts`() {
+        val actions = mutableListOf<AppShellAction>()
+        val scene = createShellScene(
+            width = 1280,
+            height = 800,
+            useRail = true,
+            style = BottomNavStyle.FLOATING_LIQUID_GLASS,
+            onShellAction = { actions += it },
+        )
+        try {
+            scene.renderFrames()
+            val nodes = scene.allNodes()
+            val texts = nodes.flatMap { it.texts() }
+            assertTrue(texts.any { it == "书架" })
+            assertTrue(texts.any { it == "探索" })
+            assertTrue(texts.any { it == "我的" })
+            assertTrue(texts.any { it == "阅读历史" }, "Expected secondary shortcut 阅读历史 in GlassNavigationRail")
+            assertTrue(texts.any { it == "应用设置" }, "Expected secondary shortcut 应用设置 in GlassNavigationRail")
+
+            val settingsItem = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.texts().any { it == "应用设置" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+                "Expected clickable 应用设置 shortcut in GlassNavigationRail",
+            )
+            assertTrue(settingsItem.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertTrue(actions.contains(AppShellAction.OpenSettings))
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun `floating miuix wide layout renders vertical floating rail and opens settings`() {
+        val actions = mutableListOf<AppShellAction>()
+        val scene = createShellScene(
+            width = 1080,
+            height = 760,
+            useRail = true,
+            style = BottomNavStyle.FLOATING_MIUIX,
+            onShellAction = { actions += it },
+        )
+        try {
+            scene.renderFrames()
+            val nodes = scene.allNodes()
+            val settingsButton = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.descriptions().any { it == "应用设置" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+                "Expected Settings action on FloatingVerticalNavigationRail",
+            )
+            assertTrue(settingsButton.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertTrue(actions.contains(AppShellAction.OpenSettings))
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun `compact layout renders all three bottom bar styles cleanly`() {
+        BottomNavStyle.entries.forEach { style ->
+            withShellScene(
+                width = 390,
+                height = 844,
+                useRail = false,
+                style = style,
+            ) { nodes ->
+                assertTrue(
+                    nodes.isNotEmpty(),
+                    "Expected compact shell nodes for $style",
+                )
+            }
+        }
+    }
+
+    private fun withShellScene(
+        width: Int,
+        height: Int,
+        useRail: Boolean,
+        style: BottomNavStyle,
+        onShellAction: (AppShellAction) -> Unit = {},
+        block: (List<SemanticsNode>) -> Unit,
+    ) {
+        val scene = createShellScene(
+            width = width,
+            height = height,
+            useRail = useRail,
+            style = style,
+            onShellAction = onShellAction,
+        )
+        try {
+            scene.renderFrames()
+            block(scene.allNodes())
+        } finally {
+            scene.close()
+        }
+    }
+
+    private fun createShellScene(
+        width: Int,
+        height: Int,
+        useRail: Boolean,
+        style: BottomNavStyle,
+        onShellAction: (AppShellAction) -> Unit = {},
+    ): ImageComposeScene = ImageComposeScene(
+        width = width,
+        height = height,
+        density = Density(1f),
+    ) {
+        AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+            MainTabsShell(
+                useRail = useRail,
+                shellState = AppShellState(
+                    appSettings = AppSettings(
+                        bottomNavStyle = style,
+                        topBarBlurStyle = TopBarBlurStyle.OFF,
+                    ),
+                ),
+                libraryState = LibraryUiState(),
+                libraryEffects = emptyFlow(),
+                exploreState = ExploreUiState(),
+                onShellAction = onShellAction,
+                onLibraryAction = {},
+                onExploreAction = {},
+            )
+        }
+    }
+
+    private fun ImageComposeScene.renderFrames(first: Int = 0) {
+        repeat(5) { render((first + it) * 16_000_000L).close() }
+    }
+
+    private fun ImageComposeScene.allNodes(): List<SemanticsNode> =
+        semanticsOwners.flatMap { it.getAllSemanticsNodes(mergingEnabled = true) }
+
+    private fun SemanticsNode.texts(): List<String> =
+        config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+
+    private fun SemanticsNode.descriptions(): List<String> =
+        config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+}

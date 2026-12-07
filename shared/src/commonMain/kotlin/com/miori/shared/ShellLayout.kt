@@ -1,45 +1,48 @@
 package com.miori.shared
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.miori.core.database.repository.BottomNavLabelMode
 import com.miori.core.database.repository.BottomNavStyle
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
-import com.miori.core.ui.effect.BlurredFloatingNavigationBar
-import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.navigation.LandscapeNavigationChrome
+import com.miori.core.ui.navigation.LocalLandscapeNavigationChrome
 import com.miori.core.ui.navigation.SelectionCoordinator
 import com.miori.core.ui.navigation.rememberSelectionCoordinator
 import com.miori.feature.browse.explore.ExploreAction
@@ -53,27 +56,42 @@ import com.miori.shared.profile.ProfileScreen
 import com.miori.shared.shell.AppDestination
 import com.miori.shared.shell.AppShellAction
 import com.miori.shared.shell.AppShellState
+import com.miori.shared.shell.CompactBottomNavigationBar
+import com.miori.shared.shell.FloatingVerticalNavigationRail
+import com.miori.shared.shell.FloatingVerticalRailInset
+import com.miori.shared.shell.StableStatusBarNavigationRail
+import com.miori.shared.shell.icon
 import kotlinx.coroutines.flow.Flow
-import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
+import top.yukonga.miuix.kmp.basic.NavigationRailValue
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.VerticalDivider
+import top.yukonga.miuix.kmp.basic.rememberNavigationRailState
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.glass.GlassNavigationRail
+import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
+import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
+private val RailAutoExpandBreakpoint = 1200.dp
+
+private data class RailShortcut(
+    val label: String,
+    val icon: ImageVector,
+    val action: AppShellAction,
+)
+
 /**
- * Unified L1 3-tab shell hoisting ONE [PagerState] and ONE [SelectionCoordinator] above
- * compact/wide responsive branching so window resizes preserve active page and scroll state.
+ * Unified L1 3-tab shell hoisting ONE [PagerState], ONE [SelectionCoordinator], and a
+ * `movableContentOf` pager subtree so compact/wide resizes and nav-style changes preserve state.
  */
 @Composable
 internal fun MainTabsShell(
@@ -108,265 +126,337 @@ internal fun MainTabsShell(
 
     val settings = shellState.appSettings
     val blurStyle = settings.topBarBlurStyle
-    val needsBackdrop = blurStyle != TopBarBlurStyle.OFF ||
-        (!useRail && settings.bottomNavStyle != BottomNavStyle.DOCKED)
-    val sharedBackdrop = rememberBarBackdrop(enabled = needsBackdrop)
+    val sharedBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
 
-    if (useRail) {
-        WideMainTabsLayout(
-            destinations = destinations,
-            pagerState = pagerState,
-            coordinator = coordinator,
-            sharedBackdrop = sharedBackdrop,
-            blurStyle = blurStyle,
-            shellState = shellState,
-            libraryState = libraryState,
-            libraryEffects = libraryEffects,
-            exploreState = exploreState,
-            onShellAction = onShellAction,
-            onLibraryAction = onLibraryAction,
-            onExploreAction = onExploreAction,
-            onSignInSource = onSignInSource,
-        )
-    } else {
-        CompactMainTabsLayout(
-            destinations = destinations,
-            pagerState = pagerState,
-            coordinator = coordinator,
-            sharedBackdrop = sharedBackdrop,
-            blurStyle = blurStyle,
-            shellState = shellState,
-            libraryState = libraryState,
-            libraryEffects = libraryEffects,
-            exploreState = exploreState,
-            onShellAction = onShellAction,
-            onLibraryAction = onLibraryAction,
-            onExploreAction = onExploreAction,
-            onSignInSource = onSignInSource,
-        )
-    }
-}
+    val latestShellState by rememberUpdatedState(shellState)
+    val latestLibraryState by rememberUpdatedState(libraryState)
+    val latestLibraryEffects by rememberUpdatedState(libraryEffects)
+    val latestExploreState by rememberUpdatedState(exploreState)
+    val latestBackdrop by rememberUpdatedState(sharedBackdrop)
+    val latestBlurStyle by rememberUpdatedState(blurStyle)
+    val latestOnShellAction by rememberUpdatedState(onShellAction)
+    val latestOnLibraryAction by rememberUpdatedState(onLibraryAction)
+    val latestOnExploreAction by rememberUpdatedState(onExploreAction)
+    val latestOnSignInSource by rememberUpdatedState(onSignInSource)
 
-@Composable
-private fun CompactMainTabsLayout(
-    destinations: List<AppDestination>,
-    pagerState: PagerState,
-    coordinator: SelectionCoordinator,
-    sharedBackdrop: LayerBackdrop?,
-    blurStyle: TopBarBlurStyle,
-    shellState: AppShellState,
-    libraryState: LibraryUiState,
-    libraryEffects: Flow<LibraryEffect>,
-    exploreState: ExploreUiState,
-    onShellAction: (AppShellAction) -> Unit,
-    onLibraryAction: (LibraryAction) -> Unit,
-    onExploreAction: (ExploreAction) -> Unit,
-    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
-) {
-    val settings = shellState.appSettings
-    val selectedIndex = coordinator.selectedIndex
-
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = Color.Transparent,
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                when (settings.bottomNavStyle) {
-                    BottomNavStyle.DOCKED -> {
-                        val displayMode = when (settings.bottomNavLabelMode) {
-                            BottomNavLabelMode.ICON_AND_TEXT -> NavigationBarDisplayMode.IconAndText
-                            BottomNavLabelMode.SELECTED_ONLY -> NavigationBarDisplayMode.IconWithSelectedLabel
-                            BottomNavLabelMode.ICON_ONLY -> NavigationBarDisplayMode.IconOnly
-                        }
-                        ContinuousGlassBottomBar(
-                            backdrop = sharedBackdrop,
-                            style = blurStyle,
-                        ) {
-                            NavigationBar(
-                                color = Color.Transparent,
-                                showDivider = blurStyle == TopBarBlurStyle.OFF,
-                                mode = displayMode,
-                            ) {
-                                destinations.forEachIndexed { index, dest ->
-                                    val isSelected = selectedIndex == index
-                                    NavigationBarItem(
-                                        selected = isSelected,
-                                        onClick = { coordinator.select(index) },
-                                        icon = dest.icon(selected = isSelected),
-                                        label = dest.title,
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    BottomNavStyle.FLOATING_MIUIX -> {
-                        BlurredFloatingNavigationBar(backdrop = sharedBackdrop) {
-                            destinations.forEachIndexed { index, dest ->
-                                val isSelected = selectedIndex == index
-                                FloatingNavigationBarItem(
-                                    selected = isSelected,
-                                    onClick = { coordinator.select(index) },
-                                    icon = dest.icon(selected = isSelected),
-                                    label = dest.title,
-                                )
-                            }
-                        }
-                    }
-
-                    BottomNavStyle.FLOATING_LIQUID_GLASS -> {
-                        val navItems = remember(settings.bottomNavLabelMode, selectedIndex) {
-                            destinations.mapIndexed { index, dest ->
-                                val isSelected = selectedIndex == index
-                                val label = when (settings.bottomNavLabelMode) {
-                                    BottomNavLabelMode.ICON_AND_TEXT -> dest.title
-                                    BottomNavLabelMode.SELECTED_ONLY -> if (isSelected) dest.title else null
-                                    BottomNavLabelMode.ICON_ONLY -> null
-                                }
-                                GlassNavigationItem(
-                                    icon = dest.icon(selected = isSelected),
-                                    label = label,
-                                    contentDescription = dest.title,
-                                )
-                            }
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 44.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            GlassNavigationBar(
-                                items = navItems,
-                                selectedIndex = selectedIndex,
-                                onSelect = { index -> coordinator.select(index) },
-                                backdrop = if (blurStyle != TopBarBlurStyle.OFF) sharedBackdrop else null,
-                                modifier = Modifier.widthIn(max = 264.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-    ) { shellPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MiuixTheme.colorScheme.surface),
-        ) {
+    val stablePager = remember {
+        movableContentOf<PaddingValues, Boolean> { pagePadding, compactTopBar ->
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .consumeWindowInsets(shellPadding),
+                    .consumeWindowInsets(pagePadding),
                 overscrollEffect = null,
             ) { pageIndex ->
                 L1DestinationPage(
                     destination = destinations[pageIndex],
-                    shellState = shellState,
-                    libraryState = libraryState,
-                    libraryEffects = libraryEffects,
-                    exploreState = exploreState,
-                    useCompactBar = false,
-                    backdrop = sharedBackdrop,
-                    blurStyle = blurStyle,
-                    contentPadding = PaddingValues(bottom = shellPadding.calculateBottomPadding()),
-                    onShellAction = onShellAction,
-                    onLibraryAction = onLibraryAction,
-                    onExploreAction = onExploreAction,
-                    onSignInSource = onSignInSource,
+                    shellState = latestShellState,
+                    libraryState = latestLibraryState,
+                    libraryEffects = latestLibraryEffects,
+                    exploreState = latestExploreState,
+                    useCompactBar = compactTopBar,
+                    backdrop = latestBackdrop,
+                    blurStyle = latestBlurStyle,
+                    contentPadding = pagePadding,
+                    onShellAction = latestOnShellAction,
+                    onLibraryAction = latestOnLibraryAction,
+                    onExploreAction = latestOnExploreAction,
+                    onSignInSource = latestOnSignInSource,
                 )
+            }
+        }
+    }
+
+    var userPrefersExpandedRail by rememberSaveable { mutableStateOf(true) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val shouldAutoExpandRail = useRail && maxWidth >= RailAutoExpandBreakpoint
+        val selectedIndex = coordinator.selectedIndex
+
+        if (useRail) {
+            when (settings.bottomNavStyle) {
+                BottomNavStyle.FLOATING_LIQUID_GLASS -> {
+                    WideGlassRailLayout(
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        shouldAutoExpandRail = shouldAutoExpandRail,
+                        userPrefersExpandedRail = userPrefersExpandedRail,
+                        onUserPrefersExpandedChange = { userPrefersExpandedRail = it },
+                        sharedBackdrop = sharedBackdrop,
+                        blurStyle = blurStyle,
+                        onSelectDestination = coordinator::select,
+                        onShellAction = onShellAction,
+                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                    )
+                }
+
+                BottomNavStyle.FLOATING_MIUIX -> {
+                    WideFloatingCapsuleRailLayout(
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        sharedBackdrop = sharedBackdrop,
+                        onSelectDestination = coordinator::select,
+                        onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
+                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                    )
+                }
+
+                BottomNavStyle.DOCKED -> {
+                    WideDockedRailLayout(
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        shouldAutoExpandRail = shouldAutoExpandRail,
+                        userPrefersExpandedRail = userPrefersExpandedRail,
+                        onUserPrefersExpandedChange = { userPrefersExpandedRail = it },
+                        onSelectDestination = coordinator::select,
+                        onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
+                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                    )
+                }
+            }
+        } else {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0),
+                bottomBar = {
+                    CompactBottomNavigationBar(
+                        destinations = destinations,
+                        selectedIndex = selectedIndex,
+                        style = settings.bottomNavStyle,
+                        labelMode = settings.bottomNavLabelMode,
+                        blurStyle = blurStyle,
+                        backdrop = sharedBackdrop,
+                        onSelect = coordinator::select,
+                    )
+                },
+            ) { shellPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MiuixTheme.colorScheme.surface),
+                ) {
+                    stablePager(PaddingValues(bottom = shellPadding.calculateBottomPadding()), false)
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WideMainTabsLayout(
+private fun WideGlassRailLayout(
     destinations: List<AppDestination>,
-    pagerState: PagerState,
-    coordinator: SelectionCoordinator,
+    selectedIndex: Int,
+    shouldAutoExpandRail: Boolean,
+    userPrefersExpandedRail: Boolean,
+    onUserPrefersExpandedChange: (Boolean) -> Unit,
     sharedBackdrop: LayerBackdrop?,
     blurStyle: TopBarBlurStyle,
-    shellState: AppShellState,
-    libraryState: LibraryUiState,
-    libraryEffects: Flow<LibraryEffect>,
-    exploreState: ExploreUiState,
+    onSelectDestination: (Int) -> Unit,
     onShellAction: (AppShellAction) -> Unit,
-    onLibraryAction: (LibraryAction) -> Unit,
-    onExploreAction: (ExploreAction) -> Unit,
-    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
+    pagerContent: @Composable () -> Unit,
 ) {
-    val selectedIndex = coordinator.selectedIndex
+    val railState = rememberGlassNavigationRailState(
+        initialExpanded = shouldAutoExpandRail && userPrefersExpandedRail,
+    )
+    LaunchedEffect(shouldAutoExpandRail) {
+        if (!shouldAutoExpandRail) {
+            railState.expanded = false
+        } else if (userPrefersExpandedRail) {
+            railState.expanded = true
+        }
+    }
+    LaunchedEffect(railState.expanded, shouldAutoExpandRail) {
+        if (shouldAutoExpandRail) {
+            onUserPrefersExpandedChange(railState.expanded)
+        }
+    }
+
+    val shortcuts = remember {
+        listOf(
+            RailShortcut("阅读历史", AppIcons.Recent, AppShellAction.OpenHistory),
+            RailShortcut("追更动态", AppIcons.Update, AppShellAction.OpenUpdates),
+            RailShortcut("离线下载", AppIcons.Download, AppShellAction.OpenDownloads),
+            RailShortcut("插件管理", AppIcons.Plugin, AppShellAction.OpenPluginRepos),
+            RailShortcut("应用设置", AppIcons.Settings, AppShellAction.OpenSettings),
+        )
+    }
+    val primaryItems = remember(destinations, selectedIndex) {
+        destinations.mapIndexed { idx, dest ->
+            GlassNavigationItem(
+                icon = dest.icon(selected = selectedIndex == idx),
+                label = dest.title,
+                contentDescription = dest.title,
+            )
+        }
+    }
+    val secondaryItems = remember(shortcuts) {
+        shortcuts.map { shortcut ->
+            GlassNavigationItem(
+                icon = shortcut.icon,
+                label = shortcut.label,
+                contentDescription = shortcut.label,
+            )
+        }
+    }
+
+    val chrome = remember(railState) {
+        val expandedOffset = {
+            (GlassNavigationRailDefaults.Margin + GlassNavigationRailDefaults.ExpandedWidth) * railState.progress
+        }
+        LandscapeNavigationChrome(
+            railStartInset = expandedOffset,
+            centerObstructionStart = {
+                if (!railState.expanded && railState.collapsedWidth > 0.dp) {
+                    (railState.collapsedStart - expandedOffset()).coerceAtLeast(0.dp)
+                } else {
+                    Dp.Unspecified
+                }
+            },
+        )
+    }
+
+    val activeBackdrop = if (blurStyle != TopBarBlurStyle.OFF) sharedBackdrop else null
+    val secondaryOffset = primaryItems.size
+
+    CompositionLocalProvider(LocalLandscapeNavigationChrome provides chrome) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (activeBackdrop != null) Modifier.layerBackdrop(activeBackdrop) else Modifier)
+                    .background(MiuixTheme.colorScheme.surface)
+                    .padding(start = chrome.railStartInset()),
+            ) {
+                pagerContent()
+            }
+
+            GlassNavigationRail(
+                items = primaryItems,
+                secondaryItems = secondaryItems,
+                selectedIndex = selectedIndex,
+                onSelect = { index ->
+                    if (index < secondaryOffset) {
+                        onSelectDestination(index)
+                    } else {
+                        shortcuts.getOrNull(index - secondaryOffset)?.let { onShellAction(it.action) }
+                    }
+                },
+                backdrop = activeBackdrop,
+                state = railState,
+                expandContentDescription = "展开导航栏",
+                collapseContentDescription = "收起导航栏",
+            )
+        }
+    }
+}
+
+@Composable
+private fun WideFloatingCapsuleRailLayout(
+    destinations: List<AppDestination>,
+    selectedIndex: Int,
+    sharedBackdrop: LayerBackdrop?,
+    onSelectDestination: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+    pagerContent: @Composable () -> Unit,
+) {
+    val startSafeInsets = WindowInsets.displayCutout
+        .union(WindowInsets.navigationBars)
+        .only(WindowInsetsSides.Start)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (sharedBackdrop != null) Modifier.layerBackdrop(sharedBackdrop) else Modifier)
+                .background(MiuixTheme.colorScheme.surface)
+                .windowInsetsPadding(startSafeInsets)
+                .padding(start = FloatingVerticalRailInset),
+        ) {
+            pagerContent()
+        }
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .windowInsetsPadding(startSafeInsets)
+                .padding(start = 12.dp),
+        ) {
+            FloatingVerticalNavigationRail(
+                destinations = destinations,
+                selectedIndex = selectedIndex,
+                onSelectDestination = onSelectDestination,
+                onOpenSettings = onOpenSettings,
+                backdrop = sharedBackdrop,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WideDockedRailLayout(
+    destinations: List<AppDestination>,
+    selectedIndex: Int,
+    shouldAutoExpandRail: Boolean,
+    userPrefersExpandedRail: Boolean,
+    onUserPrefersExpandedChange: (Boolean) -> Unit,
+    onSelectDestination: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
+    pagerContent: @Composable () -> Unit,
+) {
+    val railState = rememberNavigationRailState(
+        initialValue = if (shouldAutoExpandRail && userPrefersExpandedRail) {
+            NavigationRailValue.Expanded
+        } else {
+            NavigationRailValue.Collapsed
+        },
+    )
+    LaunchedEffect(shouldAutoExpandRail) {
+        if (!shouldAutoExpandRail) {
+            railState.collapse()
+        } else if (userPrefersExpandedRail) {
+            railState.expand()
+        }
+    }
+    LaunchedEffect(railState.currentValue, shouldAutoExpandRail) {
+        if (shouldAutoExpandRail) {
+            onUserPrefersExpandedChange(railState.isExpanded)
+        }
+    }
+
+    val startConsumedInsets = WindowInsets.displayCutout
+        .only(WindowInsetsSides.Start)
+        .union(WindowInsets.navigationBars.only(WindowInsetsSides.Start))
 
     Row(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxHeight()
-                .background(MiuixTheme.colorScheme.surface),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(80.dp)
-                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Start + WindowInsetsSides.Bottom))
-                    .selectableGroup()
-                    .padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                destinations.forEachIndexed { index, dest ->
-                    val isSelected = selectedIndex == index
-                    NavigationRailItem(
-                        selected = isSelected,
-                        onClick = { coordinator.select(index) },
-                        icon = dest.icon(selected = isSelected),
-                        label = dest.title,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
+        StableStatusBarNavigationRail(state = railState) {
+            destinations.forEachIndexed { index, dest ->
+                val isSelected = selectedIndex == index
                 NavigationRailItem(
-                    selected = false,
-                    onClick = { onShellAction(AppShellAction.OpenSettings) },
-                    icon = AppIcons.Settings,
-                    label = "设置",
+                    selected = isSelected,
+                    onClick = { onSelectDestination(index) },
+                    icon = dest.icon(selected = isSelected),
+                    label = dest.title,
                 )
             }
-            VerticalDivider()
+            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            NavigationRailItem(
+                selected = false,
+                onClick = onOpenSettings,
+                icon = AppIcons.Settings,
+                label = "设置",
+            )
         }
 
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .background(MiuixTheme.colorScheme.surface),
+                .background(MiuixTheme.colorScheme.surface)
+                .consumeWindowInsets(startConsumedInsets),
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                overscrollEffect = null,
-            ) { pageIndex ->
-                L1DestinationPage(
-                    destination = destinations[pageIndex],
-                    shellState = shellState,
-                    libraryState = libraryState,
-                    libraryEffects = libraryEffects,
-                    exploreState = exploreState,
-                    useCompactBar = true,
-                    backdrop = sharedBackdrop,
-                    blurStyle = blurStyle,
-                    contentPadding = PaddingValues(0.dp),
-                    onShellAction = onShellAction,
-                    onLibraryAction = onLibraryAction,
-                    onExploreAction = onExploreAction,
-                    onSignInSource = onSignInSource,
-                )
-            }
+            pagerContent()
         }
     }
 }
@@ -486,10 +576,4 @@ internal fun FullScreenSubPage(
     ) { pagePadding ->
         content(pagePadding, backdrop)
     }
-}
-
-private fun AppDestination.icon(selected: Boolean): ImageVector = when (this) {
-    AppDestination.LIBRARY -> if (selected) AppIcons.BookSelected else AppIcons.Book
-    AppDestination.EXPLORE -> if (selected) AppIcons.CompassSelected else AppIcons.Compass
-    AppDestination.PROFILE -> if (selected) AppIcons.ProfileSelected else AppIcons.Profile
 }

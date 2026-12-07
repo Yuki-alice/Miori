@@ -6,8 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.effect.BlurredBar
+import com.miori.core.ui.navigation.LocalLandscapeNavigationChrome
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -39,6 +41,8 @@ fun AdaptiveTopAppBar(
     } else {
         MiuixTheme.colorScheme.surface
     }
+    val obstructionStart = LocalLandscapeNavigationChrome.current?.centerObstructionStart?.invoke()
+        ?: Dp.Unspecified
     BlurredBar(
         backdrop = backdrop,
         style = blurStyle,
@@ -53,6 +57,7 @@ fun AdaptiveTopAppBar(
                     navigationIcon = navigationIcon,
                     actions = actions,
                     scrollBehavior = scrollBehavior,
+                    centerObstructionStart = obstructionStart,
                 )
             } else {
                 TopAppBar(
@@ -63,6 +68,7 @@ fun AdaptiveTopAppBar(
                     navigationIcon = navigationIcon,
                     actions = actions,
                     scrollBehavior = scrollBehavior,
+                    centerObstructionStart = obstructionStart,
                 )
             }
             bottomContent?.invoke()

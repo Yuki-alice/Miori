@@ -202,8 +202,8 @@ internal fun NavigationSettingsSection(
             OverlayDropdownPreference(
                 items = BottomNavStyle.entries.map { it.label },
                 selectedIndex = BottomNavStyle.entries.indexOf(appSettings.bottomNavStyle).coerceAtLeast(0),
-                title = "底部导航样式",
-                summary = "选择经典贴底或悬浮胶囊导航形态",
+                title = "导航栏样式",
+                summary = "窄屏显示底部导航，宽屏自动适配为对应侧边栏",
                 onSelectedIndexChange = { idx ->
                     BottomNavStyle.entries.getOrNull(idx)?.let(onSelectBottomNavStyle)
                 },
