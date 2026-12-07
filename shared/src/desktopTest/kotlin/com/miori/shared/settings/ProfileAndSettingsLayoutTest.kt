@@ -258,6 +258,74 @@ class ProfileAndSettingsLayoutTest {
         }
     }
 
+    @Test
+    fun `settings screen uses two-pane list-detail layout on wide windows and switches detail pane`() {
+        val openedCategories = mutableListOf<SettingsCategory>()
+        val incognitoUpdates = mutableListOf<Boolean>()
+        withScene(width = 1080, height = 800, content = {
+            AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+                val scrollBehavior = MiuixScrollBehavior(rememberTopAppBarState())
+                FullScreenSubPage(
+                    title = "应用设置",
+                    useCompactBar = true,
+                    blurStyle = TopBarBlurStyle.OFF,
+                    onBack = {},
+                    scrollBehavior = scrollBehavior,
+                ) { pagePadding, _ ->
+                    SettingsScreen(
+                        appSettings = AppSettings(),
+                        globalPrefs = ReaderPreferences(),
+                        platformName = "Desktop",
+                        contentPadding = pagePadding,
+                        onOpenCategory = { openedCategories += it },
+                        onToggleIncognito = { incognitoUpdates += it },
+                        onOpenStorage = {},
+                        scrollBehavior = scrollBehavior,
+                    )
+                }
+            }
+        }) { scene ->
+            val nodes = scene.allNodes()
+            val leftItem = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.texts().any { it == "外观与导航" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+            )
+            val rightFollowSystem = assertNotNull(
+                nodes.firstOrNull { node -> node.texts().any { it == "跟随系统" } },
+            )
+            assertTrue(
+                leftItem.boundsInRoot.right < rightFollowSystem.boundsInRoot.left,
+                "Expected left directory item (${leftItem.boundsInRoot}) left of right detail (${rightFollowSystem.boundsInRoot})",
+            )
+
+            val privacyCategory = assertNotNull(
+                nodes.firstOrNull { node ->
+                    node.texts().any { it == "隐私与内容" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+            )
+            assertTrue(privacyCategory.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            repeat(25) { idx -> scene.render((5 + idx) * 16_000_000L).close() }
+
+            assertTrue(openedCategories.isEmpty(), "Two-pane directory selection should switch in place without route push")
+            val switchedNodes = scene.allNodes()
+            val switchedTexts = switchedNodes.flatMap { it.texts() }
+            assertTrue(switchedTexts.any { it == "无痕阅读" }, "Expected privacy detail pane content")
+            assertTrue(switchedTexts.any { it.contains("显示成人内容") })
+
+            val incognitoRow = assertNotNull(
+                switchedNodes.firstOrNull { node ->
+                    node.texts().any { it == "无痕阅读" } &&
+                        node.config.getOrNull(SemanticsActions.OnClick) != null
+                },
+            )
+            assertTrue(incognitoRow.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+            assertEquals(listOf(true), incognitoUpdates)
+        }
+    }
+
     private fun withScene(
         width: Int,
         height: Int,

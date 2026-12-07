@@ -334,6 +334,30 @@ internal fun ShellDestinationContent(
                     onOpenCategory = { category ->
                         onShellAction(AppShellAction.OpenSettingsCategory(category))
                     },
+                    onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
+                    onSelectAccentPalette = { palette ->
+                        onShellAction(AppShellAction.SetAccentPalette(palette))
+                    },
+                    onSelectTopBarBlurStyle = { style ->
+                        onShellAction(AppShellAction.SetTopBarBlurStyle(style))
+                    },
+                    onSelectBottomNavStyle = { navStyle ->
+                        onShellAction(AppShellAction.SetBottomNavStyle(navStyle))
+                    },
+                    onSelectBottomNavLabelMode = { mode ->
+                        onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
+                    },
+                    onUpdateGlobalPrefs = { prefs ->
+                        onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
+                    },
+                    onUpdateGlobalNovelPrefs = { prefs ->
+                        onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
+                    },
+                    onUpdateAutoDownload = { enabled, wifiOnly ->
+                        onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
+                    },
+                    onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
+                    onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
                     onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
                     scrollBehavior = scrollBehavior,
                 )

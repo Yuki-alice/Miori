@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,7 @@ fun SettingsSubPageScreen(
     downloadCacheSummary: DownloadCacheSummary = DownloadCacheSummary(),
     platformName: String = "Desktop",
     contentPadding: PaddingValues,
+    showPaneTitle: Boolean = false,
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onSelectAccentPalette: (AccentPalette) -> Unit = {},
     onSelectTopBarBlurStyle: (TopBarBlurStyle) -> Unit = {},
@@ -97,6 +99,7 @@ fun SettingsSubPageScreen(
         contentAlignment = Alignment.TopCenter,
     ) {
         val wide = maxWidth >= 600.dp
+        val paneTitle = if (showPaneTitle) category.title else null
         val listModifier = Modifier
             .widthIn(max = 820.dp)
             .fillMaxSize()
@@ -111,6 +114,7 @@ fun SettingsSubPageScreen(
                 AppearanceSettingsPage(
                     appSettings = appSettings,
                     wide = wide,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                     onSelectThemeMode = onSelectThemeMode,
@@ -124,6 +128,7 @@ fun SettingsSubPageScreen(
             SettingsCategory.COMIC_READER -> {
                 ComicReaderSettingsPage(
                     globalPrefs = globalPrefs,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                     onUpdateGlobalPrefs = onUpdateGlobalPrefs,
@@ -133,6 +138,7 @@ fun SettingsSubPageScreen(
             SettingsCategory.NOVEL_READER -> {
                 NovelReaderSettingsPage(
                     globalNovelPrefs = globalNovelPrefs,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                     onUpdateGlobalNovelPrefs = onUpdateGlobalNovelPrefs,
@@ -143,6 +149,7 @@ fun SettingsSubPageScreen(
                 UpdatesCacheSettingsPage(
                     appSettings = appSettings,
                     cacheSummary = downloadCacheSummary,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                     onUpdateAutoDownload = onUpdateAutoDownload,
@@ -153,6 +160,7 @@ fun SettingsSubPageScreen(
             SettingsCategory.PRIVACY -> {
                 PrivacySettingsPage(
                     appSettings = appSettings,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                     onToggleIncognito = onToggleIncognito,
@@ -163,6 +171,7 @@ fun SettingsSubPageScreen(
             SettingsCategory.ABOUT -> {
                 AboutSettingsPage(
                     platformName = platformName,
+                    paneTitle = paneTitle,
                     modifier = listModifier,
                     contentPadding = listContentPadding,
                 )
@@ -171,10 +180,25 @@ fun SettingsSubPageScreen(
     }
 }
 
+private fun LazyListScope.detailPaneHeader(paneTitle: String?) {
+    if (paneTitle != null) {
+        item(key = "detail-pane-header") {
+            Text(
+                text = paneTitle,
+                style = MiuixTheme.textStyles.title3,
+                fontWeight = FontWeight.SemiBold,
+                color = MiuixTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun AppearanceSettingsPage(
     appSettings: AppSettings,
     wide: Boolean,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
     onSelectThemeMode: (AppThemeMode) -> Unit,
@@ -194,6 +218,7 @@ private fun AppearanceSettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "theme-selector") {
             ThemeModeSelector(
                 themeMode = appSettings.themeMode,
@@ -284,6 +309,7 @@ private fun AppearanceSettingsPage(
 @Composable
 private fun ComicReaderSettingsPage(
     globalPrefs: ReaderPreferences,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
     onUpdateGlobalPrefs: (ReaderPreferences) -> Unit,
@@ -293,6 +319,7 @@ private fun ComicReaderSettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "comic-mode-title") {
             SmallTitle(text = "阅读方式")
         }
@@ -355,6 +382,7 @@ private fun ComicReaderSettingsPage(
 @Composable
 private fun NovelReaderSettingsPage(
     globalNovelPrefs: NovelPreferences,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
     onUpdateGlobalNovelPrefs: (NovelPreferences) -> Unit,
@@ -364,6 +392,7 @@ private fun NovelReaderSettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "novel-mode-title") {
             SmallTitle(text = "阅读与主题")
         }
@@ -426,6 +455,7 @@ private fun NovelReaderSettingsPage(
 private fun UpdatesCacheSettingsPage(
     appSettings: AppSettings,
     cacheSummary: DownloadCacheSummary,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
     onUpdateAutoDownload: (enabled: Boolean, wifiOnly: Boolean) -> Unit,
@@ -436,6 +466,7 @@ private fun UpdatesCacheSettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "updates-title") {
             SmallTitle(text = "自动缓存策略")
         }
@@ -488,6 +519,7 @@ private fun UpdatesCacheSettingsPage(
 @Composable
 private fun PrivacySettingsPage(
     appSettings: AppSettings,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
     onToggleIncognito: (Boolean) -> Unit,
@@ -498,6 +530,7 @@ private fun PrivacySettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "privacy-title") {
             SmallTitle(text = "阅读隐私")
         }
@@ -530,6 +563,7 @@ private fun PrivacySettingsPage(
 @Composable
 private fun AboutSettingsPage(
     platformName: String,
+    paneTitle: String?,
     modifier: Modifier,
     contentPadding: PaddingValues,
 ) {
@@ -538,6 +572,7 @@ private fun AboutSettingsPage(
         contentPadding = contentPadding,
         overscrollEffect = null,
     ) {
+        detailPaneHeader(paneTitle)
         item(key = "about-hero") {
             Column(
                 modifier = Modifier
