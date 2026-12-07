@@ -17,7 +17,11 @@ actual class DatabaseDriverFactory actual constructor(
         context.dbFile.parentFile?.mkdirs()
         val driver = JdbcSqliteDriver(
             url = "jdbc:sqlite:${context.dbFile.absolutePath}",
-            properties = Properties().apply { put("foreign_keys", "true") },
+            properties = Properties().apply {
+                put("foreign_keys", "true")
+                put("busy_timeout", "5000")
+                put("journal_mode", "WAL")
+            },
         )
         initializeSchemaIfNeeded(driver)
         return driver
@@ -27,7 +31,10 @@ actual class DatabaseDriverFactory actual constructor(
 fun createInMemoryAppDatabase(): AppDatabase {
     val driver = JdbcSqliteDriver(
         url = JdbcSqliteDriver.IN_MEMORY,
-        properties = Properties().apply { put("foreign_keys", "true") },
+        properties = Properties().apply {
+            put("foreign_keys", "true")
+            put("busy_timeout", "5000")
+        },
     )
     initializeSchemaIfNeeded(driver)
     return AppDatabase(driver)

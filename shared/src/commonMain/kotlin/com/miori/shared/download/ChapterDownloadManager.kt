@@ -309,7 +309,9 @@ class ChapterDownloadManager(
                 downloadRepository.updateProgress(chapterId, DownloadStatus.DOWNLOADING, totalParts, downloaded)
             }
             totalBytes += fileSystem.metadata(file).size ?: 0L
-            block.copy(image = ImageRequest(url = "file://${file.toString().replace('\\', '/')}"))
+            val normalizedFile = file.toString().replace('\\', '/')
+            val fileUrl = if (normalizedFile.startsWith("/")) "file://$normalizedFile" else "file:///$normalizedFile"
+            block.copy(image = ImageRequest(url = fileUrl))
         }
         existing.filterKeys { it >= imageIndex }.values.forEach { fileSystem.delete(it) }
         val json = ContractJson.encodeToString(content.copy(blocks = cachedBlocks)).encodeToByteArray()

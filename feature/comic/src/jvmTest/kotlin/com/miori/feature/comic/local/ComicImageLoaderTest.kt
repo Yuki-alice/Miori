@@ -93,8 +93,10 @@ class ComicImageLoaderTest {
             lateinit var zoomState: CoilZoomState
             val scene = ImageComposeScene(240, 320, coroutineContext = Dispatchers.Swing) {
                 zoomState = rememberCoilZoomState()
+                val normalizedPath = page.absolutePath.replace('\\', '/')
+                val localUri = if (normalizedPath.startsWith("/")) "file://$normalizedPath" else "file:///$normalizedPath"
                 CoilZoomAsyncImage(
-                    model = page.toURI().toString(),
+                    model = localUri,
                     contentDescription = "Local test page",
                     imageLoader = loader,
                     zoomState = zoomState,

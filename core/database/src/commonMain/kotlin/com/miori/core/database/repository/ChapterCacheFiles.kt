@@ -30,20 +30,28 @@ class ChapterCacheFiles(private val fileSystem: FileSystem) {
         }.toMap()
 
     fun readNovel(record: ChapterDownloadRecord, normalize: (NovelContent) -> NovelContent): NovelContent? {
-        val directory = record.localDir?.toPath(normalize = true) ?: return null
+        val directory = record.localDir?.let(::normalizeSeparators)?.toPath(normalize = true) ?: return null
         val json = directory / "content.json"
         if (!hasContent(json)) return null
         val content = normalize(fileSystem.read(json) { ContractJson.decodeFromString<NovelContent>(readUtf8()) })
         val images = content.blocks.orEmpty().filterIsInstance<NovelBlock.Image>()
         return content.takeIf { images.all { image ->
             val url = image.image.url
-            url.startsWith("data:") || (
-                url.startsWith("file://") && url.removePrefix("file://").toPath(normalize = true).let { path ->
-                    path.parent == directory && hasContent(path)
-                }
-            )
+            url.startsWith("data:") || fileUriToPath(url)?.let { path ->
+                path.parent == directory && hasContent(path)
+            } == true
         } }
     }
+
+    private fun fileUriToPath(url: String): Path? {
+        if (!url.startsWith("file://")) return null
+        val raw = url.removePrefix("file://")
+        val withoutDriveSlash = if (raw.length >= 3 && raw[0] == '/' && raw[2] == ':') raw.substring(1) else raw
+        return normalizeSeparators(withoutDriveSlash).toPath(normalize = true)
+    }
+
+    private fun normalizeSeparators(raw: String): String =
+        if (Path.DIRECTORY_SEPARATOR == "\\") raw.replace('/', '\\') else raw.replace('\\', '/')
 
     fun hasContent(path: Path): Boolean = fileSystem.metadataOrNull(path)?.let {
         it.isRegularFile && (it.size ?: 0L) > 0
