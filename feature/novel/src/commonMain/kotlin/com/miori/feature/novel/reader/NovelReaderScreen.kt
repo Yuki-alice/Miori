@@ -83,6 +83,7 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
@@ -113,16 +114,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Hide
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -355,7 +346,7 @@ fun NovelReaderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Hide,
+                        imageVector = AppIcons.Hide,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(16.dp),
@@ -410,20 +401,20 @@ fun NovelReaderScreen(
                         subtitle = state.currentChapter?.title.orEmpty(),
                         navigationIcon = {
                             IconButton(onClick = onBack) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
+                                Icon(imageVector = AppIcons.Back, contentDescription = "返回")
                             }
                         },
                         actions = {
                             if (state.isRemoteMedia) {
                                 IconButton(onClick = { onAction(NovelReaderAction.ToggleCommentsDrawer) }) {
-                                    Icon(imageVector = MiuixIcons.Messages, contentDescription = "章节评论")
+                                    Icon(imageVector = AppIcons.Messages, contentDescription = "章节评论")
                                 }
                             }
                             IconButton(onClick = { onAction(NovelReaderAction.ToggleChapterDrawer) }) {
-                                Icon(imageVector = MiuixIcons.ListView, contentDescription = "章节目录")
+                                Icon(imageVector = AppIcons.ListView, contentDescription = "章节目录")
                             }
                             IconButton(onClick = { onAction(NovelReaderAction.ToggleSettingsSheet) }) {
-                                Icon(imageVector = MiuixIcons.Tune, contentDescription = "排版设置")
+                                Icon(imageVector = AppIcons.Tune, contentDescription = "排版设置")
                             }
                         },
                     )
@@ -513,7 +504,7 @@ fun NovelReaderScreen(
                         .padding(16.dp),
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Close,
+                        imageVector = AppIcons.Close,
                         contentDescription = "关闭插画",
                         tint = Color.White,
                     )
@@ -920,7 +911,7 @@ private fun NovelBottomHud(
                         enabled = state.hasPrevChapter,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.ChevronBackward,
+                            imageVector = AppIcons.ChevronBackward,
                             contentDescription = "上一章",
                             tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
                         )
@@ -952,7 +943,7 @@ private fun NovelBottomHud(
                         enabled = state.hasNextChapter,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.ChevronForward,
+                            imageVector = AppIcons.ChevronForward,
                             contentDescription = "下一章",
                             tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
                         )
@@ -1008,7 +999,7 @@ private fun NovelSettingsOverlay(
             ) {
                 Text(text = "小说排版与护眼主题", style = MiuixTheme.textStyles.title4)
                 IconButton(onClick = { onAction(NovelReaderAction.ToggleSettingsSheet) }) {
-                    Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                 }
             }
 
@@ -1150,7 +1141,7 @@ private fun NovelChapterDrawer(
             ) {
                 Text(text = "章节目录 (${chapters.size})", style = MiuixTheme.textStyles.title4)
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                 }
             }
 
@@ -1241,10 +1232,10 @@ private fun NovelCommentsDrawer(
                 }
                 Row {
                     IconButton(onClick = onRefresh) {
-                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新评论")
+                        Icon(imageVector = AppIcons.Refresh, contentDescription = "刷新评论")
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
             }

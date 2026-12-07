@@ -23,8 +23,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Info
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -49,7 +47,7 @@ fun CardSegment(
 fun AppEmptyState(
     title: String,
     description: String = "",
-    icon: ImageVector = MiuixIcons.Info,
+    icon: ImageVector = AppIcons.Info,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,

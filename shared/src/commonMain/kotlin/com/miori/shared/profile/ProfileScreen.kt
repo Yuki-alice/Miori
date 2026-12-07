@@ -42,15 +42,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Folder
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Settings
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -94,7 +85,7 @@ fun ProfileScreen(
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(
-                            imageVector = MiuixIcons.Settings,
+                            imageVector = AppIcons.Settings,
                             contentDescription = "应用设置",
                         )
                     }
@@ -150,13 +141,13 @@ fun ProfileScreen(
                             ArrowPreference(
                                 title = "观看历史",
                                 summary = if (historyCount > 0) "$historyCount 条最近记录" else "暂无记录",
-                                startAction = { ProfileMenuIcon(MiuixIcons.Recent) },
+                                startAction = { ProfileMenuIcon(AppIcons.Recent) },
                                 onClick = onOpenHistory,
                             )
                             ArrowPreference(
                                 title = "追更动态",
                                 summary = "查看已收藏在线作品的章节更新",
-                                startAction = { ProfileMenuIcon(MiuixIcons.Refresh) },
+                                startAction = { ProfileMenuIcon(AppIcons.Refresh) },
                                 onClick = onOpenUpdates,
                             )
                             ArrowPreference(
@@ -166,7 +157,7 @@ fun ProfileScreen(
                                 } else {
                                     "管理正在下载与已缓存章节"
                                 },
-                                startAction = { ProfileMenuIcon(MiuixIcons.Download) },
+                                startAction = { ProfileMenuIcon(AppIcons.Download) },
                                 onClick = onOpenDownloads,
                             )
                         }
@@ -180,13 +171,13 @@ fun ProfileScreen(
                             ArrowPreference(
                                 title = "分类管理",
                                 summary = if (categoriesCount > 0) "$categoriesCount 个自定义分类" else "创建、重命名与排序书架分组",
-                                startAction = { ProfileMenuIcon(MiuixIcons.ListView) },
+                                startAction = { ProfileMenuIcon(AppIcons.ListView) },
                                 onClick = onOpenCategories,
                             )
                             ArrowPreference(
                                 title = "插件管理",
                                 summary = if (pluginsCount > 0) "$pluginsCount 个已安装图源" else "管理仓库订阅、图源启停与认证",
-                                startAction = { ProfileMenuIcon(MiuixIcons.Tune) },
+                                startAction = { ProfileMenuIcon(AppIcons.Tune) },
                                 onClick = onOpenPlugins,
                             )
                         }
@@ -200,13 +191,13 @@ fun ProfileScreen(
                             ArrowPreference(
                                 title = "数据存储",
                                 summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 下载缓存",
-                                startAction = { ProfileMenuIcon(MiuixIcons.Folder) },
+                                startAction = { ProfileMenuIcon(AppIcons.Folder) },
                                 onClick = onOpenStorage,
                             )
                             ArrowPreference(
                                 title = "设置",
                                 summary = "主题、导航栏风格、阅读器与隐私",
-                                startAction = { ProfileMenuIcon(MiuixIcons.Settings) },
+                                startAction = { ProfileMenuIcon(AppIcons.Settings) },
                                 onClick = onOpenSettings,
                             )
                         }
@@ -320,7 +311,7 @@ private fun ReadingOverviewCard(
                         color = MiuixTheme.colorScheme.primary,
                     )
                     Icon(
-                        imageVector = MiuixIcons.ChevronForward,
+                        imageVector = AppIcons.ChevronForward,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.primary,
                         modifier = Modifier.size(16.dp),

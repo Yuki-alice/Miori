@@ -88,6 +88,7 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.ImageTransform
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
@@ -116,16 +117,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.ChevronBackward
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Hide
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Messages
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -377,7 +368,7 @@ fun ComicReaderScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = MiuixIcons.Hide,
+                        imageVector = AppIcons.Hide,
                         contentDescription = null,
                         tint = MiuixTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(16.dp),
@@ -456,20 +447,20 @@ fun ComicReaderScreen(
                         subtitle = state.currentChapter?.title.orEmpty(),
                         navigationIcon = {
                             IconButton(onClick = onBack) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
+                                Icon(imageVector = AppIcons.Back, contentDescription = "返回")
                             }
                         },
                         actions = {
                             if (state.isRemoteMedia) {
                                 IconButton(onClick = { onAction(ComicReaderAction.ToggleCommentsDrawer) }) {
-                                    Icon(imageVector = MiuixIcons.Messages, contentDescription = "章节评论")
+                                    Icon(imageVector = AppIcons.Messages, contentDescription = "章节评论")
                                 }
                             }
                             IconButton(onClick = { onAction(ComicReaderAction.ToggleChapterDrawer) }) {
-                                Icon(imageVector = MiuixIcons.ListView, contentDescription = "章节目录")
+                                Icon(imageVector = AppIcons.ListView, contentDescription = "章节目录")
                             }
                             IconButton(onClick = { onAction(ComicReaderAction.ToggleSettingsSheet) }) {
-                                Icon(imageVector = MiuixIcons.Tune, contentDescription = "阅读设置")
+                                Icon(imageVector = AppIcons.Tune, contentDescription = "阅读设置")
                             }
                         },
                     )
@@ -997,7 +988,7 @@ private fun ReaderBottomHud(
                         enabled = state.hasPrevChapter,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.ChevronBackward,
+                            imageVector = AppIcons.ChevronBackward,
                             contentDescription = "上一话",
                             tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
                         )
@@ -1040,7 +1031,7 @@ private fun ReaderBottomHud(
                         enabled = state.hasNextChapter,
                     ) {
                         Icon(
-                            imageVector = MiuixIcons.ChevronForward,
+                            imageVector = AppIcons.ChevronForward,
                             contentDescription = "下一话",
                             tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
                         )
@@ -1097,7 +1088,7 @@ private fun ReaderSettingsOverlay(
             ) {
                 Text(text = "阅读器设置", style = MiuixTheme.textStyles.title4)
                 IconButton(onClick = { onAction(ComicReaderAction.ToggleSettingsSheet) }) {
-                    Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                 }
             }
 
@@ -1304,7 +1295,7 @@ private fun ReaderChapterDrawer(
             ) {
                 Text(text = "章节目录 (${chapters.size})", style = MiuixTheme.textStyles.title4)
                 IconButton(onClick = onDismiss) {
-                    Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                 }
             }
 
@@ -1403,10 +1394,10 @@ private fun ReaderChapterCommentsDrawer(
                 }
                 Row {
                     IconButton(onClick = onRefresh) {
-                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新评论")
+                        Icon(imageVector = AppIcons.Refresh, contentDescription = "刷新评论")
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
             }

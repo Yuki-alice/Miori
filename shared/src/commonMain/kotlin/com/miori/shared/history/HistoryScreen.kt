@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.HistoryRecord
 import com.miori.core.model.MediaType
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCoverImage
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
@@ -30,8 +31,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -88,7 +87,7 @@ fun HistoryScreen(
                     AppEmptyState(
                         title = "暂无阅读历史",
                         description = "打开任意漫画或小说并翻页后，阅读进度与历史记录会自动保存在本地。",
-                        icon = MiuixIcons.Recent,
+                        icon = AppIcons.Recent,
                     )
                 }
             } else {

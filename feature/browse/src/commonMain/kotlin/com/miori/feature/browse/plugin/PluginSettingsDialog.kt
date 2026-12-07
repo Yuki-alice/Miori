@@ -32,6 +32,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.SettingDef
+import com.miori.core.ui.components.AppIcons
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
@@ -48,8 +49,6 @@ import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -132,7 +131,7 @@ fun PluginSettingsDialog(
                 ) {
                     Text(text = "$pluginName · 设置", style = MiuixTheme.textStyles.title4)
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
 

@@ -50,7 +50,7 @@ kotlin {
             implementation(libs.compose.ui.tooling.preview)
             implementation(libs.miuix.ui)
             implementation(libs.miuix.preference)
-            implementation(libs.miuix.icons)
+            implementation(libs.miuix.icons.symbol)
             implementation(libs.miuix.nav)
             implementation(libs.coil.compose)
             implementation(libs.filekit.core)

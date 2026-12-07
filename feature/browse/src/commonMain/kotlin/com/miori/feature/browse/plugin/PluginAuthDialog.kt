@@ -31,6 +31,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.miori.core.model.PluginException
 import com.miori.core.model.toSourceFailure
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.message
 import com.miori.core.model.AuthScheme
 import com.miori.core.model.AuthState
@@ -47,8 +48,6 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -123,7 +122,7 @@ fun PluginAuthDialog(
                 ) {
                     Text(text = "$pluginName · 账号认证", style = MiuixTheme.textStyles.title4)
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
 

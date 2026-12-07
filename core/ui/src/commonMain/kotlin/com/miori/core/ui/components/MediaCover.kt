@@ -19,8 +19,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Image
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 val MediaCoverCornerRadius = 9.dp
@@ -51,7 +49,7 @@ fun MediaCoverImage(
     ) {
         if (!imageLoaded || imageFailed) {
             Icon(
-                imageVector = MiuixIcons.Image,
+                imageVector = AppIcons.Image,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.55f),
                 modifier = Modifier.size(28.dp),

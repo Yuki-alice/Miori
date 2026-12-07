@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.miori.core.database.repository.MediaReadingStat
 import com.miori.core.model.ImageRequest
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCoverImage
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
@@ -41,8 +42,6 @@ import com.miori.shared.profile.formatReadingDuration
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Recent
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -176,7 +175,7 @@ fun ReadingStatsScreen(
                     AppEmptyState(
                         title = "${state.selectedPeriod.label}暂无阅读记录",
                         description = "在漫画或小说阅读器内停留并翻页后，将自动统计每日与单本阅读时长。",
-                        icon = MiuixIcons.Recent,
+                        icon = AppIcons.Recent,
                     )
                 }
             } else {

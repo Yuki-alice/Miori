@@ -52,6 +52,7 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.MediaStatus
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
 import com.miori.shared.ui.LibraryMediaCard
@@ -81,12 +82,6 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.AddFolder
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.ContactsBook
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -156,7 +151,7 @@ fun LibraryScreen(
                             onClick = { onAction(LibraryAction.SetImportDialogVisible(true)) },
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.AddFolder,
+                                imageVector = AppIcons.AddFolder,
                                 contentDescription = "导入本地作品",
                             )
                         }
@@ -166,7 +161,7 @@ fun LibraryScreen(
                             onClick = { onAction(LibraryAction.SetSearchExpanded(!state.isSearchExpanded)) },
                         ) {
                             Icon(
-                                imageVector = if (state.isSearchExpanded) MiuixIcons.Close else MiuixIcons.Search,
+                                imageVector = if (state.isSearchExpanded) AppIcons.Close else AppIcons.Search,
                                 contentDescription = "搜索书架",
                             )
                         }
@@ -174,7 +169,7 @@ fun LibraryScreen(
                             onClick = { onAction(LibraryAction.SetFilterSheetVisible(!state.showFilterSheet)) },
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Filter,
+                                imageVector = AppIcons.Filter,
                                 contentDescription = "筛选、排序与展示",
                             )
                         }
@@ -437,7 +432,7 @@ private fun LibraryEmptyView(
         AppEmptyState(
             title = "没有匹配的作品",
             description = "当前筛选或搜索条件下没有找到书架作品，可以重置筛选试试。",
-            icon = MiuixIcons.Search,
+            icon = AppIcons.Search,
             actionLabel = "重置筛选与搜索",
             onAction = onReset,
         )
@@ -445,7 +440,7 @@ private fun LibraryEmptyView(
         AppEmptyState(
             title = "书架还是空的",
             description = "点击左上角导入本地漫画目录或 EPUB/TXT 小说，也可从探索页收藏在线作品。",
-            icon = MiuixIcons.ContactsBook,
+            icon = AppIcons.ContactsBook,
             actionLabel = "导入本地作品",
             onAction = onImport,
         )
@@ -496,7 +491,7 @@ private fun ImportSourceModal(
                             fontWeight = FontWeight.SemiBold,
                         )
                         IconButton(onClick = onDismiss) {
-                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                            Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                         }
                     }
                     ArrowPreference(
@@ -578,7 +573,7 @@ fun LibraryFilterSheet(
                                 )
                             }
                             IconButton(onClick = onDismiss) {
-                                Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                                Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                             }
                         }
                     }
@@ -944,7 +939,7 @@ private fun CategoryManagerModal(
                     ) {
                         Text(text = "书架分类管理", style = MiuixTheme.textStyles.title4)
                         IconButton(onClick = onDismiss) {
-                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                            Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                         }
                     }
 

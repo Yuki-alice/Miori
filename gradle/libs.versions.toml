@@ -4,13 +4,13 @@ agp = "9.2.1"
 kotlin = "2.5.0"
 composeMultiplatform = "1.13.0"
 androidCompileSdk = "37"
-androidCompileSdkMinor = "1"
+androidCompileSdkMinor = "2"
 androidTargetSdk = "36"
 androidMinSdk = "26"
 androidBuildTools = "37.0.0"
 
 # UI & Navigation
-miuix = "0.9.4"
+miuix = "0.9.5-rc05"
 androidxActivity = "1.13.0"
 androidxTestRunner = "1.7.0"
 jetbrainsLifecycle = "2.11.0"
@@ -49,7 +49,9 @@ compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-pre
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui", version.ref = "miuix" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol", version.ref = "miuix" }
+miuix-material = { module = "top.yukonga.miuix.kmp:miuix-material", version.ref = "miuix" }
+miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miuix" }
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
 miuix-squircle = { module = "top.yukonga.miuix.kmp:miuix-squircle", version.ref = "miuix" }

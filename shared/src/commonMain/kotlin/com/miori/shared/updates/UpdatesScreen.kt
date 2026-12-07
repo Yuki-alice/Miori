@@ -45,6 +45,7 @@ import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaType
 import com.miori.core.model.SourceFailure
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.components.message
 import com.miori.core.ui.layout.ResponsiveGridMatrix
@@ -61,9 +62,6 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -223,7 +221,7 @@ fun UpdatesScreen(
                     AppEmptyState(
                         title = "暂无追更动态",
                         description = "将远端作品加入书架后，点击「检查书架更新」即可按时间线汇总最新章节。",
-                        icon = MiuixIcons.Refresh,
+                        icon = AppIcons.Refresh,
                     )
                 }
             } else {
@@ -393,7 +391,7 @@ private fun DownloadQueueModal(
                 ) {
                     Text(text = "离线下载队列 (${downloads.size})", style = MiuixTheme.textStyles.title4)
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
 

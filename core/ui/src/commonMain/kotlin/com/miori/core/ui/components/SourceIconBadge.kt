@@ -25,8 +25,6 @@ import coil3.compose.AsyncImage
 import com.miori.core.ui.theme.AppTheme
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Folder
 import kotlin.math.abs
 
 @Immutable
@@ -111,7 +109,7 @@ fun SourceIconBadge(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = MiuixIcons.Folder,
+                imageVector = AppIcons.Folder,
                 contentDescription = info.displayName.ifBlank { "本地" },
                 tint = AppTheme.semantic.badgeMutedFg,
                 modifier = Modifier.size(size * 0.65f),

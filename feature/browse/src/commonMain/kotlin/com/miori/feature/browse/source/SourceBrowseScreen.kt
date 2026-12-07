@@ -57,6 +57,7 @@ import com.miori.core.ui.components.AppLoadingState
 import com.miori.core.ui.components.MediaGridCard
 import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.core.ui.components.SourceIconBadge
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.rememberBarBackdrop
@@ -81,13 +82,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Filter
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Search
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -211,7 +205,7 @@ internal fun SourceBrowseContent(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             IconButton(onClick = onBack) {
-                                Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
+                                Icon(imageVector = AppIcons.Back, contentDescription = "返回")
                             }
                             Box(
                                 modifier = Modifier
@@ -231,7 +225,7 @@ internal fun SourceBrowseContent(
                             }
                             IconButton(onClick = { searchExpanded = !searchExpanded }) {
                                 Icon(
-                                    imageVector = if (searchExpanded) MiuixIcons.Close else MiuixIcons.Search,
+                                    imageVector = if (searchExpanded) AppIcons.Close else AppIcons.Search,
                                     contentDescription = "源内搜索",
                                 )
                             }
@@ -239,7 +233,7 @@ internal fun SourceBrowseContent(
                                 Box(contentAlignment = Alignment.Center) {
                                     IconButton(onClick = { onAction(SourceBrowseAction.OpenFilterSheet) }) {
                                         Icon(
-                                            imageVector = MiuixIcons.Filter,
+                                            imageVector = AppIcons.Filter,
                                             contentDescription = "筛选条件",
                                         )
                                     }
@@ -264,7 +258,7 @@ internal fun SourceBrowseContent(
                             }
                             IconButton(onClick = { showMoreMenu = true }) {
                                 Icon(
-                                    imageVector = MiuixIcons.More,
+                                    imageVector = AppIcons.More,
                                     contentDescription = "更多图源选项",
                                 )
                             }
@@ -372,7 +366,7 @@ internal fun SourceBrowseContent(
                                         } else {
                                             "当前频道暂无内容返回。"
                                         },
-                                        icon = MiuixIcons.Search,
+                                        icon = AppIcons.Search,
                                         actionLabel = if (state.searchQuery.isNotBlank() || state.activeFilterCount > 0) {
                                             "清空筛选"
                                         } else {
@@ -545,7 +539,7 @@ private fun SourceSwitcherModal(
                             fontWeight = FontWeight.SemiBold,
                         )
                         IconButton(onClick = onDismiss) {
-                            Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                            Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                         }
                     }
 
@@ -586,7 +580,7 @@ private fun SourceSwitcherModal(
                             }
                             if (selected) {
                                 Icon(
-                                    imageVector = MiuixIcons.Ok,
+                                    imageVector = AppIcons.Ok,
                                     contentDescription = "当前图源",
                                     tint = MiuixTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp),

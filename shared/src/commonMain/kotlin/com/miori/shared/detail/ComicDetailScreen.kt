@@ -47,6 +47,7 @@ import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.SourceFailure
 import com.miori.core.ui.components.AppErrorState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.model.Comment
 import com.miori.core.model.CommentSegment
 import com.miori.core.model.MediaItem
@@ -75,11 +76,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Refresh
-import top.yukonga.miuix.kmp.icon.extended.Sort
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -162,7 +158,7 @@ fun ComicDetailScreen(
                                 },
                             ) {
                                 Icon(
-                                    imageVector = if (state.isMultiSelectActive) MiuixIcons.Close else MiuixIcons.Back,
+                                    imageVector = if (state.isMultiSelectActive) AppIcons.Close else AppIcons.Back,
                                     contentDescription = if (state.isMultiSelectActive) "退出多选" else "返回",
                                 )
                             }
@@ -176,11 +172,11 @@ fun ComicDetailScreen(
                             } else {
                                 if (isRemote) {
                                     IconButton(onClick = { onAction(ComicDetailAction.RefreshRemoteDetail) }) {
-                                        Icon(imageVector = MiuixIcons.Refresh, contentDescription = "刷新远程详情")
+                                        Icon(imageVector = AppIcons.Refresh, contentDescription = "刷新远程详情")
                                     }
                                 }
                                 IconButton(onClick = { onAction(ComicDetailAction.ToggleSortOrder) }) {
-                                    Icon(imageVector = MiuixIcons.Sort, contentDescription = "切换正倒序")
+                                    Icon(imageVector = AppIcons.Sort, contentDescription = "切换正倒序")
                                 }
                             }
                         },
@@ -601,7 +597,7 @@ private fun AssignCategoryModal(
                 ) {
                     Text(text = "选择所属分类", style = MiuixTheme.textStyles.title4)
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
 

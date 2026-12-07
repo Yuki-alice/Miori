@@ -35,6 +35,7 @@ import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.AppIcons
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -46,13 +47,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Recent
-import top.yukonga.miuix.kmp.icon.extended.Refresh
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -180,11 +174,11 @@ private fun ChapterActionMenu(
     var showMenu by remember(chapter.id) { mutableStateOf(false) }
     val status = download?.status
     val icon = when (status) {
-        DownloadStatus.QUEUED -> MiuixIcons.Recent
-        DownloadStatus.PAUSED -> MiuixIcons.Play
-        DownloadStatus.COMPLETED -> MiuixIcons.Ok
-        DownloadStatus.FAILED -> MiuixIcons.Refresh
-        else -> if (isRemote) MiuixIcons.Download else MiuixIcons.More
+        DownloadStatus.QUEUED -> AppIcons.Recent
+        DownloadStatus.PAUSED -> AppIcons.Play
+        DownloadStatus.COMPLETED -> AppIcons.Ok
+        DownloadStatus.FAILED -> AppIcons.Refresh
+        else -> if (isRemote) AppIcons.Download else AppIcons.More
     }
     val description = when (status) {
         DownloadStatus.QUEUED -> "等待下载"

@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.shared.library.LibraryAction
@@ -33,8 +34,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ListView
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -113,7 +112,7 @@ fun CategoriesScreen(
                     AppEmptyState(
                         title = "暂无自定义分类",
                         description = "在上方创建分组后，可在书架顶部横向切换分类，或在作品详情页分配所属分组。",
-                        icon = MiuixIcons.ListView,
+                        icon = AppIcons.ListView,
                     )
                 }
             } else {

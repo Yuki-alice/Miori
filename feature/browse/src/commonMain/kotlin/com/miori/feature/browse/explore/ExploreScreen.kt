@@ -42,6 +42,7 @@ import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCarouselCard
 import com.miori.core.ui.components.ShelfHorizontalScrollBar
 import com.miori.core.ui.components.SourceBadgeInfo
@@ -61,12 +62,6 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.ChevronForward
-import top.yukonga.miuix.kmp.icon.extended.Close
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Search
-import top.yukonga.miuix.kmp.icon.extended.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -97,13 +92,13 @@ fun ExploreScreen(
                     actions = {
                         IconButton(onClick = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) }) {
                             Icon(
-                                imageVector = MiuixIcons.Tune,
+                                imageVector = AppIcons.Tune,
                                 contentDescription = "订阅管理",
                             )
                         }
                         IconButton(onClick = onOpenPluginRepos) {
                             Icon(
-                                imageVector = MiuixIcons.Download,
+                                imageVector = AppIcons.Download,
                                 contentDescription = "插件仓库",
                             )
                         }
@@ -145,7 +140,7 @@ fun ExploreScreen(
                                 AppEmptyState(
                                     title = "暂未安装可用图源",
                                     description = "前往插件仓库安装或启用源插件后，即可在此订阅频道预览。",
-                                    icon = MiuixIcons.Download,
+                                    icon = AppIcons.Download,
                                     actionLabel = "打开插件仓库",
                                     onAction = onOpenPluginRepos,
                                 )
@@ -155,7 +150,7 @@ fun ExploreScreen(
                                 AppEmptyState(
                                     title = "暂无订阅频道",
                                     description = "点击右上角调节按钮，选择要展示在探索页的图源频道。",
-                                    icon = MiuixIcons.Tune,
+                                    icon = AppIcons.Tune,
                                     actionLabel = "管理订阅频道",
                                     onAction = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) },
                                 )
@@ -218,7 +213,7 @@ private fun ExploreSearchBar(onClick: () -> Unit) {
         ) {
             val contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
             Icon(
-                imageVector = MiuixIcons.Search,
+                imageVector = AppIcons.Search,
                 contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier.size(20.dp),
@@ -294,7 +289,7 @@ private fun ExploreShelfSection(
                 }
             }
             Icon(
-                imageVector = MiuixIcons.ChevronForward,
+                imageVector = AppIcons.ChevronForward,
                 contentDescription = "进入 ${manifest.name}",
                 tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 modifier = Modifier.size(18.dp),
@@ -431,7 +426,7 @@ private fun ExploreSubscriptionModal(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = MiuixIcons.Close, contentDescription = "关闭")
+                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
                     }
                 }
 

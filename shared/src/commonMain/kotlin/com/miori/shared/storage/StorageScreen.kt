@@ -37,6 +37,7 @@ import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LocalRootRecord
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.shared.library.LibraryAction
@@ -53,8 +54,6 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Folder
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
@@ -193,7 +192,7 @@ fun StorageScreen(
                     AppEmptyState(
                         title = "暂未挂载本地资源目录",
                         description = "通过上方按钮添加本地漫画文件夹或导入 EPUB/TXT 小说。",
-                        icon = MiuixIcons.Folder,
+                        icon = AppIcons.Folder,
                     )
                 }
             } else {

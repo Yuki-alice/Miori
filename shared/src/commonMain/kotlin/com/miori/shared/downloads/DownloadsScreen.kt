@@ -42,6 +42,7 @@ import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.model.SourceFailure
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.components.message
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
@@ -53,8 +54,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Download
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
@@ -158,7 +157,7 @@ internal fun DownloadsContent(
                         AppEmptyState(
                             title = if (isQueueTab) "当前没有下载任务" else "暂无已下载章节",
                             description = if (isQueueTab) "在作品详情页或追更动态中缓存章节后，可在这里查看进度。" else "",
-                            icon = MiuixIcons.Download,
+                            icon = AppIcons.Download,
                         )
                     }
                 } else {

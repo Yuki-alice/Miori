@@ -33,7 +33,6 @@ import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.effect.BlurredFloatingNavigationBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
-import com.miori.core.ui.effect.liquid.LiquidGlassNavigationBar
 import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.feature.browse.explore.ExploreAction
 import com.miori.feature.browse.explore.ExploreScreen
@@ -54,17 +53,13 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Contacts
-import top.yukonga.miuix.kmp.icon.extended.Home
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -126,19 +121,31 @@ internal fun CompactMainTabsShell(
                 }
 
                 BottomNavStyle.FLOATING_LIQUID_GLASS -> {
-                    val navItems = remember {
-                        AppDestination.entries.map { dest -> NavigationItem(label = dest.title, icon = dest.icon()) }
+                    val selectedDest = shellState.selectedDestination
+                    val navItems = remember(settings.bottomNavLabelMode, selectedDest) {
+                        AppDestination.entries.map { dest ->
+                            val label = when (settings.bottomNavLabelMode) {
+                                BottomNavLabelMode.ICON_AND_TEXT -> dest.title
+                                BottomNavLabelMode.SELECTED_ONLY -> if (selectedDest == dest) dest.title else null
+                                BottomNavLabelMode.ICON_ONLY -> null
+                            }
+                            GlassNavigationItem(
+                                icon = dest.icon(),
+                                label = label,
+                                contentDescription = dest.title,
+                            )
+                        }
                     }
-                    LiquidGlassNavigationBar(
-                        items = navItems,
-                        selectedIndex = shellState.selectedDestination.ordinal,
-                        onItemClick = { index ->
-                            onShellAction(AppShellAction.SelectDestination(AppDestination.entries[index]))
-                        },
-                        backdrop = sharedBackdrop,
-                        isBlurActive = sharedBackdrop != null && blurStyle != TopBarBlurStyle.OFF,
-                        labelMode = settings.bottomNavLabelMode,
-                    )
+                    Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                        GlassNavigationBar(
+                            items = navItems,
+                            selectedIndex = selectedDest.ordinal,
+                            onSelect = { index ->
+                                onShellAction(AppShellAction.SelectDestination(AppDestination.entries[index]))
+                            },
+                            backdrop = if (blurStyle != TopBarBlurStyle.OFF) sharedBackdrop else null,
+                        )
+                    }
                 }
             }
         },
@@ -201,7 +208,7 @@ internal fun WideMainTabsShell(
                 NavigationRailItem(
                     selected = false,
                     onClick = { onShellAction(AppShellAction.OpenSettings) },
-                    icon = MiuixIcons.Settings,
+                    icon = AppIcons.Settings,
                     label = "设置",
                 )
             }
@@ -328,7 +335,7 @@ internal fun FullScreenSubPage(
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
+                        Icon(imageVector = AppIcons.Back, contentDescription = "返回")
                     }
                 },
             )
@@ -340,6 +347,6 @@ internal fun FullScreenSubPage(
 
 private fun AppDestination.icon(): ImageVector = when (this) {
     AppDestination.LIBRARY -> AppIcons.LibraryBookshelf
-    AppDestination.EXPLORE -> MiuixIcons.Home
-    AppDestination.PROFILE -> MiuixIcons.Contacts
+    AppDestination.EXPLORE -> AppIcons.Home
+    AppDestination.PROFILE -> AppIcons.Contacts
 }

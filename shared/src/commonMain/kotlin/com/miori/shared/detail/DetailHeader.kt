@@ -42,20 +42,14 @@ import coil3.compose.AsyncImage
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.model.MediaType
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCoverImage
 import com.miori.feature.comic.local.toCoilCoverModel
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.blur.isRuntimeShaderSupported
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Folder
-import top.yukonga.miuix.kmp.icon.extended.ListView
-import top.yukonga.miuix.kmp.icon.extended.Ok
-import top.yukonga.miuix.kmp.icon.extended.Play
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -151,7 +145,7 @@ internal fun MediaHeaderCard(
                 ) {
                     if (isRemote) {
                         DetailHeaderAction(
-                            icon = if (media.inLibrary) MiuixIcons.Ok else MiuixIcons.Add,
+                            icon = if (media.inLibrary) AppIcons.Ok else AppIcons.Add,
                             label = if (media.inLibrary) "已在书架" else "加入书架",
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(ComicDetailAction.ToggleInLibrary) },
@@ -159,7 +153,7 @@ internal fun MediaHeaderCard(
                     }
                     if (media.inLibrary) {
                         DetailHeaderAction(
-                            icon = MiuixIcons.Folder,
+                            icon = AppIcons.Folder,
                             label = if (state.assignedCategoryIds.isEmpty()) "分类" else "分类 ${state.assignedCategoryIds.size}",
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(ComicDetailAction.SetCategoryDialogVisible(true)) },
@@ -167,14 +161,14 @@ internal fun MediaHeaderCard(
                     }
                     if (isRemote) {
                         DetailHeaderAction(
-                            icon = MiuixIcons.Download,
+                            icon = AppIcons.Download,
                             label = "缓存未读",
                             modifier = Modifier.weight(1f),
                             onClick = { onAction(ComicDetailAction.DownloadAllUnread) },
                         )
                     }
                     DetailHeaderAction(
-                        icon = MiuixIcons.ListView,
+                        icon = AppIcons.ListView,
                         label = "多选",
                         modifier = Modifier.weight(1f),
                         enabled = state.visibleChapters.isNotEmpty(),
@@ -236,7 +230,7 @@ internal fun DetailReadButton(media: LibraryMediaRecord, target: ChapterRecord, 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = MiuixIcons.Play,
+                imageVector = AppIcons.Play,
                 contentDescription = null,
                 tint = MiuixTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(20.dp),
