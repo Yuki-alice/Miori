@@ -537,15 +537,9 @@ private fun SettingChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    val fg = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Text(text = label, color = fg, style = MiuixTheme.textStyles.footnote1)
-    }
+    com.miori.core.ui.components.AppFilterChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+    )
 }

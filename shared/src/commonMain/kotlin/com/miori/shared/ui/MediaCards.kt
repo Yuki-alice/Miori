@@ -19,6 +19,9 @@ fun LibraryMediaCard(
     onClick: () -> Unit,
     onContextMenu: () -> Unit,
     sourceBadge: SourceBadgeInfo? = null,
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
+    onLongPress: (() -> Unit)? = onContextMenu,
     modifier: Modifier = Modifier,
 ) {
     val resolvedBadge = sourceBadge ?: SourceBadgeInfo(
@@ -41,8 +44,11 @@ fun LibraryMediaCard(
         readProgress = progress,
         style = style,
         badgeFlags = badgeFlags,
+        selected = selected,
+        selectionMode = selectionMode,
         onClick = onClick,
         onContextMenu = onContextMenu,
+        onLongPress = onLongPress,
         modifier = modifier,
     )
 }

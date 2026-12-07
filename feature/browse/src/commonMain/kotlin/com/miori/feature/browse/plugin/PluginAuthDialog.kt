@@ -1,16 +1,12 @@
 package com.miori.feature.browse.plugin
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -24,31 +20,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.miori.core.model.PluginException
-import com.miori.core.model.toSourceFailure
-import com.miori.core.ui.components.AppIcons
-import com.miori.core.ui.components.message
 import com.miori.core.model.AuthScheme
 import com.miori.core.model.AuthState
+import com.miori.core.model.PluginException
+import com.miori.core.model.toSourceFailure
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.ui.components.message
 import com.miori.core.webview.WebViewBroker
 import com.miori.core.webview.WebViewTaskRequest
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.window.WindowDialog
 
 @Composable
 fun PluginAuthDialog(
@@ -90,61 +81,35 @@ fun PluginAuthDialog(
         }
     }
 
-    Dialog(
+    WindowDialog(
+        show = true,
+        title = "$pluginName · 账号认证",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 500.dp)
-                    .heightIn(max = 640.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
-            ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            statusMessage?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = MiuixTheme.colorScheme.primary,
+                )
+            }
+
+            if (isLoading) {
+                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    InfiniteProgressIndicator()
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text(text = "$pluginName · 账号认证", style = MiuixTheme.textStyles.title4)
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                    }
-                }
-
-                statusMessage?.let { msg ->
-                    Text(
-                        text = msg,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                }
-
-                if (isLoading) {
-                    Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        InfiniteProgressIndicator()
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
                         val current = authState
                         if (current != null && current.loggedIn) {
                             Surface(
@@ -385,8 +350,12 @@ fun PluginAuthDialog(
                         }
                     }
                 }
-            }
-        }
+
+            TextButton(
+                text = "关闭",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

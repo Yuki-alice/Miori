@@ -1,9 +1,9 @@
 package com.miori.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +34,7 @@ import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.ui.theme.AppTheme
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -61,12 +64,8 @@ private fun Modifier.secondaryClickMenu(
 }
 
 /**
- * Unified bookshelf & catalog grid card following pure frameless standard-rounded cover design:
- * - Standard rounded corners (`9.dp`)
- * - Top-left unread badge, top-right source icon, optional bottom-left cached/type badges
- * - Optional slim reading progress bar along the bottom edge of the cover
- * - Aligned 2-line title below cover (`OUTSIDE_TITLE`), gradient overlay (`OVERLAY_TITLE`), or
- *   dense horizontal list row (`COMPACT_LIST`)
+ * Unified bookshelf & catalog grid card supporting outside-title grid, overlay-title grid,
+ * compact list row, multi-select state, and desktop secondary click.
  */
 @Composable
 fun MediaGridCard(
@@ -80,8 +79,11 @@ fun MediaGridCard(
     readProgress: Float? = null,
     style: LibraryCardStyle = LibraryCardStyle.OUTSIDE_TITLE,
     badgeFlags: LibraryBadgeFlags = LibraryBadgeFlags(),
+    selected: Boolean = false,
+    selectionMode: Boolean = false,
     onClick: () -> Unit,
     onContextMenu: (() -> Unit)? = null,
+    onLongPress: (() -> Unit)? = onContextMenu,
     modifier: Modifier = Modifier,
 ) {
     val menuModifier = modifier.secondaryClickMenu(title to coverModel, onContextMenu)
@@ -94,7 +96,7 @@ fun MediaGridCard(
                 colors = TransparentCardColors,
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = onClick,
-                onLongPress = onContextMenu,
+                onLongPress = onLongPress,
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     DecoratedCoverBox(
@@ -107,13 +109,15 @@ fun MediaGridCard(
                         readProgress = readProgress,
                         badgeFlags = badgeFlags,
                         overlayTitle = false,
+                        selected = selected,
+                        selectionMode = selectionMode,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = title,
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
-                        color = MiuixTheme.colorScheme.onSurface,
+                        color = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,
                         minLines = 2,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -140,7 +144,7 @@ fun MediaGridCard(
                 colors = TransparentCardColors,
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = onClick,
-                onLongPress = onContextMenu,
+                onLongPress = onLongPress,
             ) {
                 DecoratedCoverBox(
                     title = title,
@@ -152,18 +156,32 @@ fun MediaGridCard(
                     readProgress = readProgress,
                     badgeFlags = badgeFlags,
                     overlayTitle = true,
+                    selected = selected,
+                    selectionMode = selectionMode,
                 )
             }
         }
 
         LibraryCardStyle.COMPACT_LIST -> {
+            val rowBg = if (selected) {
+                MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+            } else {
+                MiuixTheme.colorScheme.surfaceContainer
+            }
             Card(
-                modifier = menuModifier.fillMaxWidth(),
+                modifier = menuModifier.fillMaxWidth().then(
+                    if (selected) {
+                        Modifier.border(1.5.dp, MiuixTheme.colorScheme.primary, RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    },
+                ),
                 cornerRadius = 14.dp,
                 insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                colors = CardDefaults.defaultColors(color = rowBg, contentColor = MiuixTheme.colorScheme.onSurface),
                 pressFeedbackType = PressFeedbackType.Sink,
                 onClick = onClick,
-                onLongPress = onContextMenu,
+                onLongPress = onLongPress,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -173,6 +191,7 @@ fun MediaGridCard(
                     MediaCoverImage(
                         coverModel = coverModel,
                         contentDescription = title,
+                        placeholderTitle = title,
                         modifier = Modifier.width(54.dp),
                         cornerRadius = 8.dp,
                     )
@@ -206,15 +225,19 @@ fun MediaGridCard(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (badgeFlags.showUnread && unreadCount > 0) {
-                            CoverPillBadge(
-                                text = unreadCount.toString(),
-                                background = MiuixTheme.colorScheme.primary,
-                                foreground = MiuixTheme.colorScheme.onPrimary,
-                            )
-                        }
-                        if (badgeFlags.showSourceIcon && sourceBadge != null) {
-                            SourceIconBadge(info = sourceBadge, size = 18.dp)
+                        if (selectionMode) {
+                            SelectionIndicatorBadge(selected = selected)
+                        } else {
+                            if (badgeFlags.showUnread && unreadCount > 0) {
+                                CoverPillBadge(
+                                    text = unreadCount.toString(),
+                                    background = MiuixTheme.colorScheme.primary,
+                                    foreground = MiuixTheme.colorScheme.onPrimary,
+                                )
+                            }
+                            if (badgeFlags.showSourceIcon && sourceBadge != null) {
+                                SourceIconBadge(info = sourceBadge, size = 18.dp)
+                            }
                         }
                     }
                 }
@@ -248,6 +271,7 @@ fun MediaCarouselCard(
                 MediaCoverImage(
                     coverModel = coverModel,
                     contentDescription = title,
+                    placeholderTitle = title,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!badgeText.isNullOrBlank()) {
@@ -286,17 +310,35 @@ private fun DecoratedCoverBox(
     readProgress: Float?,
     badgeFlags: LibraryBadgeFlags,
     overlayTitle: Boolean,
+    selected: Boolean,
+    selectionMode: Boolean,
 ) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(MediaCoverShape),
+            .clip(MediaCoverShape)
+            .then(
+                if (selected) {
+                    Modifier.border(2.dp, MiuixTheme.colorScheme.primary, MediaCoverShape)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         MediaCoverImage(
             coverModel = coverModel,
             contentDescription = title,
+            placeholderTitle = title,
             modifier = Modifier.fillMaxWidth(),
         )
+
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(MiuixTheme.colorScheme.primary.copy(alpha = 0.16f)),
+            )
+        }
 
         if (badgeFlags.showUnread && unreadCount > 0) {
             CoverPillBadge(
@@ -309,7 +351,14 @@ private fun DecoratedCoverBox(
             )
         }
 
-        if (badgeFlags.showSourceIcon && sourceBadge != null) {
+        if (selectionMode) {
+            SelectionIndicatorBadge(
+                selected = selected,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            )
+        } else if (badgeFlags.showSourceIcon && sourceBadge != null) {
             SourceIconBadge(
                 info = sourceBadge,
                 size = 20.dp,
@@ -341,8 +390,8 @@ private fun DecoratedCoverBox(
                 if (showType) {
                     CoverPillBadge(
                         text = "小说",
-                        background = AppTheme.semantic.novelAccent.copy(alpha = 0.88f),
-                        foreground = Color.White,
+                        background = AppTheme.semantic.badgeMutedBg,
+                        foreground = AppTheme.semantic.badgeMutedFg,
                     )
                 }
             }
@@ -383,6 +432,36 @@ private fun DecoratedCoverBox(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionIndicatorBadge(
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(
+                if (selected) MiuixTheme.colorScheme.primary else Color.Black.copy(alpha = 0.36f),
+            )
+            .border(
+                width = 1.5.dp,
+                color = if (selected) MiuixTheme.colorScheme.onPrimary else Color.White.copy(alpha = 0.85f),
+                shape = CircleShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (selected) {
+            Icon(
+                imageVector = AppIcons.Ok,
+                contentDescription = "已选中",
+                tint = MiuixTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(13.dp),
             )
         }
     }

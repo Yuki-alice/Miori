@@ -35,14 +35,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
 import com.miori.core.model.RepoPluginEntry
 import com.miori.core.network.ManagedNetworkClient
+import com.miori.core.ui.components.AppDialogActionRow
+import com.miori.core.ui.components.AppModalDialog
 import com.miori.core.ui.components.MediaCarouselCard
 import com.miori.core.ui.components.ShelfHorizontalScrollBar
 import com.miori.core.ui.components.SourceBadgeInfo
@@ -592,35 +592,32 @@ fun BrowseHubScreen(
             }
         }
 
-        if (state.showAddRepoDialog) {
-            InputUrlModal(
-                title = "订阅外部插件仓库",
-                label = "仓库索引 JSON URL (https://.../repo.json)",
-                confirmText = "同步并订阅",
-                onConfirm = { url -> onAction(BrowseHubAction.SubscribeRepo(url)) },
-                onDismiss = { onAction(BrowseHubAction.SetAddRepoDialog(false)) },
-            )
-        }
+        InputUrlModal(
+            show = state.showAddRepoDialog,
+            title = "订阅外部插件仓库",
+            label = "仓库索引 JSON URL (https://.../repo.json)",
+            confirmText = "同步并订阅",
+            onConfirm = { url -> onAction(BrowseHubAction.SubscribeRepo(url)) },
+            onDismiss = { onAction(BrowseHubAction.SetAddRepoDialog(false)) },
+        )
 
-        if (state.showInstallUrlDialog) {
-            InputUrlModal(
-                title = "从脚本 URL 安装插件",
-                label = "单文件插件脚本 URL (https://.../plugin.js)",
-                confirmText = "下载并安装",
-                onConfirm = { url -> onAction(BrowseHubAction.InstallFromUrl(url)) },
-                onDismiss = { onAction(BrowseHubAction.SetInstallUrlDialog(false)) },
-            )
-        }
+        InputUrlModal(
+            show = state.showInstallUrlDialog,
+            title = "从脚本 URL 安装插件",
+            label = "单文件插件脚本 URL (https://.../plugin.js)",
+            confirmText = "下载并安装",
+            onConfirm = { url -> onAction(BrowseHubAction.InstallFromUrl(url)) },
+            onDismiss = { onAction(BrowseHubAction.SetInstallUrlDialog(false)) },
+        )
 
-        if (state.showPasteScriptDialog) {
-            InputUrlModal(
-                title = "粘贴插件 JS 代码安装",
-                label = "definePlugin({ manifest: ... })",
-                confirmText = "验证并安装",
-                onConfirm = { code -> onAction(BrowseHubAction.InstallFromScript(code, "pasted.js")) },
-                onDismiss = { onAction(BrowseHubAction.SetPasteScriptDialog(false)) },
-            )
-        }
+        InputUrlModal(
+            show = state.showPasteScriptDialog,
+            title = "粘贴插件 JS 代码安装",
+            label = "definePlugin({ manifest: ... })",
+            confirmText = "验证并安装",
+            onConfirm = { code -> onAction(BrowseHubAction.InstallFromScript(code, "pasted.js")) },
+            onDismiss = { onAction(BrowseHubAction.SetPasteScriptDialog(false)) },
+        )
 
         state.activeSettingsPlugin?.let { plugin ->
             PluginSettingsDialog(
@@ -753,6 +750,7 @@ private fun InstalledPluginCard(
 
 @Composable
 private fun InputUrlModal(
+    show: Boolean,
     title: String,
     label: String,
     confirmText: String,
@@ -760,56 +758,26 @@ private fun InputUrlModal(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    Dialog(
+    AppModalDialog(
+        show = show,
+        title = title,
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissFinished = { input = "" },
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 480.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(text = title, style = MiuixTheme.textStyles.title4)
-                    TextField(
-                        value = input,
-                        onValueChange = { input = it },
-                        label = label,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        TextButton(
-                            text = "取消",
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(
-                            text = confirmText,
-                            enabled = input.isNotBlank(),
-                            onClick = { onConfirm(input.trim()) },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextField(
+                value = input,
+                onValueChange = { input = it },
+                label = label,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppDialogActionRow(
+                cancelText = "取消",
+                confirmText = confirmText,
+                onCancel = onDismiss,
+                onConfirm = { onConfirm(input.trim()) },
+                confirmEnabled = input.isNotBlank(),
+            )
         }
     }
 }

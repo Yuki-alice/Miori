@@ -31,13 +31,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LocalRootRecord
+import com.miori.core.ui.components.AppDialogActionRow
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppFilterChip
 import com.miori.core.ui.components.AppIcons
+import com.miori.core.ui.components.AppModalDialog
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
 import com.miori.shared.library.LibraryAction
@@ -146,7 +147,7 @@ fun StorageScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "不限制").forEach { (mb, label) ->
-                                StorageChip(
+                                AppFilterChip(
                                     label = label,
                                     selected = appSettings.cacheLimitMb == mb,
                                     onClick = { onSelectCacheLimitMb(mb) },
@@ -235,93 +236,40 @@ fun StorageScreen(
         }
     }
 
-    if (showPathModal) {
-        Dialog(
-            onDismissRequest = { showPathModal = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.25f))
-                    .clickable { showPathModal = false }
-                    .padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Surface(
-                    color = MiuixTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .widthIn(max = 460.dp)
-                        .fillMaxWidth()
-                        .clickable(enabled = false) {},
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(text = "输入本地漫画目录或 .epub/.txt 路径", style = MiuixTheme.textStyles.title4)
-                        TextField(
-                            value = pathDraft,
-                            onValueChange = { pathDraft = it },
-                            label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            TextButton(
-                                text = "取消",
-                                onClick = { showPathModal = false },
-                                modifier = Modifier.weight(1f),
-                            )
-                            TextButton(
-                                text = "导入",
-                                colors = ButtonDefaults.textButtonColorsPrimary(),
-                                onClick = {
-                                    val path = pathDraft.trim()
-                                    if (path.isNotEmpty()) {
-                                        val lower = path.lowercase()
-                                        val name = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
-                                            .ifBlank { path }
-                                        if (lower.endsWith(".epub") || lower.endsWith(".txt")) {
-                                            onLibraryAction(LibraryAction.ImportLocalNovel(path, name))
-                                        } else {
-                                            onLibraryAction(LibraryAction.AddAndScanRoot(path, name))
-                                        }
-                                        showPathModal = false
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StorageChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+    AppModalDialog(
+        show = showPathModal,
+        title = "手动输入路径",
+        summary = "输入本地漫画目录或 .epub / .txt 文件路径",
+        onDismissRequest = { showPathModal = false },
+        onDismissFinished = { pathDraft = "" },
     ) {
-        Text(
-            text = label,
-            style = MiuixTheme.textStyles.footnote1,
-            color = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            TextField(
+                value = pathDraft,
+                onValueChange = { pathDraft = it },
+                label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
+                modifier = Modifier.fillMaxWidth(),
+            )
+            AppDialogActionRow(
+                cancelText = "取消",
+                confirmText = "导入",
+                onCancel = { showPathModal = false },
+                onConfirm = {
+                    val path = pathDraft.trim()
+                    if (path.isNotEmpty()) {
+                        val lower = path.lowercase()
+                        val name = path.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\')
+                            .ifBlank { path }
+                        if (lower.endsWith(".epub") || lower.endsWith(".txt")) {
+                            onLibraryAction(LibraryAction.ImportLocalNovel(path, name))
+                        } else {
+                            onLibraryAction(LibraryAction.AddAndScanRoot(path, name))
+                        }
+                        showPathModal = false
+                    }
+                },
+                confirmEnabled = pathDraft.isNotBlank(),
+            )
+        }
     }
 }

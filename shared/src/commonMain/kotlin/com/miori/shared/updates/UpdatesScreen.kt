@@ -35,8 +35,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.DownloadStatus
@@ -44,7 +42,9 @@ import com.miori.core.database.repository.UpdateTimelineRecord
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.MediaType
 import com.miori.core.model.SourceFailure
+import com.miori.core.ui.components.AppBottomSheet
 import com.miori.core.ui.components.AppEmptyState
+import com.miori.core.ui.components.AppFilterChip
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.components.message
@@ -188,7 +188,7 @@ fun UpdatesScreen(
 
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(UpdateFilter.entries) { f ->
-                                UpdateChip(
+                                AppFilterChip(
                                     label = f.label,
                                     selected = state.selectedFilter == f,
                                     onClick = { onAction(UpdatesAction.SelectFilter(f)) },
@@ -199,14 +199,14 @@ fun UpdatesScreen(
                         if (state.categories.isNotEmpty()) {
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
-                                    UpdateChip(
+                                    AppFilterChip(
                                         label = "全部分类",
                                         selected = state.selectedCategoryId == null,
                                         onClick = { onAction(UpdatesAction.SelectCategory(null)) },
                                     )
                                 }
                                 items(state.categories, key = { it.id }) { cat ->
-                                    UpdateChip(
+                                    AppFilterChip(
                                         label = cat.name,
                                         selected = state.selectedCategoryId == cat.id,
                                         onClick = { onAction(UpdatesAction.SelectCategory(cat.id)) },
@@ -249,18 +249,17 @@ fun UpdatesScreen(
             }
         }
 
-        if (state.showQueueSheet) {
-            DownloadQueueModal(
-                downloads = state.downloads,
-                isPaused = state.isQueuePaused,
-                onTogglePause = { onAction(UpdatesAction.TogglePauseQueue) },
-                onCancelOrDelete = { chapterId -> onAction(UpdatesAction.CancelDownload(chapterId)) },
-                onRetry = { mediaId, chapterId -> onAction(UpdatesAction.DownloadChapter(mediaId, chapterId)) },
-                onSignIn = onSignIn,
-                onClearAll = { onAction(UpdatesAction.ClearAllDownloads) },
-                onDismiss = { onAction(UpdatesAction.SetQueueSheetVisible(false)) },
-            )
-        }
+        DownloadQueueModal(
+            show = state.showQueueSheet,
+            downloads = state.downloads,
+            isPaused = state.isQueuePaused,
+            onTogglePause = { onAction(UpdatesAction.TogglePauseQueue) },
+            onCancelOrDelete = { chapterId -> onAction(UpdatesAction.CancelDownload(chapterId)) },
+            onRetry = { mediaId, chapterId -> onAction(UpdatesAction.DownloadChapter(mediaId, chapterId)) },
+            onSignIn = onSignIn,
+            onClearAll = { onAction(UpdatesAction.ClearAllDownloads) },
+            onDismiss = { onAction(UpdatesAction.SetQueueSheetVisible(false)) },
+        )
     }
 }
 
@@ -352,6 +351,7 @@ private fun UpdateTimelineCard(
 
 @Composable
 private fun DownloadQueueModal(
+    show: Boolean,
     downloads: List<ChapterDownloadRecord>,
     isPaused: Boolean,
     onTogglePause: () -> Unit,
@@ -361,159 +361,104 @@ private fun DownloadQueueModal(
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(
+    AppBottomSheet(
+        show = show,
+        title = "离线下载队列 (${downloads.size})",
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface,
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier
-                    .padding(24.dp)
-                    .widthIn(max = 520.dp)
-                    .heightIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(text = "离线下载队列 (${downloads.size})", style = MiuixTheme.textStyles.title4)
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                    }
-                }
+                TextButton(
+                    text = if (isPaused) "恢复队列" else "暂停队列",
+                    onClick = onTogglePause,
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    text = "清空全部缓存",
+                    enabled = downloads.isNotEmpty(),
+                    onClick = onClearAll,
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (downloads.isEmpty()) {
+                Text(
+                    text = "当前下载队列为空。",
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(
-                        text = if (isPaused) "恢复队列" else "暂停队列",
-                        onClick = onTogglePause,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = "清空全部缓存",
-                        enabled = downloads.isNotEmpty(),
-                        onClick = onClearAll,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                if (downloads.isEmpty()) {
-                    Text(
-                        text = "当前下载队列为空。",
-                        style = MiuixTheme.textStyles.body2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f, fill = false),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(downloads, key = { it.chapterId }) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${item.mediaTitle} · ${item.chapterTitle}",
-                                        style = MiuixTheme.textStyles.body2,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    val statusText = when (item.status) {
-                                        DownloadStatus.QUEUED -> "等待下载..."
-                                        DownloadStatus.DOWNLOADING -> {
-                                            val unit = if (item.mediaType == MediaType.NOVEL) "项" else "页"
-                                            "下载中 ${item.downloadedPages}/${item.totalPages.coerceAtLeast(1)} $unit"
-                                        }
-                                        DownloadStatus.PAUSED -> "已暂停"
-                                        DownloadStatus.COMPLETED -> "已完成 · ${formatBytes(item.sizeBytes)}"
-                                        DownloadStatus.FAILED -> (item.failure ?: SourceFailure.UNEXPECTED).message()
+                    items(downloads, key = { it.chapterId }) { item ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${item.mediaTitle} · ${item.chapterTitle}",
+                                    style = MiuixTheme.textStyles.body2,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val statusText = when (item.status) {
+                                    DownloadStatus.QUEUED -> "等待下载..."
+                                    DownloadStatus.DOWNLOADING -> {
+                                        val unit = if (item.mediaType == MediaType.NOVEL) "项" else "页"
+                                        "下载中 ${item.downloadedPages}/${item.totalPages.coerceAtLeast(1)} $unit"
                                     }
-                                    Text(
-                                        text = statusText,
-                                        style = MiuixTheme.textStyles.footnote2,
-                                        color = if (item.status == DownloadStatus.FAILED) {
-                                            Color(0xFFD94A4A)
-                                        } else {
-                                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    DownloadStatus.PAUSED -> "已暂停"
+                                    DownloadStatus.COMPLETED -> "已完成 · ${formatBytes(item.sizeBytes)}"
+                                    DownloadStatus.FAILED -> (item.failure ?: SourceFailure.UNEXPECTED).message()
+                                }
+                                Text(
+                                    text = statusText,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (item.status == DownloadStatus.FAILED) {
+                                        Color(0xFFD94A4A)
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    },
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (item.status == DownloadStatus.FAILED) {
+                                    val signIn = onSignIn.takeIf { item.failure == SourceFailure.SIGN_IN_REQUIRED }
+                                    TextButton(
+                                        text = if (signIn != null) "重新登录" else "重试",
+                                        onClick = {
+                                            if (signIn != null) signIn(item) else onRetry(item.mediaId, item.chapterId)
                                         },
                                     )
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    if (item.status == DownloadStatus.FAILED) {
-                                        val signIn = onSignIn.takeIf { item.failure == SourceFailure.SIGN_IN_REQUIRED }
-                                        TextButton(
-                                            text = if (signIn != null) "重新登录" else "重试",
-                                            onClick = {
-                                                if (signIn != null) signIn(item) else onRetry(item.mediaId, item.chapterId)
-                                            },
-                                        )
-                                    }
-                                    TextButton(
-                                        text = if (item.status == DownloadStatus.COMPLETED) "删除" else "取消",
-                                        onClick = { onCancelOrDelete(item.chapterId) },
-                                    )
-                                }
+                                TextButton(
+                                    text = if (item.status == DownloadStatus.COMPLETED) "删除" else "取消",
+                                    onClick = { onCancelOrDelete(item.chapterId) },
+                                )
                             }
                         }
                     }
                 }
             }
         }
-        }
-    }
-}
-
-@Composable
-private fun UpdateChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg = if (selected) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-    }
-    val fg = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSurface
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = label,
-            color = fg,
-            style = MiuixTheme.textStyles.footnote1,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
     }
 }
 
