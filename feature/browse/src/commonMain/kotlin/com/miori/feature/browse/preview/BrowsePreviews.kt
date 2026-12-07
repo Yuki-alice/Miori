@@ -23,6 +23,7 @@ import com.miori.feature.browse.hub.DeepLinkMatch
 import kotlinx.serialization.json.JsonPrimitive
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -61,14 +62,16 @@ private fun FilterSheetOverlayLightPreview() {
         "t2" to JsonPrimitive(2),
     )
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
-        FilterSheetOverlay(
-            defs = defs,
-            draftValues = values,
-            onUpdateValues = {},
-            onReset = {},
-            onApply = {},
-            onDismiss = {},
-        )
+        Scaffold {
+            FilterSheetOverlay(
+                defs = defs,
+                draftValues = values,
+                onUpdateValues = {},
+                onReset = {},
+                onApply = {},
+                onDismiss = {},
+            )
+        }
     }
 }
 

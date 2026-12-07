@@ -4,6 +4,7 @@ import com.miori.core.model.SourceFailure
 
 fun SourceFailure.message(retryAfterMs: Long? = null): String = when (this) {
     SourceFailure.SIGN_IN_REQUIRED -> "图源登录已失效，请重新登录。"
+    SourceFailure.CHALLENGE_REQUIRED -> "需要完成图源安全验证。"
     SourceFailure.RATE_LIMITED -> {
         val seconds = retryAfterMs?.takeIf { it in 1L..86_400_000L }?.let { (it + 999) / 1_000 }
         if (seconds == null) "图源请求过于频繁，请稍后重试。"

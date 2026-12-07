@@ -41,26 +41,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.miori.core.database.repository.ExploreChannelSubscription
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.database.repository.TopBarBlurStyle
-import com.miori.core.model.SourceFailure
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
+import com.miori.core.model.SourceFailure
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppErrorState
 import com.miori.core.ui.components.AppIcons
-import com.miori.core.ui.components.AppLoadingState
+import com.miori.core.ui.components.CoverCardSkeleton
 import com.miori.core.ui.components.MediaGridCard
-import com.miori.core.ui.components.SourceBadgeInfo
-import com.miori.core.ui.components.SourceIconBadge
 import com.miori.core.ui.components.appVerticalScroll
-import com.miori.core.ui.effect.BlurredBar
 import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
 import com.miori.core.ui.layout.ResponsiveGridMatrix
@@ -71,19 +66,21 @@ import com.miori.feature.browse.plugin.PluginSettingsDialog
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -245,11 +242,64 @@ internal fun SourceBrowseContent(
                                 }
                             }
                         }
-                        IconButton(onClick = { showMoreMenu = true }) {
-                            Icon(
-                                imageVector = AppIcons.More,
-                                contentDescription = "更多图源选项",
-                            )
+                        Box {
+                            IconButton(onClick = { showMoreMenu = true }) {
+                                Icon(
+                                    imageVector = AppIcons.More,
+                                    contentDescription = "更多图源选项",
+                                )
+                            }
+                            OverlayListPopup(
+                                show = showMoreMenu,
+                                alignment = PopupPositionProvider.Align.TopEnd,
+                                onDismissRequest = { showMoreMenu = false },
+                            ) {
+                                val supportsAuth = state.manifest?.let {
+                                    PluginCapability.AUTH in it.capabilities
+                                } == true
+                                val canSubscribeCurrent = currentSubscription != null &&
+                                    onToggleSubscribeCurrentChannel != null
+                                val options = buildList<Pair<String, () -> Unit>> {
+                                    if (supportsAuth) {
+                                        val authTitle = if (state.authState?.loggedIn == true) {
+                                            "账号管理 (${state.authState.displayName ?: "已登录"})"
+                                        } else {
+                                            "登录源账号"
+                                        }
+                                        add(authTitle to { onAction(SourceBrowseAction.SetAuthDialog(true)) })
+                                    }
+                                    add("图源设置" to { onAction(SourceBrowseAction.SetSettingsDialog(true)) })
+                                    if (canSubscribeCurrent) {
+                                        val subLabel = if (isCurrentChannelSubscribed) {
+                                            "取消「${state.selectedChannel.title}」订阅"
+                                        } else {
+                                            "订阅「${state.selectedChannel.title}」到探索"
+                                        }
+                                        add(
+                                            subLabel to {
+                                                currentSubscription?.let { sub ->
+                                                    onToggleSubscribeCurrentChannel?.invoke(sub)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    add("刷新当前列表" to { onAction(SourceBrowseAction.Refresh) })
+                                }
+                                ListPopupColumn {
+                                    options.forEachIndexed { index, (label, onSelect) ->
+                                        DropdownImpl(
+                                            text = label,
+                                            optionSize = options.size,
+                                            isSelected = false,
+                                            index = index,
+                                            onSelectedIndexChange = {
+                                                showMoreMenu = false
+                                                onSelect()
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     },
                     bottomContent = if (searchExpanded) {
@@ -331,8 +381,8 @@ internal fun SourceBrowseContent(
 
                         when {
                             state.isLoading && state.items.isEmpty() -> {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "loading") {
-                                    AppLoadingState(label = "正在拉取「${state.selectedChannel.title}」...")
+                                items(columns * 3) {
+                                    CoverCardSkeleton()
                                 }
                             }
 
@@ -425,10 +475,9 @@ internal fun SourceBrowseContent(
                     }
                 }
             }
-        }
 
-        if (showSourceSwitcher) {
-            SourceSwitcherModal(
+            SourceSwitcherSheet(
+                show = showSourceSwitcher,
                 sources = availableSources.filter { it.enabled },
                 currentSourceId = state.sourceId,
                 onSelect = { sourceId ->
@@ -439,38 +488,9 @@ internal fun SourceBrowseContent(
                 },
                 onDismiss = { showSourceSwitcher = false },
             )
-        }
 
-        if (showMoreMenu) {
-            SourceMoreMenuModal(
-                supportsAuth = state.manifest?.let { PluginCapability.AUTH in it.capabilities } == true,
-                authLoggedIn = state.authState?.loggedIn == true,
-                authName = state.authState?.displayName,
-                canSubscribeCurrent = currentSubscription != null && onToggleSubscribeCurrentChannel != null,
-                isSubscribed = isCurrentChannelSubscribed,
-                channelTitle = state.selectedChannel.title,
-                onOpenAuth = {
-                    showMoreMenu = false
-                    onAction(SourceBrowseAction.SetAuthDialog(true))
-                },
-                onOpenSettings = {
-                    showMoreMenu = false
-                    onAction(SourceBrowseAction.SetSettingsDialog(true))
-                },
-                onToggleSubscribe = {
-                    showMoreMenu = false
-                    currentSubscription?.let { sub -> onToggleSubscribeCurrentChannel?.invoke(sub) }
-                },
-                onRefresh = {
-                    showMoreMenu = false
-                    onAction(SourceBrowseAction.Refresh)
-                },
-                onDismiss = { showMoreMenu = false },
-            )
-        }
-
-        if (state.showFilterSheet) {
             FilterSheetOverlay(
+                show = state.showFilterSheet,
                 defs = activeFilterDefs,
                 draftValues = state.draftFilters,
                 onUpdateValues = { onAction(SourceBrowseAction.UpdateDraftFilters(it)) },
@@ -484,176 +504,11 @@ internal fun SourceBrowseContent(
     }
 }
 
-@Composable
-private fun SourceSwitcherModal(
-    sources: List<InstalledPluginRecord>,
-    currentSourceId: String,
-    onSelect: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(onClick = onDismiss)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .heightIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
-            ) {
-                Column(
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "切换浏览图源",
-                            style = MiuixTheme.textStyles.title4,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        IconButton(onClick = onDismiss) {
-                            Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                        }
-                    }
-
-                    sources.forEach { plugin ->
-                        val m = plugin.manifest
-                        val selected = m.id == currentSourceId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (selected) {
-                                        MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                    } else {
-                                        MiuixTheme.colorScheme.surfaceContainer
-                                    },
-                                )
-                                .clickable { onSelect(m.id) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            SourceIconBadge(
-                                info = SourceBadgeInfo(m.id, m.name, m.iconUrl, m.baseUrls),
-                                size = 24.dp,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = m.name,
-                                    style = MiuixTheme.textStyles.body1,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                                Text(
-                                    text = "${m.lang} · v${m.version}",
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = AppIcons.Ok,
-                                    contentDescription = "当前图源",
-                                    tint = MiuixTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+private fun recoveryLabel(failure: SourceFailure?): String = when (failure) {
+    SourceFailure.SIGN_IN_REQUIRED -> "重新登录"
+    SourceFailure.CHALLENGE_REQUIRED -> "去验证"
+    else -> "重试"
 }
-
-@Composable
-private fun SourceMoreMenuModal(
-    supportsAuth: Boolean,
-    authLoggedIn: Boolean,
-    authName: String?,
-    canSubscribeCurrent: Boolean,
-    isSubscribed: Boolean,
-    channelTitle: String,
-    onOpenAuth: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onToggleSubscribe: () -> Unit,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
-                .clickable(onClick = onDismiss)
-                .padding(24.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                color = MiuixTheme.colorScheme.surface,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .widthIn(max = 360.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {},
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    if (supportsAuth) {
-                        ArrowPreference(
-                            title = if (authLoggedIn) "账号管理" else "登录源账号",
-                            summary = if (authLoggedIn) "已登录：${authName ?: "当前用户"}" else "登录以解锁完整权限或书架同步",
-                            onClick = onOpenAuth,
-                        )
-                    }
-                    ArrowPreference(
-                        title = "图源设置",
-                        summary = "配置镜像域名、画质或插件偏好",
-                        onClick = onOpenSettings,
-                    )
-                    if (canSubscribeCurrent) {
-                        ArrowPreference(
-                            title = if (isSubscribed) "取消「$channelTitle」在探索页的订阅" else "订阅「$channelTitle」到探索页",
-                            summary = if (isSubscribed) "当前频道已展示在探索页横滑展示栏" else "添加到探索页作为横滑推荐来源",
-                            onClick = onToggleSubscribe,
-                        )
-                    }
-                    ArrowPreference(
-                        title = "刷新当前列表",
-                        onClick = onRefresh,
-                    )
-                }
-            }
-        }
-    }
-}
-
-
-private fun recoveryLabel(failure: SourceFailure?): String =
-    if (failure == SourceFailure.SIGN_IN_REQUIRED) "重新登录" else "重试"
 
 private fun recoveryAction(failure: SourceFailure?, retry: SourceBrowseAction): SourceBrowseAction =
     if (failure == SourceFailure.SIGN_IN_REQUIRED) SourceBrowseAction.SetAuthDialog(true) else retry

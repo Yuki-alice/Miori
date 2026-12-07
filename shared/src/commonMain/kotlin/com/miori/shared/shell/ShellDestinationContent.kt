@@ -103,6 +103,7 @@ internal fun ShellDestinationContent(
                 onShellAction = onShellAction,
                 onLibraryAction = onLibraryAction,
                 onExploreAction = onExploreAction,
+                onSignInSource = onSignIn,
             )
         }
 

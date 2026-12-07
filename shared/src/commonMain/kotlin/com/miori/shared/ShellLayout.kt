@@ -85,6 +85,7 @@ internal fun MainTabsShell(
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
     onExploreAction: (ExploreAction) -> Unit,
+    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)? = null,
 ) {
     val destinations = remember { AppDestination.entries }
     val pagerState = rememberPagerState(
@@ -125,6 +126,7 @@ internal fun MainTabsShell(
             onShellAction = onShellAction,
             onLibraryAction = onLibraryAction,
             onExploreAction = onExploreAction,
+            onSignInSource = onSignInSource,
         )
     } else {
         CompactMainTabsLayout(
@@ -140,6 +142,7 @@ internal fun MainTabsShell(
             onShellAction = onShellAction,
             onLibraryAction = onLibraryAction,
             onExploreAction = onExploreAction,
+            onSignInSource = onSignInSource,
         )
     }
 }
@@ -158,6 +161,7 @@ private fun CompactMainTabsLayout(
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
     onExploreAction: (ExploreAction) -> Unit,
+    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
 ) {
     val settings = shellState.appSettings
     val selectedIndex = coordinator.selectedIndex
@@ -274,6 +278,7 @@ private fun CompactMainTabsLayout(
                     onShellAction = onShellAction,
                     onLibraryAction = onLibraryAction,
                     onExploreAction = onExploreAction,
+                    onSignInSource = onSignInSource,
                 )
             }
         }
@@ -294,6 +299,7 @@ private fun WideMainTabsLayout(
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
     onExploreAction: (ExploreAction) -> Unit,
+    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
 ) {
     val selectedIndex = coordinator.selectedIndex
 
@@ -358,6 +364,7 @@ private fun WideMainTabsLayout(
                     onShellAction = onShellAction,
                     onLibraryAction = onLibraryAction,
                     onExploreAction = onExploreAction,
+                    onSignInSource = onSignInSource,
                 )
             }
         }
@@ -378,6 +385,7 @@ private fun L1DestinationPage(
     onShellAction: (AppShellAction) -> Unit,
     onLibraryAction: (LibraryAction) -> Unit,
     onExploreAction: (ExploreAction) -> Unit,
+    onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
 ) {
     when (destination) {
         AppDestination.LIBRARY -> {
@@ -415,6 +423,7 @@ private fun L1DestinationPage(
                 onOpenRemoteDetail = { sourceId, item ->
                     onShellAction(AppShellAction.OpenRemoteDetail(sourceId, item.id, item.mediaType))
                 },
+                onSignInSource = onSignInSource,
             )
         }
 

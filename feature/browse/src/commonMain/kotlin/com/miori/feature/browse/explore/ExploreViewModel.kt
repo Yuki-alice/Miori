@@ -11,6 +11,9 @@ import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PluginCapability
+import com.miori.core.model.SourceFailure
+import com.miori.core.model.toSourceFailure
+import com.miori.core.ui.components.message
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.async
@@ -40,6 +43,7 @@ data class ExploreShelfState(
     val items: List<MediaItem> = emptyList(),
     val isLoading: Boolean = true,
     val error: String? = null,
+    val failure: SourceFailure? = null,
 )
 
 @Immutable
@@ -57,7 +61,10 @@ data class ExploreUiState(
 
 sealed interface ExploreAction {
     data object RefreshAll : ExploreAction
-    data class RefreshShelf(val subscription: ExploreChannelSubscription) : ExploreAction
+    data class RefreshShelf(
+        val subscription: ExploreChannelSubscription,
+        val allowChallenge: Boolean = false,
+    ) : ExploreAction
     data class SetSubscriptionSheetVisible(val visible: Boolean) : ExploreAction
     data class ToggleSubscription(val option: ExploreChannelOption) : ExploreAction
     data class LoadChannelsForPlugin(val pluginId: String) : ExploreAction
@@ -136,6 +143,7 @@ class ExploreViewModel(
                 items = entry?.items.orEmpty(),
                 isLoading = entry?.isLoading ?: true,
                 error = entry?.error,
+                failure = entry?.failure,
             )
         }
         ExploreUiState(
@@ -162,13 +170,13 @@ class ExploreViewModel(
                 if (subs.isEmpty()) return
                 viewModelScope.launch {
                     control.update { it.copy(isRefreshingAll = true) }
-                    loadShelves(subs)
+                    loadShelves(subs, allowInteractiveChallenge = false)
                     control.update { it.copy(isRefreshingAll = false) }
                 }
             }
             is ExploreAction.RefreshShelf -> {
                 viewModelScope.launch {
-                    loadShelves(listOf(action.subscription))
+                    loadShelves(listOf(action.subscription), allowInteractiveChallenge = action.allowChallenge)
                 }
             }
             is ExploreAction.SetSubscriptionSheetVisible -> {
@@ -233,7 +241,7 @@ class ExploreViewModel(
                 }
             }
             val feedOptions = runCatching {
-                recoveryUseCase {
+                recoveryUseCase(allowInteractiveChallenge = false) {
                     pluginManager.getSession(pluginId).getFeeds().map { feed ->
                         ExploreChannelOption(
                             sourceId = pluginId,
@@ -253,7 +261,10 @@ class ExploreViewModel(
         }
     }
 
-    private suspend fun loadShelves(subscriptions: List<ExploreChannelSubscription>) {
+    private suspend fun loadShelves(
+        subscriptions: List<ExploreChannelSubscription>,
+        allowInteractiveChallenge: Boolean = false,
+    ) {
         if (subscriptions.isEmpty()) return
         shelfCache.update { current ->
             val next = current.toMutableMap()
@@ -264,6 +275,7 @@ class ExploreViewModel(
                     items = existing?.items.orEmpty(),
                     isLoading = true,
                     error = null,
+                    failure = null,
                 )
             }
             next
@@ -274,7 +286,7 @@ class ExploreViewModel(
                 async {
                     val key = ShelfKey(sub.sourceId, sub.channelKey)
                     val result = runCatching {
-                        recoveryUseCase {
+                        recoveryUseCase(allowInteractiveChallenge = allowInteractiveChallenge) {
                             val session = pluginManager.getSession(sub.sourceId)
                             val req = PageRequest(page = 1)
                             when {
@@ -295,13 +307,16 @@ class ExploreViewModel(
                                         items = paged.items.take(SHELF_PREVIEW_LIMIT),
                                         isLoading = false,
                                         error = null,
+                                        failure = null,
                                     )
                                 },
                                 onFailure = { err ->
+                                    val failure = err.toSourceFailure()
                                     ShelfCacheEntry(
                                         items = current[key]?.items.orEmpty(),
                                         isLoading = false,
-                                        error = err.message ?: "加载失败",
+                                        error = failure.message(),
+                                        failure = failure,
                                     )
                                 },
                             )
@@ -335,6 +350,7 @@ class ExploreViewModel(
         val items: List<MediaItem> = emptyList(),
         val isLoading: Boolean = true,
         val error: String? = null,
+        val failure: SourceFailure? = null,
     )
 
     private data class ActiveExploreTargets(

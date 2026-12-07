@@ -15,12 +15,15 @@ class ExecutePluginWithRecoveryUseCase(
     private val networkClient: ManagedNetworkClient,
     private val webViewBroker: WebViewBroker,
 ) {
-    suspend operator fun <T> invoke(block: suspend () -> T): T {
+    suspend operator fun <T> invoke(
+        allowInteractiveChallenge: Boolean = true,
+        block: suspend () -> T,
+    ): T {
         return try {
             block()
         } catch (ex: PluginException) {
             val challengeUrl = ex.challengeUrl
-            if (ex.code != PluginErrorCode.CHALLENGE_REQUIRED || challengeUrl.isNullOrBlank()) {
+            if (ex.code != PluginErrorCode.CHALLENGE_REQUIRED || challengeUrl.isNullOrBlank() || !allowInteractiveChallenge) {
                 throw ex
             }
             val result = webViewBroker.execute(

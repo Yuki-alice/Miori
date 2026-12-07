@@ -59,6 +59,7 @@ class PluginException(
 
 enum class SourceFailure {
     SIGN_IN_REQUIRED,
+    CHALLENGE_REQUIRED,
     RATE_LIMITED,
     NETWORK_UNAVAILABLE,
     SOURCE_UNAVAILABLE,
@@ -68,6 +69,7 @@ enum class SourceFailure {
 
 fun Throwable.toSourceFailure(): SourceFailure = when ((this as? PluginException)?.code) {
     PluginErrorCode.AUTH_EXPIRED -> SourceFailure.SIGN_IN_REQUIRED
+    PluginErrorCode.CHALLENGE_REQUIRED -> SourceFailure.CHALLENGE_REQUIRED
     PluginErrorCode.RATE_LIMITED -> SourceFailure.RATE_LIMITED
     PluginErrorCode.NETWORK_ERROR -> SourceFailure.NETWORK_UNAVAILABLE
     PluginErrorCode.SOURCE_UNAVAILABLE -> SourceFailure.SOURCE_UNAVAILABLE

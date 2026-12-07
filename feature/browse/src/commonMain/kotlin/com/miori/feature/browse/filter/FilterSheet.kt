@@ -9,14 +9,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,16 +27,13 @@ import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.miori.core.model.FilterDef
+import com.miori.core.ui.components.AppBottomSheet
+import com.miori.core.ui.components.AppDialogActionRow
 import kotlinx.serialization.json.JsonElement
-import com.miori.core.ui.components.AppIcons
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.RadioButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -59,89 +52,50 @@ fun FilterSheetOverlay(
     onReset: () -> Unit,
     onApply: () -> Unit,
     onDismiss: () -> Unit,
+    show: Boolean = true,
 ) {
     val expandedGroups = remember(defs) { mutableStateMapOf<String, Boolean>() }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.CenterEnd,
+    AppBottomSheet(
+        show = show,
+        title = "筛选条件 (${FilterStateReducer.activeFilterCount(defs, draftValues)})",
+        onDismissRequest = onDismiss,
     ) {
-        Surface(
-            color = MiuixTheme.colorScheme.surface,
-            modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(min = 300.dp, max = 420.dp)
-                .fillMaxWidth(0.9f)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .clickable(enabled = false) {},
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 460.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (defs.isEmpty()) {
                     Text(
-                        text = "筛选条件 (${FilterStateReducer.activeFilterCount(defs, draftValues)})",
-                        style = MiuixTheme.textStyles.title4,
+                        text = "该图源暂未声明筛选器。",
+                        style = MiuixTheme.textStyles.body2,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭筛选")
-                    }
-                }
-
-                HorizontalDivider()
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (defs.isEmpty()) {
-                        Text(
-                            text = "该图源暂未声明筛选器。",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    } else {
-                        FilterDefList(
-                            defs = defs,
-                            values = draftValues,
-                            expandedGroups = expandedGroups,
-                            onUpdateValues = onUpdateValues,
-                        )
-                    }
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TextButton(
-                        text = "重置",
-                        onClick = onReset,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = "应用筛选",
-                        onClick = onApply,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                        modifier = Modifier.weight(1.4f),
+                } else {
+                    FilterDefList(
+                        defs = defs,
+                        values = draftValues,
+                        expandedGroups = expandedGroups,
+                        onUpdateValues = onUpdateValues,
                     )
                 }
             }
+
+            HorizontalDivider()
+
+            AppDialogActionRow(
+                cancelText = "重置",
+                confirmText = "应用筛选",
+                onCancel = onReset,
+                onConfirm = onApply,
+            )
         }
     }
 }
