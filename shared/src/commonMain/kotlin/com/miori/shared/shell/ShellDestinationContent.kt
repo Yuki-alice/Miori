@@ -31,9 +31,8 @@ import com.miori.feature.comic.reader.ComicReaderViewModel
 import com.miori.feature.novel.reader.NovelReaderScreen
 import com.miori.feature.novel.reader.NovelReaderViewModel
 import com.miori.plugin.engine.PluginManager
-import com.miori.shared.CompactMainTabsShell
 import com.miori.shared.FullScreenSubPage
-import com.miori.shared.WideMainTabsShell
+import com.miori.shared.MainTabsShell
 import com.miori.shared.categories.CategoriesScreen
 import com.miori.shared.detail.ComicDetailAction
 import com.miori.shared.detail.ComicDetailScreen
@@ -92,27 +91,16 @@ internal fun ShellDestinationContent(
 
     when (val route = entry.route) {
         ShellRoute.MainTabs -> {
-            if (useRail) {
-                WideMainTabsShell(
-                    shellState = shellState,
-                    libraryState = libraryState,
-                    libraryEffects = libraryEffects,
-                    exploreState = exploreState,
-                    onShellAction = onShellAction,
-                    onLibraryAction = onLibraryAction,
-                    onExploreAction = onExploreAction,
-                )
-            } else {
-                CompactMainTabsShell(
-                    shellState = shellState,
-                    libraryState = libraryState,
-                    libraryEffects = libraryEffects,
-                    exploreState = exploreState,
-                    onShellAction = onShellAction,
-                    onLibraryAction = onLibraryAction,
-                    onExploreAction = onExploreAction,
-                )
-            }
+            MainTabsShell(
+                useRail = useRail,
+                shellState = shellState,
+                libraryState = libraryState,
+                libraryEffects = libraryEffects,
+                exploreState = exploreState,
+                onShellAction = onShellAction,
+                onLibraryAction = onLibraryAction,
+                onExploreAction = onExploreAction,
+            )
         }
 
         is ShellRoute.SourceBrowse -> {

@@ -17,6 +17,8 @@ kotlin {
                 implementation(projects.shared)
                 implementation(libs.compose.foundation)
                 implementation(libs.compose.ui)
+                implementation(libs.miuix.ui)
+                implementation(libs.miuix.window)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.kotlinx.serialization.json)
             }
@@ -27,6 +29,13 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.miori.desktop.MainKt"
+        if (System.getProperty("os.name").startsWith("Linux")) {
+            jvmArgs += listOf(
+                "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
+                "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
+                "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
+            )
+        }
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Dmg, TargetFormat.Deb)
             packageName = "Miori"

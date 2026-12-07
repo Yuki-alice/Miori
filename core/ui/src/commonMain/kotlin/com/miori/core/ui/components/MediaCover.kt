@@ -1,6 +1,7 @@
 package com.miori.core.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,7 +45,8 @@ fun MediaCoverImage(
         modifier = modifier
             .aspectRatio(aspectRatio)
             .clip(shape)
-            .background(MiuixTheme.colorScheme.surfaceVariant),
+            .background(MiuixTheme.colorScheme.surfaceVariant)
+            .border(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center,
     ) {
         if (!imageLoaded || imageFailed) {

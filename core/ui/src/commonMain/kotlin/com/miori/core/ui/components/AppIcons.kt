@@ -38,8 +38,8 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.toImageVector
 
 /**
- * Centralized crisp vector icons backed by `miuix-icons-symbol` (`SymbolWeights.Regular`) and
- * domain-specific vectors.
+ * Centralized crisp vector icons backed by `miuix-icons-symbol` (`SymbolWeights.Regular` default,
+ * `SymbolWeights.Demibold` for active/selected navigation emphasis) and domain-specific vectors.
  */
 object AppIcons {
     val Add: ImageVector by lazy { MiuixIcons.Symbol.Add.toImageVector(weight = SymbolWeights.Regular) }
@@ -69,10 +69,18 @@ object AppIcons {
     val Sort: ImageVector by lazy { MiuixIcons.Symbol.Sort1.toImageVector(weight = SymbolWeights.Regular) }
     val Tune: ImageVector by lazy { MiuixIcons.Symbol.Tune.toImageVector(weight = SymbolWeights.Regular) }
 
+    val HomeSelected: ImageVector by lazy { MiuixIcons.Symbol.HomeScreen.toImageVector(weight = SymbolWeights.Demibold) }
+    val ContactsSelected: ImageVector by lazy { MiuixIcons.Symbol.Contacts.toImageVector(weight = SymbolWeights.Demibold) }
+    val SettingsSelected: ImageVector by lazy { MiuixIcons.Symbol.Settings.toImageVector(weight = SymbolWeights.Demibold) }
+
     /**
      * Bookshelf icon with standing books to visually distinguish the Library tab from the Profile person icon.
      */
-    val LibraryBookshelf: ImageVector by lazy {
+    val LibraryBookshelf: ImageVector by lazy { buildLibraryBookshelfIcon(strokeWidth = 1.9f) }
+
+    val LibraryBookshelfSelected: ImageVector by lazy { buildLibraryBookshelfIcon(strokeWidth = 2.2f) }
+
+    private fun buildLibraryBookshelfIcon(strokeWidth: Float): ImageVector =
         ImageVector.Builder(
             name = "LibraryBookshelf",
             defaultWidth = 24.dp,
@@ -85,7 +93,7 @@ object AppIcons {
             path(
                 fill = null,
                 stroke = stroke,
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -99,7 +107,7 @@ object AppIcons {
             path(
                 fill = null,
                 stroke = stroke,
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -113,7 +121,7 @@ object AppIcons {
             path(
                 fill = null,
                 stroke = stroke,
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -127,7 +135,7 @@ object AppIcons {
             path(
                 fill = null,
                 stroke = stroke,
-                strokeLineWidth = 1.9f,
+                strokeLineWidth = strokeWidth,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             ) {
@@ -135,5 +143,4 @@ object AppIcons {
                 lineTo(21f, 20.2f)
             }
         }.build()
-    }
 }

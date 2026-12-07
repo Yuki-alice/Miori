@@ -23,8 +23,8 @@ import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
 import com.miori.core.ui.theme.AppRootTheme
 import com.miori.feature.browse.explore.ExploreUiState
-import com.miori.shared.CompactMainTabsShell
 import com.miori.shared.FullScreenSubPage
+import com.miori.shared.MainTabsShell
 import com.miori.shared.library.LibraryFilterSheet
 import com.miori.shared.library.LibraryScreen
 import com.miori.shared.library.LibraryUiState
@@ -227,7 +227,8 @@ private fun CompactProfilePreview() {
 @Composable
 private fun PreviewCompactTabs(destination: AppDestination) {
     AppRootTheme(themeMode = AppThemeMode.LIGHT) {
-        CompactMainTabsShell(
+        MainTabsShell(
+            useRail = false,
             shellState = AppShellState(
                 selectedDestination = destination,
                 platformName = "desktop",

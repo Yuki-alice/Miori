@@ -307,7 +307,6 @@ internal fun SourceBrowseContent(
                     isRefreshing = state.isLoading && state.items.isNotEmpty(),
                     onRefresh = { onAction(SourceBrowseAction.Refresh) },
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
-                    topAppBarScrollBehavior = scrollBehavior,
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),

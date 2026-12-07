@@ -219,7 +219,6 @@ fun LibraryScreen(
                     isRefreshing = state.isScanning,
                     onRefresh = { onAction(LibraryAction.RescanAll) },
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
-                    topAppBarScrollBehavior = scrollBehavior,
                 ) {
                     if (state.cardStyle == LibraryCardStyle.COMPACT_LIST) {
                         LazyColumn(

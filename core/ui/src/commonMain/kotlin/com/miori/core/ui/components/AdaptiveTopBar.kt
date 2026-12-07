@@ -72,11 +72,16 @@ fun AdaptiveTopAppBar(
 
 /**
  * Standard Miuix vertical scroll modifier chain pairing spring over-scroll, end haptic, and
- * collapsible top bar connection.
+ * collapsible top bar connection, bridging damped overscroll pixels back into [scrollBehavior]
+ * so large titles stretch elastically on pull-down.
  */
 fun Modifier.appVerticalScroll(scrollBehavior: ScrollBehavior? = null): Modifier = this
     .scrollEndHaptic()
-    .overScrollVertical()
+    .overScrollVertical(
+        onOffsetChanged = scrollBehavior?.let { behavior ->
+            { offset -> behavior.state.overscrollOffset = offset }
+        },
+    )
     .then(
         if (scrollBehavior != null) {
             Modifier.nestedScroll(scrollBehavior.nestedScrollConnection)

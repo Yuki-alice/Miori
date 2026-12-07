@@ -55,6 +55,7 @@ miuix-glass = { module = "top.yukonga.miuix.kmp:miuix-glass", version.ref = "miu
 miuix-nav = { module = "top.yukonga.miuix.kmp:miuix-nav", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur", version.ref = "miuix" }
 miuix-squircle = { module = "top.yukonga.miuix.kmp:miuix-squircle", version.ref = "miuix" }
+miuix-window = { module = "top.yukonga.miuix.kmp:miuix-window", version.ref = "miuix" }
 
 # AndroidX & JetBrains Lifecycle
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidxActivity" }

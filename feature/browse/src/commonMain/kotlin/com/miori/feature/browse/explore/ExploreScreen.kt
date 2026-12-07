@@ -122,7 +122,6 @@ fun ExploreScreen(
                     isRefreshing = state.isRefreshingAny,
                     onRefresh = { onAction(ExploreAction.RefreshAll) },
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
-                    topAppBarScrollBehavior = scrollBehavior,
                 ) {
                     LazyColumn(
                         modifier = Modifier
