@@ -126,13 +126,12 @@ internal fun MainTabsShell(
 
     val settings = shellState.appSettings
     val blurStyle = settings.topBarBlurStyle
-    val sharedBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
+    val shellBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
 
     val latestShellState by rememberUpdatedState(shellState)
     val latestLibraryState by rememberUpdatedState(libraryState)
     val latestLibraryEffects by rememberUpdatedState(libraryEffects)
     val latestExploreState by rememberUpdatedState(exploreState)
-    val latestBackdrop by rememberUpdatedState(sharedBackdrop)
     val latestBlurStyle by rememberUpdatedState(blurStyle)
     val latestOnShellAction by rememberUpdatedState(onShellAction)
     val latestOnLibraryAction by rememberUpdatedState(onLibraryAction)
@@ -155,7 +154,6 @@ internal fun MainTabsShell(
                     libraryEffects = latestLibraryEffects,
                     exploreState = latestExploreState,
                     useCompactBar = compactTopBar,
-                    backdrop = latestBackdrop,
                     blurStyle = latestBlurStyle,
                     contentPadding = pagePadding,
                     onShellAction = latestOnShellAction,
@@ -182,7 +180,7 @@ internal fun MainTabsShell(
                         shouldAutoExpandRail = shouldAutoExpandRail,
                         userPrefersExpandedRail = userPrefersExpandedRail,
                         onUserPrefersExpandedChange = { userPrefersExpandedRail = it },
-                        sharedBackdrop = sharedBackdrop,
+                        sharedBackdrop = shellBackdrop,
                         blurStyle = blurStyle,
                         onSelectDestination = coordinator::select,
                         onShellAction = onShellAction,
@@ -194,7 +192,7 @@ internal fun MainTabsShell(
                     WideFloatingCapsuleRailLayout(
                         destinations = destinations,
                         selectedIndex = selectedIndex,
-                        sharedBackdrop = sharedBackdrop,
+                        sharedBackdrop = shellBackdrop,
                         onSelectDestination = coordinator::select,
                         onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
                         pagerContent = { stablePager(PaddingValues(0.dp), true) },
@@ -226,7 +224,7 @@ internal fun MainTabsShell(
                         style = settings.bottomNavStyle,
                         labelMode = settings.bottomNavLabelMode,
                         blurStyle = blurStyle,
-                        backdrop = sharedBackdrop,
+                        backdrop = shellBackdrop,
                         onSelect = coordinator::select,
                     )
                 },
@@ -234,6 +232,7 @@ internal fun MainTabsShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (shellBackdrop != null) Modifier.layerBackdrop(shellBackdrop) else Modifier)
                         .background(MiuixTheme.colorScheme.surface),
                 ) {
                     stablePager(PaddingValues(bottom = shellPadding.calculateBottomPadding()), false)
@@ -469,7 +468,6 @@ private fun L1DestinationPage(
     libraryEffects: Flow<LibraryEffect>,
     exploreState: ExploreUiState,
     useCompactBar: Boolean,
-    backdrop: LayerBackdrop?,
     blurStyle: TopBarBlurStyle,
     contentPadding: PaddingValues,
     onShellAction: (AppShellAction) -> Unit,
@@ -477,6 +475,7 @@ private fun L1DestinationPage(
     onExploreAction: (ExploreAction) -> Unit,
     onSignInSource: ((sourceId: String, onSignedIn: () -> Unit) -> Unit)?,
 ) {
+    val pageBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
     when (destination) {
         AppDestination.LIBRARY -> {
             LibraryScreen(
@@ -484,7 +483,7 @@ private fun L1DestinationPage(
                 effects = libraryEffects,
                 contentPadding = contentPadding,
                 useCompactBar = useCompactBar,
-                backdrop = backdrop,
+                backdrop = pageBackdrop,
                 blurStyle = blurStyle,
                 onAction = onLibraryAction,
                 onOpenComic = { mediaId ->
@@ -498,7 +497,7 @@ private fun L1DestinationPage(
                 state = exploreState,
                 contentPadding = contentPadding,
                 useCompactBar = useCompactBar,
-                backdrop = backdrop,
+                backdrop = pageBackdrop,
                 blurStyle = blurStyle,
                 onAction = onExploreAction,
                 onOpenGlobalSearch = {
@@ -530,7 +529,7 @@ private fun L1DestinationPage(
                 cacheSummary = shellState.downloadCacheSummary,
                 contentPadding = contentPadding,
                 useCompactBar = useCompactBar,
-                backdrop = backdrop,
+                backdrop = pageBackdrop,
                 blurStyle = blurStyle,
                 enabledPluginsCount = shellState.installedPlugins.count { it.enabled },
                 appearanceSummary = "${shellState.appSettings.themeMode.label} · ${shellState.appSettings.bottomNavStyle.label}",

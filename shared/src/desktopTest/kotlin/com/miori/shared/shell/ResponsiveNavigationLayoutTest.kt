@@ -167,11 +167,34 @@ class ResponsiveNavigationLayoutTest {
         }
     }
 
+    @Test
+    fun `progressive blur enabled shells render cleanly without reentrant backdrop recording`() {
+        listOf(
+            Triple(1280, 800, BottomNavStyle.FLOATING_LIQUID_GLASS),
+            Triple(1080, 760, BottomNavStyle.FLOATING_MIUIX),
+            Triple(390, 844, BottomNavStyle.FLOATING_LIQUID_GLASS),
+        ).forEach { (width, height, style) ->
+            withShellScene(
+                width = width,
+                height = height,
+                useRail = width >= 600,
+                style = style,
+                blurStyle = TopBarBlurStyle.PROGRESSIVE,
+            ) { nodes ->
+                assertTrue(
+                    nodes.flatMap { it.texts() }.any { it == "书架" },
+                    "Expected rendered content with blur enabled for ${width}x${height} $style",
+                )
+            }
+        }
+    }
+
     private fun withShellScene(
         width: Int,
         height: Int,
         useRail: Boolean,
         style: BottomNavStyle,
+        blurStyle: TopBarBlurStyle = TopBarBlurStyle.OFF,
         onShellAction: (AppShellAction) -> Unit = {},
         block: (List<SemanticsNode>) -> Unit,
     ) {
@@ -180,6 +203,7 @@ class ResponsiveNavigationLayoutTest {
             height = height,
             useRail = useRail,
             style = style,
+            blurStyle = blurStyle,
             onShellAction = onShellAction,
         )
         try {
@@ -195,6 +219,7 @@ class ResponsiveNavigationLayoutTest {
         height: Int,
         useRail: Boolean,
         style: BottomNavStyle,
+        blurStyle: TopBarBlurStyle = TopBarBlurStyle.OFF,
         onShellAction: (AppShellAction) -> Unit = {},
     ): ImageComposeScene = ImageComposeScene(
         width = width,
@@ -207,7 +232,7 @@ class ResponsiveNavigationLayoutTest {
                 shellState = AppShellState(
                     appSettings = AppSettings(
                         bottomNavStyle = style,
-                        topBarBlurStyle = TopBarBlurStyle.OFF,
+                        topBarBlurStyle = blurStyle,
                     ),
                 ),
                 libraryState = LibraryUiState(),
