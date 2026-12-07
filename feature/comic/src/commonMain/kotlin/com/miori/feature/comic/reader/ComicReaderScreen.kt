@@ -3,46 +3,34 @@ package com.miori.feature.comic.reader
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,8 +57,6 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import coil3.SingletonImageLoader
@@ -79,45 +65,33 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import com.github.panpf.zoomimage.rememberCoilZoomState
-import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderScaleType
 import com.miori.core.database.repository.ReadingMode
-import com.miori.core.database.repository.TapZoneMode
 import com.miori.core.database.repository.TopBarBlurStyle
-import com.miori.core.model.Comment
-import com.miori.core.model.CommentSegment
 import com.miori.core.model.ImageTransform
-import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.ObserveReaderPosition
-import com.miori.core.ui.effect.BlurredBar
-import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.core.ui.reader.KeepScreenOnEffect
+import com.miori.core.ui.reader.ReaderChapterDrawer
+import com.miori.core.ui.reader.ReaderCommentsDrawer
+import com.miori.core.ui.reader.ReaderErrorCard
+import com.miori.core.ui.reader.ReaderIncognitoPill
+import com.miori.core.ui.reader.ReaderLoadingOverlay
+import com.miori.core.ui.reader.ReaderToastPill
+import com.miori.core.ui.reader.ReaderTopHudBar
 import com.miori.core.ui.reader.VolumeKeyDirection
 import com.miori.core.ui.reader.VolumeKeyEventBus
-import com.miori.core.ui.theme.AppTheme
 import com.miori.feature.comic.local.CroppedLocalPageModel
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.Slider
-import top.yukonga.miuix.kmp.basic.SmallTitle
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
@@ -200,7 +174,7 @@ fun ComicReaderScreen(
         MiuixTheme.colorScheme.surface.copy(alpha = 0.94f)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(bgColor)
@@ -285,6 +259,8 @@ fun ComicReaderScreen(
                 }
             },
     ) {
+        val isWide = maxWidth >= 720.dp
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -293,46 +269,19 @@ fun ComicReaderScreen(
         ) {
             when {
                 state.isLoading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            InfiniteProgressIndicator()
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "正在加载章节...",
-                                color = if (state.preferences.background == ReaderBackground.WHITE) Color.Black else Color.White,
-                                style = MiuixTheme.textStyles.body2,
-                            )
-                        }
-                    }
+                    ReaderLoadingOverlay(
+                        isLoading = true,
+                        message = "正在加载章节...",
+                        contentColor = if (state.preferences.background == ReaderBackground.WHITE) Color.Black else Color.White,
+                    )
                 }
                 state.error != null -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Card(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(text = "无法打开章节", style = MiuixTheme.textStyles.title4)
-                                Text(text = state.error, style = MiuixTheme.textStyles.body2)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    TextButton(
-                                        text = "返回",
-                                        onClick = onBack,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(
-                                        text = "重试",
-                                        onClick = { onAction(ComicReaderAction.ReloadChapter) },
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ReaderErrorCard(
+                        title = "无法打开章节",
+                        message = state.error,
+                        onBack = onBack,
+                        onRetry = { onAction(ComicReaderAction.ReloadChapter) },
+                    )
                 }
                 else -> {
                     ReaderViewport(
@@ -352,35 +301,14 @@ fun ComicReaderScreen(
             )
         }
 
-        // Incognito banner pill when HUD is open or reading starts
-        if (state.isIncognito && state.showHud) {
-            Surface(
-                color = MiuixTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 64.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Hide,
-                        contentDescription = null,
-                        tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "无痕模式：不记录历史与进度",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
-        }
+        ReaderIncognitoPill(
+            visible = state.isIncognito && state.showHud,
+            text = "无痕模式：不记录历史与进度",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 64.dp),
+        )
 
         // Subtle Page Number Indicator when HUD is hidden
         if (!state.showHud && state.preferences.showPageNumber && state.totalPages > 0 && !state.isLoading) {
@@ -405,78 +333,37 @@ fun ComicReaderScreen(
             }
         }
 
-        // Toast pill
-        AnimatedVisibility(
-            visible = toastMessage != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+        ReaderToastPill(
+            message = toastMessage,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(top = 96.dp),
-        ) {
-            Surface(
-                color = Color.Black.copy(alpha = 0.82f),
-                shape = RoundedCornerShape(20.dp),
-            ) {
-                Text(
-                    text = toastMessage.orEmpty(),
-                    color = Color.White,
-                    style = MiuixTheme.textStyles.body2,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
-        }
+        )
 
-        // Top HUD Bar
-        AnimatedVisibility(
+        ReaderTopHudBar(
             visible = state.showHud,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            title = state.mediaTitle,
+            subtitle = state.currentChapter?.title.orEmpty(),
+            isRemoteMedia = state.isRemoteMedia,
+            backdrop = readerBackdrop,
+            blurStyle = blurStyle,
+            hudBarColor = hudBarColor,
+            onBack = onBack,
+            onOpenComments = { onAction(ComicReaderAction.ToggleCommentsDrawer) },
+            onOpenChapters = { onAction(ComicReaderAction.ToggleChapterDrawer) },
+            onOpenSettings = { onAction(ComicReaderAction.ToggleSettingsSheet) },
+            settingsContentDescription = "阅读设置",
             modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            BlurredBar(
-                backdrop = readerBackdrop,
-                style = blurStyle,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    SmallTopAppBar(
-                        title = state.mediaTitle,
-                        color = hudBarColor,
-                        subtitle = state.currentChapter?.title.orEmpty(),
-                        navigationIcon = {
-                            IconButton(onClick = onBack) {
-                                Icon(imageVector = AppIcons.Back, contentDescription = "返回")
-                            }
-                        },
-                        actions = {
-                            if (state.isRemoteMedia) {
-                                IconButton(onClick = { onAction(ComicReaderAction.ToggleCommentsDrawer) }) {
-                                    Icon(imageVector = AppIcons.Messages, contentDescription = "章节评论")
-                                }
-                            }
-                            IconButton(onClick = { onAction(ComicReaderAction.ToggleChapterDrawer) }) {
-                                Icon(imageVector = AppIcons.ListView, contentDescription = "章节目录")
-                            }
-                            IconButton(onClick = { onAction(ComicReaderAction.ToggleSettingsSheet) }) {
-                                Icon(imageVector = AppIcons.Tune, contentDescription = "阅读设置")
-                            }
-                        },
-                    )
-                    HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
-                }
-            }
-        }
+        )
 
-        // Bottom HUD Bar
         AnimatedVisibility(
             visible = state.showHud && state.totalPages > 0,
             enter = fadeIn() + slideInVertically { it },
             exit = fadeOut() + slideOutVertically { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            ReaderBottomHud(
+            ComicBottomHud(
                 state = state,
                 backdrop = readerBackdrop,
                 blurStyle = blurStyle,
@@ -484,67 +371,56 @@ fun ComicReaderScreen(
             )
         }
 
-        // Reader Settings Overlay Sheet
-        AnimatedVisibility(
+        ComicSettingsPanel(
             visible = state.showSettingsSheet,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            ReaderSettingsOverlay(state = state, onAction = onAction)
-        }
+            isWide = isWide,
+            state = state,
+            onAction = onAction,
+        )
 
-        // Chapter Drawer Overlay
-        AnimatedVisibility(
+        ReaderChapterDrawer(
             visible = state.showChapterDrawer,
-            enter = fadeIn() + slideInHorizontally { it },
-            exit = fadeOut() + slideOutHorizontally { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            ReaderChapterDrawer(
-                chapters = state.chapters,
-                currentIndex = state.currentChapterIndex,
-                onSelect = { onAction(ComicReaderAction.SelectChapter(it.id)) },
-                onDismiss = { onAction(ComicReaderAction.ToggleChapterDrawer) },
-            )
-        }
+            chapters = state.chapters,
+            currentIndex = state.currentChapterIndex,
+            onSelect = { onAction(ComicReaderAction.SelectChapter(it.id)) },
+            onDismiss = { onAction(ComicReaderAction.ToggleChapterDrawer) },
+            statusLabel = { ch, isCurrent ->
+                when {
+                    isCurrent -> "当前"
+                    ch.isRead -> "已读"
+                    ch.lastPageRead > 0 -> "P.${ch.lastPageRead + 1}"
+                    else -> "${ch.pageCount}P"
+                }
+            },
+        )
 
-        // In-Reader Chapter Comments Drawer Overlay
-        AnimatedVisibility(
+        ReaderCommentsDrawer(
             visible = state.showCommentsDrawer,
-            enter = fadeIn() + slideInHorizontally { it },
-            exit = fadeOut() + slideOutHorizontally { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            ReaderChapterCommentsDrawer(
-                chapterTitle = state.currentChapter?.title.orEmpty(),
-                comments = state.chapterComments,
-                isLoading = state.isLoadingComments,
-                error = state.commentsError,
-                onRefresh = { onAction(ComicReaderAction.RefreshComments) },
-                onDismiss = { onAction(ComicReaderAction.ToggleCommentsDrawer) },
-            )
-        }
+            title = "章节评论",
+            chapterTitle = state.currentChapter?.title.orEmpty(),
+            comments = state.chapterComments,
+            isLoading = state.isLoadingComments,
+            error = state.commentsError,
+            onRefresh = { onAction(ComicReaderAction.RefreshComments) },
+            onDismiss = { onAction(ComicReaderAction.ToggleCommentsDrawer) },
+        )
 
-        // Page Context / Long-press Menu Overlay
-        state.activePageMenuIndex?.let { targetIndex ->
-            PageActionMenuDialog(
-                pageIndex = targetIndex,
-                doublePageEnabled = state.preferences.doublePageMode,
-                autoCropEnabled = state.preferences.autoCropBorders,
-                onSave = { onAction(ComicReaderAction.SavePage(targetIndex)) },
-                onShare = { onAction(ComicReaderAction.SharePage(targetIndex)) },
-                onToggleDoublePage = {
-                    onAction(ComicReaderAction.UpdateDoublePageMode(!state.preferences.doublePageMode))
-                    onAction(ComicReaderAction.OpenPageMenu(null))
-                },
-                onToggleAutoCrop = {
-                    onAction(ComicReaderAction.UpdateAutoCropBorders(!state.preferences.autoCropBorders))
-                    onAction(ComicReaderAction.OpenPageMenu(null))
-                },
-                onDismiss = { onAction(ComicReaderAction.OpenPageMenu(null)) },
-            )
-        }
+        ComicPageActionDialog(
+            pageIndex = state.activePageMenuIndex,
+            doublePageEnabled = state.preferences.doublePageMode,
+            autoCropEnabled = state.preferences.autoCropBorders,
+            onSave = { onAction(ComicReaderAction.SavePage(it)) },
+            onShare = { onAction(ComicReaderAction.SharePage(it)) },
+            onToggleDoublePage = {
+                onAction(ComicReaderAction.UpdateDoublePageMode(!state.preferences.doublePageMode))
+                onAction(ComicReaderAction.OpenPageMenu(null))
+            },
+            onToggleAutoCrop = {
+                onAction(ComicReaderAction.UpdateAutoCropBorders(!state.preferences.autoCropBorders))
+                onAction(ComicReaderAction.OpenPageMenu(null))
+            },
+            onDismiss = { onAction(ComicReaderAction.OpenPageMenu(null)) },
+        )
     }
 }
 
@@ -951,640 +827,6 @@ private fun ChapterTransitionBanner(
             enabled = enabled,
             colors = if (enabled) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
             modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun ReaderBottomHud(
-    state: ComicReaderState,
-    backdrop: LayerBackdrop?,
-    blurStyle: TopBarBlurStyle,
-    onAction: (ComicReaderAction) -> Unit,
-) {
-    ContinuousGlassBottomBar(
-        backdrop = backdrop,
-        style = blurStyle,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        val hudInk = MiuixTheme.colorScheme.onSurface
-        CompositionLocalProvider(LocalContentColor provides hudInk) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    IconButton(
-                        onClick = { onAction(ComicReaderAction.PrevChapter) },
-                        enabled = state.hasPrevChapter,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.ChevronBackward,
-                            contentDescription = "上一话",
-                            tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
-                        )
-                    }
-
-                    val maxIndex = (state.totalPages - 1).coerceAtLeast(1).toFloat()
-                    val isRtl = state.preferences.readingMode == ReadingMode.RTL
-                    val sliderValue = if (isRtl) {
-                        maxIndex - state.currentPageIndex.toFloat()
-                    } else {
-                        state.currentPageIndex.toFloat()
-                    }
-
-                    var seekValue by remember(state.currentChapter?.id, isRtl, maxIndex) { mutableStateOf<Float?>(null) }
-                    Slider(
-                        value = (seekValue ?: sliderValue).coerceIn(0f, maxIndex),
-                        onValueChange = { seekValue = it },
-                        onValueChangeFinished = {
-                            seekValue?.let { raw ->
-                                val target = if (isRtl) (maxIndex - raw).roundToInt() else raw.roundToInt()
-                                onAction(ComicReaderAction.JumpToPage(target))
-                            }
-                            seekValue = null
-                        },
-                        valueRange = 0f..maxIndex,
-                        enabled = state.totalPages > 1,
-                        modifier = Modifier.weight(1f),
-                    )
-
-                    Text(
-                        text = "${state.currentPageIndex + 1}/${state.totalPages}",
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = hudInk,
-                        modifier = Modifier.widthIn(min = 48.dp),
-                    )
-
-                    IconButton(
-                        onClick = { onAction(ComicReaderAction.NextChapter) },
-                        enabled = state.hasNextChapter,
-                    ) {
-                        Icon(
-                            imageVector = AppIcons.ChevronForward,
-                            contentDescription = "下一话",
-                            tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
-                        )
-                    }
-                }
-
-                // Quick Reading Mode Switcher
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    ReadingMode.entries.forEach { mode ->
-                        val selected = state.preferences.readingMode == mode
-                        ModeChip(
-                            label = if (mode == ReadingMode.RTL) "从右到左" else mode.label,
-                            selected = selected,
-                            onClick = { onAction(ComicReaderAction.UpdateReadingMode(mode)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ReaderSettingsOverlay(
-    state: ComicReaderState,
-    onAction: (ComicReaderAction) -> Unit,
-) {
-    Surface(
-        color = MiuixTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .widthIn(max = 640.dp)
-            .navigationBarsPadding(),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(460.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = "阅读器设置", style = MiuixTheme.textStyles.title4)
-                IconButton(onClick = { onAction(ComicReaderAction.ToggleSettingsSheet) }) {
-                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                }
-            }
-
-            // Scope toggle: Global vs Per-Comic
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "仅对本作生效", style = MiuixTheme.textStyles.body1)
-                    Text(
-                        text = if (state.isPerComicOverride) "当前为独立配置（覆盖全局）" else "当前沿用全局默认配置",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Switch(
-                    checked = state.isPerComicOverride,
-                    onCheckedChange = { onAction(ComicReaderAction.TogglePerComicScope(it)) },
-                )
-            }
-
-            SmallTitle(text = "阅读模式")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReadingMode.entries.forEach { mode ->
-                    ModeChip(
-                        label = mode.label,
-                        selected = state.preferences.readingMode == mode,
-                        onClick = { onAction(ComicReaderAction.UpdateReadingMode(mode)) },
-                    )
-                }
-            }
-
-            // Double page mode & Auto crop borders & Volume keys
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "双页拼排 (自动识别宽跨页单页展示)", style = MiuixTheme.textStyles.body1)
-                    Text(
-                        text = "适用于横屏、平板或桌面端水平翻页模式",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Switch(
-                    checked = state.preferences.doublePageMode,
-                    onCheckedChange = { onAction(ComicReaderAction.UpdateDoublePageMode(it)) },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "自动切白边 (Auto Crop)", style = MiuixTheme.textStyles.body1)
-                    Text(
-                        text = "自动裁除扫描图四周纯白/纯黑留白边距",
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Switch(
-                    checked = state.preferences.autoCropBorders,
-                    onCheckedChange = { onAction(ComicReaderAction.UpdateAutoCropBorders(it)) },
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = "使用硬件音量键翻页", style = MiuixTheme.textStyles.body1)
-                Switch(
-                    checked = state.preferences.volumeKeyPaging,
-                    onCheckedChange = { onAction(ComicReaderAction.UpdateVolumeKeyPaging(it)) },
-                )
-            }
-
-            SmallTitle(text = "自定义暗化遮罩 (${(state.preferences.brightnessDim * 100).roundToInt()}%)")
-            Slider(
-                value = state.preferences.brightnessDim,
-                onValueChange = { onAction(ComicReaderAction.UpdateBrightnessDim(it)) },
-                valueRange = 0f..0.75f,
-            )
-
-            SmallTitle(text = "图片缩放")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReaderScaleType.entries.forEach { scale ->
-                    ModeChip(
-                        label = scale.label,
-                        selected = state.preferences.scaleType == scale,
-                        onClick = { onAction(ComicReaderAction.UpdateScaleType(scale)) },
-                    )
-                }
-            }
-
-            SmallTitle(text = "背景色")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReaderBackground.entries.forEach { bg ->
-                    ModeChip(
-                        label = bg.label,
-                        selected = state.preferences.background == bg,
-                        onClick = { onAction(ComicReaderAction.UpdateBackground(bg)) },
-                    )
-                }
-            }
-
-            SmallTitle(text = "点击热区")
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TapZoneMode.entries.forEach { zone ->
-                    ModeChip(
-                        label = zone.label,
-                        selected = state.preferences.tapZoneMode == zone,
-                        onClick = { onAction(ComicReaderAction.UpdateTapZoneMode(zone)) },
-                    )
-                }
-            }
-
-            if (state.preferences.readingMode == ReadingMode.WEBTOON) {
-                SmallTitle(text = "条漫两侧留白 (${state.preferences.webtoonPaddingDp} dp)")
-                Slider(
-                    value = state.preferences.webtoonPaddingDp.toFloat(),
-                    onValueChange = { onAction(ComicReaderAction.UpdateWebtoonPadding(it.roundToInt())) },
-                    valueRange = 0f..64f,
-                )
-            }
-
-            SmallTitle(text = "前瞻预加载页数 (${state.preferences.preloadPages} 页)")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1, 2, 3, 5).forEach { count ->
-                    ModeChip(
-                        label = "${count}页",
-                        selected = state.preferences.preloadPages == count,
-                        onClick = { onAction(ComicReaderAction.UpdatePreloadPages(count)) },
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = "显示右下角页码角标", style = MiuixTheme.textStyles.body1)
-                Switch(
-                    checked = state.preferences.showPageNumber,
-                    onCheckedChange = { onAction(ComicReaderAction.UpdateShowPageNumber(it)) },
-                )
-            }
-
-            if (state.isPerComicOverride) {
-                TextButton(
-                    text = "重置为全局默认",
-                    onClick = { onAction(ComicReaderAction.ResetPerComicOverride) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-        }
-    }
-}
-
-@Composable
-private fun ReaderChapterDrawer(
-    chapters: List<ChapterRecord>,
-    currentIndex: Int,
-    onSelect: (ChapterRecord) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        color = MiuixTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxHeight()
-            .widthIn(min = 260.dp, max = 340.dp)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text = "章节目录 (${chapters.size})", style = MiuixTheme.textStyles.title4)
-                IconButton(onClick = onDismiss) {
-                    Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                itemsIndexed(chapters, key = { _, ch -> ch.id }) { idx, ch ->
-                    val isCurrent = idx == currentIndex
-                    val bg = if (isCurrent) {
-                        MiuixTheme.colorScheme.primaryContainer
-                    } else {
-                        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(bg)
-                            .clickable { onSelect(ch) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            ch.groupName?.let { group ->
-                                Text(
-                                    text = group,
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Text(
-                                text = ch.title,
-                                style = MiuixTheme.textStyles.body2,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = when {
-                                isCurrent -> "当前"
-                                ch.isRead -> "已读"
-                                ch.lastPageRead > 0 -> "P.${ch.lastPageRead + 1}"
-                                else -> "${ch.pageCount}P"
-                            },
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = if (isCurrent) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReaderChapterCommentsDrawer(
-    chapterTitle: String,
-    comments: List<Comment>,
-    isLoading: Boolean,
-    error: String?,
-    onRefresh: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        color = MiuixTheme.colorScheme.surface,
-        modifier = Modifier
-            .fillMaxHeight()
-            .widthIn(min = 280.dp, max = 380.dp)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = "章节评论 (${comments.size})", style = MiuixTheme.textStyles.title4)
-                    if (chapterTitle.isNotBlank()) {
-                        Text(
-                            text = chapterTitle,
-                            style = MiuixTheme.textStyles.footnote2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Row {
-                    IconButton(onClick = onRefresh) {
-                        Icon(imageVector = AppIcons.Refresh, contentDescription = "刷新评论")
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
-                    }
-                }
-            }
-
-            when {
-                isLoading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        InfiniteProgressIndicator()
-                    }
-                }
-                error != null -> {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(text = error, style = MiuixTheme.textStyles.body2)
-                        TextButton(text = "重试", onClick = onRefresh)
-                    }
-                }
-                comments.isEmpty() -> {
-                    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "本章节暂无评论",
-                            style = MiuixTheme.textStyles.body2,
-                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
-                }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(comments, key = { it.id }) { comment ->
-                            var revealSpoiler by remember(comment.id) { mutableStateOf(false) }
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = comment.author,
-                                            style = MiuixTheme.textStyles.footnote1,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        comment.likeCount?.let { likes ->
-                                            Text(
-                                                text = "赞 $likes",
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                            )
-                                        }
-                                    }
-                                    if (!comment.segments.isNullOrEmpty()) {
-                                        comment.segments.orEmpty().forEach { seg ->
-                                            when (seg) {
-                                                is CommentSegment.Text -> Text(text = seg.text, style = MiuixTheme.textStyles.body2)
-                                                is CommentSegment.Spoiler -> Text(
-                                                    text = if (revealSpoiler) seg.text else "[点击展开剧透内容]",
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = MiuixTheme.colorScheme.primary,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(6.dp))
-                                                        .clickable { revealSpoiler = !revealSpoiler }
-                                                        .padding(vertical = 2.dp),
-                                                )
-                                                is CommentSegment.Link -> Text(
-                                                    text = seg.text.ifBlank { seg.url },
-                                                    style = MiuixTheme.textStyles.footnote1,
-                                                    color = MiuixTheme.colorScheme.primary,
-                                                )
-                                                is CommentSegment.Image -> Text(
-                                                    text = "[图片]",
-                                                    style = MiuixTheme.textStyles.footnote2,
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Text(text = comment.content, style = MiuixTheme.textStyles.body2)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PageActionMenuDialog(
-    pageIndex: Int,
-    doublePageEnabled: Boolean,
-    autoCropEnabled: Boolean,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onToggleDoublePage: () -> Unit,
-    onToggleAutoCrop: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
-            .clickable(onClick = onDismiss)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Card(
-            modifier = Modifier
-                .widthIn(max = 320.dp)
-                .fillMaxWidth()
-                .clickable(enabled = false) {},
-        ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(text = "第 ${pageIndex + 1} 页快捷操作", style = MiuixTheme.textStyles.title4)
-                TextButton(
-                    text = "保存原图到本地",
-                    onClick = onSave,
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = "分享当前页",
-                    onClick = onShare,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = if (doublePageEnabled) "关闭双页拼排" else "开启双页拼排",
-                    onClick = onToggleDoublePage,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = if (autoCropEnabled) "关闭自动切白边" else "开启自动切白边",
-                    onClick = onToggleAutoCrop,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    text = "取消",
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ModeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val bg = if (selected) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    }
-    val fg = if (selected) {
-        MiuixTheme.colorScheme.onPrimary
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = fg,
-            style = MiuixTheme.textStyles.footnote1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
