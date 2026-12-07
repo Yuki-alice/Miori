@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -32,6 +33,12 @@ data class MediaReadingStat(
     val sourceId: String,
     val durationSeconds: Long,
     val lastReadAt: Long,
+)
+
+data class MediaReadingRecordSummary(
+    val totalSeconds: Long = 0L,
+    val activeDays: Int = 0,
+    val lastSessionAt: Long? = null,
 )
 
 data class ReadingPeriodStats(
@@ -74,6 +81,18 @@ class ReadingStatsRepository(
             )
         }
     }
+
+    fun observeMediaReadingRecord(mediaId: String): Flow<MediaReadingRecordSummary> =
+        queries.selectReadingRecordForMedia(mediaId)
+            .asFlow()
+            .mapToOne(ioDispatcher)
+            .map { row ->
+                MediaReadingRecordSummary(
+                    totalSeconds = row.total_seconds ?: 0L,
+                    activeDays = row.active_days.toInt(),
+                    lastSessionAt = row.last_session_at,
+                )
+            }
 
     fun observePeriodStats(startDateKey: String, endDateKey: String): Flow<ReadingPeriodStats> = combine(
         queries.selectDailyTotalsBetween(startDateKey, endDateKey)

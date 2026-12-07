@@ -176,6 +176,7 @@ fun sharedAppModule(
             pluginManager = get(),
             recoveryUseCase = get(),
             cbzExporter = get(),
+            readingStatsRepository = get(),
         )
     }
     viewModel { (mediaId: String, chapterId: String) ->

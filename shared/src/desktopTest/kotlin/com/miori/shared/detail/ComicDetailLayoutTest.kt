@@ -26,7 +26,10 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalComposeUiApi::class)
 class ComicDetailLayoutTest {
     @Test
-    fun narrowReadingButtonRemainsReachableAfterScrollingChapters() = withDetail(width = 360) { scene, reads ->
+    fun narrowReadingButtonRemainsReachableAfterScrollingChapters() = withDetail(
+        width = 360,
+        detail = state.copy(selectedSection = DetailSectionTab.CHAPTERS),
+    ) { scene, reads ->
         assertTrue(scene.coverBounds().bottom < scene.chapterBounds().top)
         assertNotNull(scene.readingButton())
         scene.scrollToChapter()
@@ -151,7 +154,7 @@ class ComicDetailLayoutTest {
 
     private fun ImageComposeScene.readingButton() = nodes().firstOrNull { node ->
         node.boundsInRoot.height > 0 &&
-            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("继续阅读") } == true &&
+            node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == "阅读" } == true &&
             node.config.getOrNull(SemanticsActions.OnClick) != null
     }
 

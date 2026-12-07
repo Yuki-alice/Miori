@@ -2,12 +2,15 @@ package com.miori.shared.detail
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -52,28 +55,185 @@ import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
-internal fun ChapterGroupHeader(count: Int, sortDescending: Boolean) {
-    val shape = if (count == 0) RoundedCornerShape(16.dp) else RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-    Card(modifier = Modifier.fillMaxWidth().clip(shape), cornerRadius = 0.dp, insideMargin = PaddingValues(0.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "章节列表 ($count)",
-                style = MiuixTheme.textStyles.title4,
-                modifier = Modifier.weight(1f),
-            )
-            if (count > 0) {
+internal fun ChapterGroupHeader(
+    count: Int,
+    sortDescending: Boolean,
+    viewMode: ChapterViewMode,
+    onToggleSort: () -> Unit,
+    onToggleViewMode: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "章节 ($count)",
+            style = MiuixTheme.textStyles.title4,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        if (count > 0) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleSort)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = AppIcons.Sort,
+                    contentDescription = null,
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(16.dp),
+                )
                 Text(
                     text = if (sortDescending) "倒序" else "正序",
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
+            IconButton(
+                onClick = onToggleViewMode,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    imageVector = if (viewMode == ChapterViewMode.GRID) AppIcons.ListView else AppIcons.GridView,
+                    contentDescription = if (viewMode == ChapterViewMode.GRID) "切换为列表视图" else "切换为宫格视图",
+                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
-        if (count > 0) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+    }
+}
+
+@Composable
+internal fun ChapterGridRow(
+    chapters: List<ChapterRecord>,
+    columns: Int,
+    downloadsByChapterId: Map<String, ChapterDownloadRecord>,
+    isMultiSelectActive: Boolean,
+    selectedChapterIds: Set<String>,
+    onClickChapter: (ChapterRecord) -> Unit,
+    onLongClickChapter: (ChapterRecord) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        for (slot in 0 until columns) {
+            val chapter = chapters.getOrNull(slot)
+            if (chapter == null) {
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                ChapterGridTile(
+                    chapter = chapter,
+                    download = downloadsByChapterId[chapter.id],
+                    isMultiSelectActive = isMultiSelectActive,
+                    selected = chapter.id in selectedChapterIds,
+                    onClick = { onClickChapter(chapter) },
+                    onLongClick = { onLongClickChapter(chapter) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChapterGridTile(
+    chapter: ChapterRecord,
+    download: ChapterDownloadRecord?,
+    isMultiSelectActive: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val bgColor = when {
+        selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
+        else -> MiuixTheme.colorScheme.surfaceContainer
+    }
+    val borderColor = when {
+        selected -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.outline.copy(alpha = 0.18f)
+    }
+    val textColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (chapter.isRead && !selected) 0.52f else 1f)
+    val status = download?.status
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(width = if (selected) 1.2.dp else 0.5.dp, color = borderColor, shape = shape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = "多选章节",
+            )
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text = chapter.title,
+            style = MiuixTheme.textStyles.footnote1,
+            fontWeight = FontWeight.Medium,
+            color = textColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(end = if (status != null || isMultiSelectActive) 14.dp else 0.dp),
+        )
+        when {
+            isMultiSelectActive && selected -> {
+                Icon(
+                    imageVector = AppIcons.Ok,
+                    contentDescription = "已选中",
+                    tint = MiuixTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(13.dp),
+                )
+            }
+            status == DownloadStatus.DOWNLOADING -> {
+                val progress = download.totalPages.takeIf { it > 0 }?.let {
+                    (download.downloadedPages.toFloat() / it).coerceIn(0f, 1f)
+                }
+                CircularProgressIndicator(
+                    progress = progress,
+                    size = 12.dp,
+                    strokeWidth = 1.6.dp,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                )
+            }
+            status == DownloadStatus.COMPLETED -> {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.primary),
+                )
+            }
+            status == DownloadStatus.FAILED -> {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(MiuixTheme.colorScheme.error),
+                )
+            }
+        }
     }
 }
 
@@ -86,21 +246,25 @@ internal fun ChapterListItem(
     isRemote: Boolean,
     isMultiSelectActive: Boolean,
     selected: Boolean,
+    firstInGroup: Boolean,
     lastInGroup: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onAction: (ComicDetailAction) -> Unit,
 ) {
-    val modifier = Modifier.fillMaxWidth().then(
-        if (lastInGroup) Modifier.clip(RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)) else Modifier,
-    )
-    val textColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (chapter.isRead && !selected) 0.64f else 1f)
+    val shape = when {
+        firstInGroup && lastInGroup -> RoundedCornerShape(16.dp)
+        firstInGroup -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        lastInGroup -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+        else -> RoundedCornerShape(0.dp)
+    }
+    val textColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (chapter.isRead && !selected) 0.56f else 1f)
 
-    Card(modifier = modifier, cornerRadius = 0.dp, insideMargin = PaddingValues(0.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().clip(shape), cornerRadius = 0.dp, insideMargin = PaddingValues(0.dp)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
+                .heightIn(min = 60.dp)
                 .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "多选章节")
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
@@ -148,12 +312,12 @@ private fun chapterMetadata(chapter: ChapterRecord, mediaType: MediaType, cached
         ChapterStorageType.REMOTE -> {
             append(
                 when {
-                    mediaType == MediaType.NOVEL -> "小说章节"
+                    mediaType == MediaType.NOVEL -> "在线小说"
                     chapter.pageCount > 0 -> "${chapter.pageCount} 页"
                     else -> "在线章节"
                 },
             )
-            append(if (cached) " · 已缓存" else " · 在线")
+            append(if (cached) " · 已缓存" else " · 未缓存")
         }
     }
     if (chapter.isRead) {
@@ -174,8 +338,8 @@ private fun ChapterActionMenu(
     var showMenu by remember(chapter.id) { mutableStateOf(false) }
     val status = download?.status
     val icon = when (status) {
-        DownloadStatus.QUEUED -> AppIcons.Recent
-        DownloadStatus.PAUSED -> AppIcons.Play
+        DownloadStatus.QUEUED -> AppIcons.Waiting
+        DownloadStatus.PAUSED -> AppIcons.Pause
         DownloadStatus.COMPLETED -> AppIcons.Ok
         DownloadStatus.FAILED -> AppIcons.Refresh
         else -> if (isRemote) AppIcons.Download else AppIcons.More

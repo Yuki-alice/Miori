@@ -721,6 +721,14 @@ selectTotalReadingSecondsAllTime:
 SELECT COALESCE(SUM(duration_seconds), 0) AS total_seconds
 FROM reading_session;
 
+selectReadingRecordForMedia:
+SELECT
+    COALESCE(SUM(duration_seconds), 0) AS total_seconds,
+    COUNT(DISTINCT date_key) AS active_days,
+    MAX(updated_at) AS last_session_at
+FROM reading_session
+WHERE media_id = :media_id;
+
 selectLibraryOverviewRows:
 SELECT
     m.id,

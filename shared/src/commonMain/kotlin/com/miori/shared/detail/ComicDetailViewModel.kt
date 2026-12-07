@@ -10,6 +10,8 @@ import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
+import com.miori.core.database.repository.MediaReadingRecordSummary
+import com.miori.core.database.repository.ReadingStatsRepository
 import com.miori.core.model.PluginException
 import com.miori.core.model.SourceFailure
 import com.miori.core.model.toSourceFailure
@@ -43,8 +45,14 @@ import kotlinx.serialization.json.JsonElement
 import okio.Path.Companion.toPath
 
 enum class DetailSectionTab(val title: String) {
-    CHAPTERS("章节列表"),
-    COMMENTS("评论区"),
+    INTRO("介绍"),
+    CHAPTERS("章节"),
+    COMMENTS("评论"),
+}
+
+enum class ChapterViewMode {
+    GRID,
+    LIST,
 }
 
 @Immutable
@@ -55,14 +63,17 @@ data class ComicDetailUiState(
     val selectedGroup: String? = null,
     val visibleChapters: List<ChapterRecord> = emptyList(),
     val sortDescending: Boolean = false,
+    val chapterViewMode: ChapterViewMode = ChapterViewMode.LIST,
     val resumeChapter: ChapterRecord? = null,
     val categories: List<CategoryRecord> = emptyList(),
     val assignedCategoryIds: Set<String> = emptySet(),
     val showCategoryDialog: Boolean = false,
+    val showReadingRecordDialog: Boolean = false,
+    val readingRecord: MediaReadingRecordSummary = MediaReadingRecordSummary(),
     val downloadsByChapterId: Map<String, ChapterDownloadRecord> = emptyMap(),
     val selectedChapterIds: Set<String> = emptySet(),
     val isSelectingChapters: Boolean = false,
-    val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
+    val selectedSection: DetailSectionTab = DetailSectionTab.INTRO,
     val recommendations: List<MediaItem> = emptyList(),
     val comments: List<Comment> = emptyList(),
     val commentsPage: Int = 1,
@@ -83,6 +94,7 @@ data class ComicDetailUiState(
 sealed interface ComicDetailAction {
     data class SelectGroup(val group: String) : ComicDetailAction
     data object ToggleSortOrder : ComicDetailAction
+    data object ToggleChapterViewMode : ComicDetailAction
     data class ToggleChapterRead(val chapter: ChapterRecord) : ComicDetailAction
     data object StartChapterSelection : ComicDetailAction
     data class ToggleChapterSelection(val chapterId: String) : ComicDetailAction
@@ -96,10 +108,13 @@ sealed interface ComicDetailAction {
     data object RefreshRemoteDetail : ComicDetailAction
     data object ToggleInLibrary : ComicDetailAction
     data class SetCategoryDialogVisible(val visible: Boolean) : ComicDetailAction
+    data class SetReadingRecordDialogVisible(val visible: Boolean) : ComicDetailAction
     data class ToggleCategoryAssignment(val categoryId: String) : ComicDetailAction
     data class CreateAndAssignCategory(val name: String) : ComicDetailAction
     data class DownloadChapter(val chapterId: String) : ComicDetailAction
     data object DownloadAllUnread : ComicDetailAction
+    data class DownloadNextUnread(val count: Int = 5) : ComicDetailAction
+    data object DownloadAllChapters : ComicDetailAction
     data class CancelChapterDownload(val chapterId: String) : ComicDetailAction
     data class DeleteChapterDownload(val chapterId: String) : ComicDetailAction
     data class ClickTag(val namespace: String, val tag: String) : ComicDetailAction
@@ -132,6 +147,7 @@ class ComicDetailViewModel(
     private val pluginManager: PluginManager,
     private val recoveryUseCase: ExecutePluginWithRecoveryUseCase,
     private val cbzExporter: ChapterCbzExporter? = null,
+    private val readingStatsRepository: ReadingStatsRepository? = null,
 ) : ViewModel() {
 
     private val resolvedMediaId = MutableStateFlow(initialMediaId)
@@ -168,6 +184,14 @@ class ComicDetailViewModel(
         }
     }
 
+    private val readingRecordFlow = resolvedMediaId.flatMapLatest { id ->
+        if (id == null || readingStatsRepository == null) {
+            flowOf(MediaReadingRecordSummary())
+        } else {
+            readingStatsRepository.observeMediaReadingRecord(id)
+        }
+    }
+
     private val dbSnapshotFlow = combine(
         mediaFlow,
         chaptersFlow,
@@ -187,8 +211,9 @@ class ComicDetailViewModel(
 
     val state: StateFlow<ComicDetailUiState> = combine(
         dbSnapshotFlow,
+        readingRecordFlow,
         control,
-    ) { dbSnap, ctrl ->
+    ) { dbSnap, readingRecord, ctrl ->
         val chapters = dbSnap.chapters
         val groups = chapters.map { it.groupName ?: "正篇" }.distinct()
         val activeGroup = ctrl.selectedGroup?.takeIf { it in groups } ?: groups.firstOrNull()
@@ -202,6 +227,8 @@ class ComicDetailViewModel(
             ?: chapters.firstOrNull { !it.isRead }
             ?: chapters.firstOrNull()
         val chapterIdSet = chapters.map { it.id }.toSet()
+        val effectiveViewMode = ctrl.chapterViewModeOverride
+            ?: if (dbSnap.media?.mediaType == MediaType.COMIC) ChapterViewMode.GRID else ChapterViewMode.LIST
 
         ComicDetailUiState(
             media = dbSnap.media,
@@ -210,10 +237,13 @@ class ComicDetailViewModel(
             selectedGroup = activeGroup,
             visibleChapters = displayed,
             sortDescending = ctrl.sortDescending,
+            chapterViewMode = effectiveViewMode,
             resumeChapter = resumeTarget,
             categories = dbSnap.categories,
             assignedCategoryIds = dbSnap.assignedCategoryIds,
             showCategoryDialog = ctrl.showCategoryDialog,
+            showReadingRecordDialog = ctrl.showReadingRecordDialog,
+            readingRecord = readingRecord,
             downloadsByChapterId = dbSnap.downloadsByChapterId,
             selectedChapterIds = ctrl.selectedChapterIds.intersect(chapterIdSet),
             isSelectingChapters = ctrl.isSelectingChapters,
@@ -287,6 +317,11 @@ class ComicDetailViewModel(
             }
             ComicDetailAction.ToggleSortOrder -> {
                 control.update { it.copy(sortDescending = !it.sortDescending) }
+            }
+            ComicDetailAction.ToggleChapterViewMode -> {
+                val currentMode = state.value.chapterViewMode
+                val nextMode = if (currentMode == ChapterViewMode.GRID) ChapterViewMode.LIST else ChapterViewMode.GRID
+                control.update { it.copy(chapterViewModeOverride = nextMode) }
             }
             is ComicDetailAction.ToggleChapterRead -> {
                 viewModelScope.launch {
@@ -380,12 +415,22 @@ class ComicDetailViewModel(
             is ComicDetailAction.SetCategoryDialogVisible -> {
                 control.update { it.copy(showCategoryDialog = action.visible) }
             }
+            is ComicDetailAction.SetReadingRecordDialogVisible -> {
+                control.update { it.copy(showReadingRecordDialog = action.visible) }
+            }
             is ComicDetailAction.ToggleCategoryAssignment -> {
                 val m = state.value.media ?: return
+                val adding = action.categoryId !in state.value.assignedCategoryIds
                 val nextSet = state.value.assignedCategoryIds.toMutableSet().apply {
                     if (!add(action.categoryId)) remove(action.categoryId)
                 }
-                viewModelScope.launch { libraryRepository.setMediaCategories(m.id, nextSet) }
+                viewModelScope.launch {
+                    libraryRepository.setMediaCategories(m.id, nextSet)
+                    if (adding && !m.inLibrary) {
+                        libraryRepository.setInLibrary(m.id, true)
+                        _effects.trySend(ComicDetailEffect.ShowMessage("已加入书架并添加到分类"))
+                    }
+                }
             }
             is ComicDetailAction.CreateAndAssignCategory -> {
                 val m = state.value.media ?: return
@@ -394,6 +439,10 @@ class ComicDetailViewModel(
                     if (created != null) {
                         val nextSet = state.value.assignedCategoryIds + created.id
                         libraryRepository.setMediaCategories(m.id, nextSet)
+                        if (!m.inLibrary) {
+                            libraryRepository.setInLibrary(m.id, true)
+                            _effects.trySend(ComicDetailEffect.ShowMessage("已加入书架并添加到分类"))
+                        }
                     }
                 }
             }
@@ -406,6 +455,7 @@ class ComicDetailViewModel(
             }
             ComicDetailAction.DownloadAllUnread -> {
                 val m = state.value.media ?: return
+                if (m.sourceId == "local") return
                 val unreadIds = state.value.allChapters.filter { !it.isRead }.map { it.id }
                 if (unreadIds.isEmpty()) {
                     _effects.trySend(ComicDetailEffect.ShowMessage("没有未读章节需要缓存"))
@@ -414,6 +464,41 @@ class ComicDetailViewModel(
                 viewModelScope.launch {
                     downloadManager.enqueueChapters(m.id, unreadIds)
                     _effects.trySend(ComicDetailEffect.ShowMessage("已将 ${unreadIds.size} 个未读章节加入下载队列"))
+                }
+            }
+            is ComicDetailAction.DownloadNextUnread -> {
+                val m = state.value.media ?: return
+                if (m.sourceId == "local") return
+                val downloads = state.value.downloadsByChapterId
+                val nextIds = state.value.allChapters
+                    .sortedBy { it.sortIndex }
+                    .filter { !it.isRead && downloads[it.id]?.status != DownloadStatus.COMPLETED }
+                    .take(action.count.coerceAtLeast(1))
+                    .map { it.id }
+                if (nextIds.isEmpty()) {
+                    _effects.trySend(ComicDetailEffect.ShowMessage("没有可下载的后续未读章节"))
+                    return
+                }
+                viewModelScope.launch {
+                    downloadManager.enqueueChapters(m.id, nextIds)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已将后续 ${nextIds.size} 章加入下载队列"))
+                }
+            }
+            ComicDetailAction.DownloadAllChapters -> {
+                val m = state.value.media ?: return
+                if (m.sourceId == "local") return
+                val downloads = state.value.downloadsByChapterId
+                val pendingIds = state.value.allChapters
+                    .sortedBy { it.sortIndex }
+                    .filter { downloads[it.id]?.status != DownloadStatus.COMPLETED }
+                    .map { it.id }
+                if (pendingIds.isEmpty()) {
+                    _effects.trySend(ComicDetailEffect.ShowMessage("所有章节已完成缓存"))
+                    return
+                }
+                viewModelScope.launch {
+                    downloadManager.enqueueChapters(m.id, pendingIds)
+                    _effects.trySend(ComicDetailEffect.ShowMessage("已将全部 ${pendingIds.size} 章加入下载队列"))
                 }
             }
             is ComicDetailAction.CancelChapterDownload -> {
@@ -618,10 +703,12 @@ class ComicDetailViewModel(
     private data class DetailControlState(
         val selectedGroup: String? = null,
         val sortDescending: Boolean = false,
+        val chapterViewModeOverride: ChapterViewMode? = null,
         val showCategoryDialog: Boolean = false,
+        val showReadingRecordDialog: Boolean = false,
         val selectedChapterIds: Set<String> = emptySet(),
         val isSelectingChapters: Boolean = false,
-        val selectedSection: DetailSectionTab = DetailSectionTab.CHAPTERS,
+        val selectedSection: DetailSectionTab = DetailSectionTab.INTRO,
         val recommendations: List<MediaItem> = emptyList(),
         val comments: List<Comment> = emptyList(),
         val commentsPage: Int = 1,
