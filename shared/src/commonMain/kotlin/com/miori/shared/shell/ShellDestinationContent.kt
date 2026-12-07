@@ -325,10 +325,10 @@ internal fun ShellDestinationContent(
             ShellSubPage("应用设置", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 SettingsScreen(
                     appSettings = shellState.appSettings,
-                    roots = libraryState.roots,
                     globalPrefs = shellState.globalReaderPrefs,
                     globalNovelPrefs = shellState.globalNovelPrefs,
                     downloadCacheSummary = shellState.downloadCacheSummary,
+                    platformName = shellState.platformName,
                     contentPadding = pagePadding,
                     onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
                     onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
@@ -336,20 +336,12 @@ internal fun ShellDestinationContent(
                     onUpdateAutoDownload = { enabled, wifiOnly ->
                         onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
                     },
-                    onToggleAutoDeleteReadCache = { enabled ->
-                        onShellAction(AppShellAction.SetAutoDeleteReadCache(enabled))
-                    },
-                    onSelectCacheLimitMb = { limitMb ->
-                        onShellAction(AppShellAction.SetCacheLimitMb(limitMb))
-                    },
-                    onDeleteRoot = { rootId -> onLibraryAction(LibraryAction.DeleteRoot(rootId)) },
                     onUpdateGlobalPrefs = { prefs ->
                         onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
                     },
                     onUpdateGlobalNovelPrefs = { prefs ->
                         onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
                     },
-                    onClearDownloadCache = { onShellAction(AppShellAction.ClearDownloadCache) },
                     onSelectAccentPalette = { palette ->
                         onShellAction(AppShellAction.SetAccentPalette(palette))
                     },
@@ -362,6 +354,7 @@ internal fun ShellDestinationContent(
                     onSelectBottomNavLabelMode = { mode ->
                         onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
                     },
+                    onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
                     scrollBehavior = scrollBehavior,
                 )
             }

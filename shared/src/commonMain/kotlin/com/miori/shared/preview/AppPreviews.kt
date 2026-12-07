@@ -198,7 +198,6 @@ private fun PreviewSettings(mode: AppThemeMode, contentPadding: PaddingValues) {
             showNsfw = false,
             autoDownloadOnUpdate = true,
         ),
-        roots = emptyList(),
         globalPrefs = ReaderPreferences(),
         globalNovelPrefs = NovelPreferences(),
         downloadCacheSummary = DownloadCacheSummary(completedChapters = 6, totalSizeBytes = 128L * 1024L * 1024L),
@@ -207,11 +206,7 @@ private fun PreviewSettings(mode: AppThemeMode, contentPadding: PaddingValues) {
         onToggleIncognito = {},
         onToggleShowNsfw = {},
         onUpdateAutoDownload = { _, _ -> },
-        onToggleAutoDeleteReadCache = {},
-        onSelectCacheLimitMb = {},
-        onDeleteRoot = {},
         onUpdateGlobalPrefs = {},
-        onClearDownloadCache = {},
     )
 }
 
