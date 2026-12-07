@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,14 +20,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +47,7 @@ import com.miori.core.database.repository.ExploreChannelSubscription
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.database.repository.TopBarBlurStyle
+import com.miori.core.model.SourceFailure
 import com.miori.core.model.MediaItem
 import com.miori.core.model.PluginCapability
 import com.miori.core.network.ManagedNetworkClient
@@ -62,6 +67,7 @@ import com.miori.feature.browse.filter.FilterSheetOverlay
 import com.miori.feature.browse.plugin.PluginAuthDialog
 import com.miori.feature.browse.plugin.PluginSettingsDialog
 import com.miori.plugin.engine.PluginManager
+import kotlinx.coroutines.flow.first
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -69,7 +75,6 @@ import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -102,6 +107,55 @@ fun SourceBrowseScreen(
     onSwitchSource: (String) -> Unit = {},
     onToggleSubscribeCurrentChannel: ((ExploreChannelSubscription) -> Unit)? = null,
 ) {
+    SourceBrowseContent(
+        state = state,
+        onAction = onAction,
+        onBack = onBack,
+        onOpenDetail = onOpenDetail,
+        availableSources = availableSources,
+        isCurrentChannelSubscribed = isCurrentChannelSubscribed,
+        blurStyle = blurStyle,
+        onSwitchSource = onSwitchSource,
+        onToggleSubscribeCurrentChannel = onToggleSubscribeCurrentChannel,
+    ) { sourceTitle ->
+        if (state.showSettingsDialog) {
+            PluginSettingsDialog(
+                pluginId = state.sourceId,
+                pluginName = sourceTitle,
+                pluginManager = pluginManager,
+                pluginRepository = pluginRepository,
+                onDismiss = { onAction(SourceBrowseAction.SetSettingsDialog(false)) },
+            )
+        }
+
+        if (state.showAuthDialog) {
+            PluginAuthDialog(
+                pluginId = state.sourceId,
+                pluginName = sourceTitle,
+                pluginManager = pluginManager,
+                networkClient = networkClient,
+                webViewBroker = webViewBroker,
+                onAuthChanged = { onAction(SourceBrowseAction.AuthStateUpdated(it)) },
+                onSignedIn = { onAction(SourceBrowseAction.SignedIn) },
+                onDismiss = { onAction(SourceBrowseAction.SetAuthDialog(false)) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SourceBrowseContent(
+    state: SourceBrowseUiState,
+    onAction: (SourceBrowseAction) -> Unit,
+    onBack: () -> Unit,
+    onOpenDetail: (MediaItem) -> Unit,
+    availableSources: List<InstalledPluginRecord> = emptyList(),
+    isCurrentChannelSubscribed: Boolean = false,
+    blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
+    onSwitchSource: (String) -> Unit = {},
+    onToggleSubscribeCurrentChannel: ((ExploreChannelSubscription) -> Unit)? = null,
+    pluginDialogs: @Composable (sourceTitle: String) -> Unit = {},
+) {
     val activeFilterDefs = when (val ch = state.selectedChannel) {
         is DiscoveryChannel.Feed -> ch.feed.filters.ifEmpty { state.filterDefs }
         else -> state.filterDefs
@@ -110,6 +164,18 @@ fun SourceBrowseScreen(
     var searchExpanded by remember(state.sourceId) { mutableStateOf(state.searchQuery.isNotBlank()) }
     var showSourceSwitcher by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    val gridState = key(state.sourceId, state.selectedChannel) { rememberLazyGridState() }
+    val dispatch by rememberUpdatedState(onAction)
+    val paginationKey = "pagination:${state.page}:${state.items.size}"
+    val autoLoadNextPage = state.canAutoLoadNextPage
+    LaunchedEffect(gridState, paginationKey, autoLoadNextPage) {
+        if (autoLoadNextPage) {
+            snapshotFlow {
+                gridState.layoutInfo.visibleItemsInfo.any { it.key == paginationKey }
+            }.first { it }
+            dispatch(SourceBrowseAction.LoadNextPage)
+        }
+    }
 
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topBarState)
@@ -251,6 +317,7 @@ fun SourceBrowseScreen(
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(columns),
+                        state = gridState,
                         modifier = Modifier
                             .fillMaxSize()
                             .appVerticalScroll(scrollBehavior),
@@ -290,7 +357,8 @@ fun SourceBrowseScreen(
                                     AppErrorState(
                                         title = "请求图源失败",
                                         message = state.error,
-                                        onRetry = { onAction(SourceBrowseAction.Refresh) },
+                                        retryLabel = recoveryLabel(state.failure),
+                                        onRetry = { onAction(recoveryAction(state.failure, SourceBrowseAction.Refresh)) },
                                     )
                                 }
                             }
@@ -330,16 +398,35 @@ fun SourceBrowseScreen(
                                     )
                                 }
 
-                                if (state.hasNext || state.isLoadingMore) {
-                                    item(span = { GridItemSpan(maxLineSpan) }, key = "load-more") {
+                                state.error?.let { error ->
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = "refresh-error") {
+                                        AppErrorState(
+                                            title = "刷新列表失败",
+                                            message = error,
+                                            retryLabel = recoveryLabel(state.failure),
+                                            onRetry = { onAction(recoveryAction(state.failure, SourceBrowseAction.Refresh)) },
+                                        )
+                                    }
+                                }
+
+                                if (state.canLoadNextPage || state.isLoadingMore) {
+                                    item(span = { GridItemSpan(maxLineSpan) }, key = paginationKey) {
+                                        val nextPageError = state.nextPageError
                                         Box(
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            if (state.isLoadingMore) {
-                                                InfiniteProgressIndicator()
-                                            } else {
-                                                TextButton(
+                                            when {
+                                                state.isLoadingMore -> InfiniteProgressIndicator()
+                                                nextPageError != null -> AppErrorState(
+                                                    title = "加载下一页失败",
+                                                    message = nextPageError,
+                                                    retryLabel = recoveryLabel(state.nextPageFailure),
+                                                    onRetry = {
+                                                        onAction(recoveryAction(state.nextPageFailure, SourceBrowseAction.LoadNextPage))
+                                                    },
+                                                )
+                                                else -> TextButton(
                                                     text = "加载下一页 (第 ${state.page + 1} 页)",
                                                     onClick = { onAction(SourceBrowseAction.LoadNextPage) },
                                                     colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -409,27 +496,7 @@ fun SourceBrowseScreen(
             )
         }
 
-        if (state.showSettingsDialog) {
-            PluginSettingsDialog(
-                pluginId = state.sourceId,
-                pluginName = sourceTitle,
-                pluginManager = pluginManager,
-                pluginRepository = pluginRepository,
-                onDismiss = { onAction(SourceBrowseAction.SetSettingsDialog(false)) },
-            )
-        }
-
-        if (state.showAuthDialog) {
-            PluginAuthDialog(
-                pluginId = state.sourceId,
-                pluginName = sourceTitle,
-                pluginManager = pluginManager,
-                networkClient = networkClient,
-                webViewBroker = webViewBroker,
-                onAuthChanged = { onAction(SourceBrowseAction.AuthStateUpdated(it)) },
-                onDismiss = { onAction(SourceBrowseAction.SetAuthDialog(false)) },
-            )
-        }
+        pluginDialogs(sourceTitle)
     }
 }
 
@@ -599,3 +666,10 @@ private fun SourceMoreMenuModal(
         }
     }
 }
+
+
+private fun recoveryLabel(failure: SourceFailure?): String =
+    if (failure == SourceFailure.SIGN_IN_REQUIRED) "重新登录" else "重试"
+
+private fun recoveryAction(failure: SourceFailure?, retry: SourceBrowseAction): SourceBrowseAction =
+    if (failure == SourceFailure.SIGN_IN_REQUIRED) SourceBrowseAction.SetAuthDialog(true) else retry

@@ -3,6 +3,10 @@ package com.miori.feature.browse.source
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.miori.core.model.PluginException
+import com.miori.core.model.SourceFailure
+import com.miori.core.model.toSourceFailure
+import com.miori.core.ui.components.message
 import com.miori.core.model.AuthState
 import com.miori.core.model.FeedDef
 import com.miori.core.model.FilterDef
@@ -14,6 +18,7 @@ import com.miori.core.model.PluginManifest
 import com.miori.feature.browse.filter.FilterStateReducer
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,9 +68,19 @@ data class SourceBrowseUiState(
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val error: String? = null,
+    val nextPageError: String? = null,
+    val failure: SourceFailure? = null,
+    val nextPageFailure: SourceFailure? = null,
+    val isAutoPagingPaused: Boolean = false,
 ) {
     val activeFilterCount: Int
         get() = FilterStateReducer.activeFilterCount(filterDefs, appliedFilters)
+
+    internal val canLoadNextPage: Boolean
+        get() = hasNext && items.isNotEmpty() && !isLoading && !isLoadingMore && error == null
+
+    internal val canAutoLoadNextPage: Boolean
+        get() = canLoadNextPage && nextPageError == null && !isAutoPagingPaused
 }
 
 sealed interface SourceBrowseAction {
@@ -83,6 +98,7 @@ sealed interface SourceBrowseAction {
     data class SetSettingsDialog(val visible: Boolean) : SourceBrowseAction
     data class SetAuthDialog(val visible: Boolean) : SourceBrowseAction
     data class AuthStateUpdated(val authState: AuthState?) : SourceBrowseAction
+    data object SignedIn : SourceBrowseAction
 }
 
 class SourceBrowseViewModel(
@@ -103,6 +119,7 @@ class SourceBrowseViewModel(
     val state: StateFlow<SourceBrowseUiState> = _state.asStateFlow()
 
     private var requestGeneration = 0L
+    private var pagingQuery = initialQuery.orEmpty().trim()
 
     init {
         initializeSource()
@@ -110,7 +127,7 @@ class SourceBrowseViewModel(
 
     private fun initializeSource() {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true, error = null) }
+            _state.update { it.copy(isLoading = true, error = null, failure = null) }
             runCatching {
                 recoveryUseCase {
                     val session = pluginManager.getSession(sourceId)
@@ -161,8 +178,9 @@ class SourceBrowseViewModel(
                 }
                 loadPage(reset = true)
             }.onFailure { err ->
+                if (err is CancellationException) throw err
                 _state.update {
-                    it.copy(isLoading = false, error = err.message ?: "初始化图源失败")
+                    it.copy(isLoading = false, error = failureMessage(err), failure = err.toSourceFailure())
                 }
             }
         }
@@ -230,10 +248,9 @@ class SourceBrowseViewModel(
                 }
                 loadPage(reset = true)
             }
-            SourceBrowseAction.Refresh -> loadPage(reset = true)
+            SourceBrowseAction.Refresh -> retrySource()
             SourceBrowseAction.LoadNextPage -> {
-                val s = _state.value
-                if (!s.isLoading && !s.isLoadingMore && s.hasNext) {
+                if (_state.value.canLoadNextPage) {
                     loadPage(reset = false)
                 }
             }
@@ -246,29 +263,46 @@ class SourceBrowseViewModel(
             is SourceBrowseAction.AuthStateUpdated -> {
                 _state.update { it.copy(authState = action.authState) }
             }
+            SourceBrowseAction.SignedIn -> {
+                val retryNextPage = _state.value.nextPageFailure == SourceFailure.SIGN_IN_REQUIRED
+                _state.update { it.copy(showAuthDialog = false) }
+                if (retryNextPage) loadPage(reset = false) else retrySource()
+            }
         }
     }
+
+    private fun retrySource() {
+        if (_state.value.manifest == null) initializeSource() else loadPage(reset = true)
+    }
+
+    private fun failureMessage(error: Throwable): String =
+        error.toSourceFailure().message((error as? PluginException)?.retryAfterMs)
 
     private fun loadPage(reset: Boolean) {
         val snapshot = _state.value
         val targetPage = if (reset) 1 else snapshot.page + 1
         val targetCursor = if (reset) null else snapshot.nextCursor
+        if (reset) pagingQuery = snapshot.searchQuery.trim()
+        val query = pagingQuery
         val gen = ++requestGeneration
 
-        viewModelScope.launch {
-            _state.update {
-                if (reset) {
-                    it.copy(isLoading = true, isLoadingMore = false, error = null)
-                } else {
-                    it.copy(isLoadingMore = true, error = null)
-                }
+        _state.update {
+            if (reset) {
+                it.copy(
+                    isLoading = true, isLoadingMore = false, error = null, nextPageError = null,
+                    failure = null, nextPageFailure = null, isAutoPagingPaused = false,
+                )
+            } else {
+                it.copy(isLoadingMore = true, nextPageError = null, nextPageFailure = null)
             }
+        }
 
+        viewModelScope.launch {
             val res = runCatching {
                 recoveryUseCase {
                     val session = pluginManager.getSession(sourceId)
                     val req = PageRequest(page = targetPage, cursor = targetCursor)
-                    fetchByChannel(session, snapshot.selectedChannel, snapshot.searchQuery, snapshot.appliedFilters, req)
+                    fetchByChannel(session, snapshot.selectedChannel, query, snapshot.appliedFilters, req)
                 }
             }
 
@@ -281,6 +315,8 @@ class SourceBrowseViewModel(
                     } else {
                         (current.items + paged.items).distinctBy { "${it.mediaType}:${it.id}" }
                     }
+                    val addedItems = combined.size > current.items.size
+                    val repeatedCursor = targetCursor != null && paged.nextCursor == targetCursor
                     current.copy(
                         items = combined,
                         page = targetPage,
@@ -289,15 +325,20 @@ class SourceBrowseViewModel(
                         isLoading = false,
                         isLoadingMore = false,
                         error = null,
+                        nextPageError = null,
+                        failure = null,
+                        nextPageFailure = null,
+                        isAutoPagingPaused = !reset && (!addedItems || repeatedCursor),
                     )
                 }
             }.onFailure { err ->
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        isLoadingMore = false,
-                        error = err.message ?: "加载列表失败",
-                    )
+                if (err is CancellationException) throw err
+                _state.update { current ->
+                    if (reset) {
+                        current.copy(isLoading = false, error = failureMessage(err), failure = err.toSourceFailure())
+                    } else {
+                        current.copy(isLoadingMore = false, nextPageError = failureMessage(err), nextPageFailure = err.toSourceFailure())
+                    }
                 }
             }
         }

@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.miori.core.model.PluginException
+import com.miori.core.model.toSourceFailure
+import com.miori.core.ui.components.message
 import com.miori.core.model.AuthScheme
 import com.miori.core.model.AuthState
 import com.miori.core.network.ManagedNetworkClient
@@ -57,6 +60,7 @@ fun PluginAuthDialog(
     webViewBroker: WebViewBroker,
     onAuthChanged: (AuthState?) -> Unit = {},
     onDismiss: () -> Unit,
+    onSignedIn: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var schemes by remember { mutableStateOf<List<AuthScheme>>(emptyList()) }
@@ -82,7 +86,7 @@ fun PluginAuthDialog(
             onAuthChanged(st)
             isLoading = false
         }.onFailure { err ->
-            statusMessage = err.message ?: "读取账号配置失败"
+            statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "读取账号配置失败"
             isLoading = false
         }
     }
@@ -182,7 +186,7 @@ fun PluginAuthDialog(
                                                     onAuthChanged(updated)
                                                     statusMessage = "已退出登录"
                                                 }.onFailure { err ->
-                                                    statusMessage = err.message ?: "退出失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "退出失败"
                                                 }
                                                 isSubmitting = false
                                             }
@@ -235,13 +239,14 @@ fun PluginAuthDialog(
                                                 }.onSuccess { updated ->
                                                     authState = updated
                                                     onAuthChanged(updated)
+                                                    if (updated.loggedIn) onSignedIn()
                                                     statusMessage = if (updated.loggedIn) {
                                                         "登录成功：${updated.displayName ?: username}"
                                                     } else {
                                                         "未能完成登录，请检查凭据"
                                                     }
                                                 }.onFailure { err ->
-                                                    statusMessage = err.message ?: "登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "登录失败"
                                                 }
                                                 isSubmitting = false
                                             }
@@ -284,9 +289,10 @@ fun PluginAuthDialog(
                                                 }.onSuccess { updated ->
                                                     authState = updated
                                                     onAuthChanged(updated)
+                                                    if (updated.loggedIn) onSignedIn()
                                                     statusMessage = "凭据已保存"
                                                 }.onFailure { err ->
-                                                    statusMessage = err.message ?: "保存失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "保存失败"
                                                 }
                                                 isSubmitting = false
                                             }
@@ -324,9 +330,10 @@ fun PluginAuthDialog(
                                                 }.onSuccess { updated ->
                                                     authState = updated
                                                     onAuthChanged(updated)
+                                                    if (updated.loggedIn) onSignedIn()
                                                     statusMessage = "已同步 WebView Cookie"
                                                 }.onFailure { err ->
-                                                    statusMessage = err.message ?: "WebView 登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "WebView 登录失败"
                                                 }
                                                 isSubmitting = false
                                             }
@@ -365,9 +372,10 @@ fun PluginAuthDialog(
                                                 }.onSuccess { updated ->
                                                     authState = updated
                                                     onAuthChanged(updated)
+                                                    if (updated.loggedIn) onSignedIn()
                                                     statusMessage = "OAuth2 授权成功"
                                                 }.onFailure { err ->
-                                                    statusMessage = err.message ?: "OAuth2 登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "OAuth2 登录失败"
                                                 }
                                                 isSubmitting = false
                                             }

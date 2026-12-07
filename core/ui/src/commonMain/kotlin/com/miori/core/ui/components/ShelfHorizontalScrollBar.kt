@@ -6,10 +6,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -80,54 +80,62 @@ fun ShelfHorizontalScrollBar(
         contentAlignment = Alignment.CenterStart,
     ) {
         val trackWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-        val minThumbPx = with(density) { 28.dp.toPx() }
+        val minThumbPx = with(density) { 28.dp.toPx() }.coerceAtMost(trackWidthPx)
         val thumbWidthPx = (trackWidthPx * currentMetrics.visibleFraction).coerceIn(minThumbPx, trackWidthPx)
         val scrollableTrackPx = (trackWidthPx - thumbWidthPx).coerceAtLeast(1f)
         val thumbOffsetPx = scrollableTrackPx * currentMetrics.progress
 
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(CircleShape)
-                .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                .pointerInput(listState, scrollableTrackPx, currentMetrics.maxScrollPx) {
+                .fillMaxSize()
+                .pointerInput(listState, thumbWidthPx, scrollableTrackPx) {
                     detectTapGestures { offset ->
+                        val position = metrics ?: return@detectTapGestures
                         val targetProgress = ((offset.x - thumbWidthPx / 2f) / scrollableTrackPx).coerceIn(0f, 1f)
-                        val deltaPx = (targetProgress - currentMetrics.progress) * currentMetrics.maxScrollPx
+                        val deltaPx = (targetProgress - position.progress) * position.maxScrollPx
                         coroutineScope.launch {
                             listState.scrollBy(deltaPx)
                         }
                     }
                 }
-                .pointerInput(listState, scrollableTrackPx, currentMetrics.maxScrollPx) {
+                .pointerInput(listState, scrollableTrackPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { isDragging = true },
                         onDragEnd = { isDragging = false },
                         onDragCancel = { isDragging = false },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
-                            val deltaScroll = (dragAmount / scrollableTrackPx) * currentMetrics.maxScrollPx
-                            coroutineScope.launch {
-                                listState.scrollBy(deltaScroll)
+                            metrics?.let { position ->
+                                val deltaScroll = (dragAmount / scrollableTrackPx) * position.maxScrollPx
+                                coroutineScope.launch {
+                                    listState.scrollBy(deltaScroll)
+                                }
                             }
                         },
                     )
                 },
+            contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 modifier = Modifier
-                    .offset { IntOffset(thumbOffsetPx.roundToInt(), 0) }
-                    .width(with(density) { thumbWidthPx.toDp() })
+                    .fillMaxWidth()
                     .height(4.dp)
-                    .padding(vertical = 0.dp)
                     .clip(CircleShape)
-                    .background(
-                        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(
-                            alpha = if (isDragging) 0.72f else 0.36f,
+                    .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(thumbOffsetPx.roundToInt(), 0) }
+                        .width(with(density) { thumbWidthPx.toDp() })
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(
+                                alpha = if (isDragging) 0.72f else 0.36f,
+                            ),
                         ),
-                    ),
-            )
+                )
+            }
         }
     }
 }

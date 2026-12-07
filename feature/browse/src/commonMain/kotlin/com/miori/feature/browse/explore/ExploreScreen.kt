@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,12 +95,6 @@ fun ExploreScreen(
                     blurStyle = blurStyle,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(onClick = onOpenGlobalSearch) {
-                            Icon(
-                                imageVector = MiuixIcons.Search,
-                                contentDescription = "全局搜索",
-                            )
-                        }
                         IconButton(onClick = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) }) {
                             Icon(
                                 imageVector = MiuixIcons.Tune,
@@ -113,6 +108,7 @@ fun ExploreScreen(
                             )
                         }
                     },
+                    bottomContent = { ExploreSearchBar(onClick = onOpenGlobalSearch) },
                 )
             },
         ) { innerPadding ->
@@ -133,18 +129,19 @@ fun ExploreScreen(
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
                     topAppBarScrollBehavior = scrollBehavior,
                 ) {
-                    if (state.visiblePlugins.isEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .appVerticalScroll(scrollBehavior),
-                            overscrollEffect = null,
-                            contentPadding = PaddingValues(
-                                top = combinedTop + 16.dp,
-                                bottom = combinedBottom + 24.dp,
-                            ),
-                        ) {
-                            item {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .appVerticalScroll(scrollBehavior),
+                        overscrollEffect = null,
+                        contentPadding = PaddingValues(
+                            top = combinedTop + if (state.shelves.isEmpty()) 16.dp else 8.dp,
+                            bottom = combinedBottom + 24.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        when {
+                            state.visiblePlugins.isEmpty() -> item {
                                 AppEmptyState(
                                     title = "暂未安装可用图源",
                                     description = "前往插件仓库安装或启用源插件后，即可在此订阅频道预览。",
@@ -153,19 +150,8 @@ fun ExploreScreen(
                                     onAction = onOpenPluginRepos,
                                 )
                             }
-                        }
-                    } else if (state.shelves.isEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .appVerticalScroll(scrollBehavior),
-                            overscrollEffect = null,
-                            contentPadding = PaddingValues(
-                                top = combinedTop + 16.dp,
-                                bottom = combinedBottom + 24.dp,
-                            ),
-                        ) {
-                            item {
+
+                            state.shelves.isEmpty() -> item {
                                 AppEmptyState(
                                     title = "暂无订阅频道",
                                     description = "点击右上角调节按钮，选择要展示在探索页的图源频道。",
@@ -174,20 +160,8 @@ fun ExploreScreen(
                                     onAction = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) },
                                 )
                             }
-                        }
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .appVerticalScroll(scrollBehavior),
-                            overscrollEffect = null,
-                            contentPadding = PaddingValues(
-                                top = combinedTop + 8.dp,
-                                bottom = combinedBottom + 24.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(20.dp),
-                        ) {
-                            items(
+
+                            else -> items(
                                 items = state.shelves,
                                 key = { "${it.subscription.sourceId}::${it.subscription.channelKey}" },
                             ) { shelf ->
@@ -219,6 +193,42 @@ fun ExploreScreen(
                 loadingPlugins = state.loadingChannelPlugins,
                 onToggleOption = { option -> onAction(ExploreAction.ToggleSubscription(option)) },
                 onDismiss = { onAction(ExploreAction.SetSubscriptionSheetVisible(false)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExploreSearchBar(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val contentColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
+            Icon(
+                imageVector = MiuixIcons.Search,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = "搜索作品、作品号或链接",
+                style = MiuixTheme.textStyles.body2,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
