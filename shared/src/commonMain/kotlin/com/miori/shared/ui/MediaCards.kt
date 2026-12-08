@@ -8,7 +8,11 @@ import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.model.MediaType
 import com.miori.core.ui.components.MediaGridCard
 import com.miori.core.ui.components.SourceBadgeInfo
+import com.miori.core.ui.layout.CoverGridDefaults
 import com.miori.feature.comic.local.toCoilCoverModel
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_source_local
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LibraryMediaCard(
@@ -23,10 +27,11 @@ fun LibraryMediaCard(
     selectionMode: Boolean = false,
     onLongPress: (() -> Unit)? = onContextMenu,
     modifier: Modifier = Modifier,
+    coverAspectRatio: Float = CoverGridDefaults.standardAspectRatio,
 ) {
     val resolvedBadge = sourceBadge ?: SourceBadgeInfo(
         sourceId = media.sourceId,
-        displayName = if (media.sourceId == "local") "本地" else media.sourceId.substringAfterLast('.'),
+        displayName = if (media.sourceId == "local") stringResource(Res.string.library_source_local) else media.sourceId.substringAfterLast('.'),
     )
     val progress = if (media.totalChapters > 0L && media.unreadChapters < media.totalChapters) {
         ((media.totalChapters - media.unreadChapters).toFloat() / media.totalChapters.toFloat()).coerceIn(0f, 1f)
@@ -50,5 +55,6 @@ fun LibraryMediaCard(
         onContextMenu = onContextMenu,
         onLongPress = onLongPress,
         modifier = modifier,
+        coverAspectRatio = coverAspectRatio,
     )
 }

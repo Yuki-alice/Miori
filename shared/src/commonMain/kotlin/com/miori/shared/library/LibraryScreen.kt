@@ -3,13 +3,13 @@ package com.miori.shared.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -22,16 +22,41 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.LibraryCardStyle
+import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppStatusBanner
+import com.miori.core.ui.components.CoverCardSkeleton
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
-import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.layout.CoverGridDefaults
+import com.miori.core.ui.layout.LocalWindowSizeTier
+import com.miori.core.ui.layout.paneHorizontalPadding
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.rememberContentFade
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_all
+import com.miori.shared.resources.library_empty
+import com.miori.shared.resources.library_empty_search
+import com.miori.shared.resources.library_empty_search_summary
+import com.miori.shared.resources.library_empty_summary
+import com.miori.shared.resources.library_exit_multiselect
+import com.miori.shared.resources.library_filter_title
+import com.miori.shared.resources.library_import_title
+import com.miori.shared.resources.library_reset_filters
+import com.miori.shared.resources.library_search
+import com.miori.shared.resources.library_search_prompt
+import com.miori.shared.resources.library_select_all
+import com.miori.shared.resources.library_selected_count
+import com.miori.shared.resources.library_title
+import com.miori.shared.resources.library_uncategorized
 import com.miori.shared.ui.LibraryMediaCard
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
@@ -41,11 +66,14 @@ import io.github.vinceglb.filekit.path
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
+import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
@@ -68,7 +96,7 @@ fun LibraryScreen(
     LaunchedEffect(effects) {
         effects.collectLatest { eff ->
             when (eff) {
-                is LibraryEffect.ShowMessage -> bannerMessage = eff.message
+                is LibraryEffect.ShowMessage -> bannerMessage = getString(eff.resource, *eff.arguments)
             }
         }
     }
@@ -95,11 +123,13 @@ fun LibraryScreen(
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topBarState)
 
-    val categoryOptions = remember(state.categories, state.uncategorizedCount) {
+    val allCategoriesLabel = stringResource(Res.string.library_all)
+    val uncategorizedLabel = stringResource(Res.string.library_uncategorized)
+    val categoryOptions = remember(state.categories, state.uncategorizedCount, allCategoriesLabel, uncategorizedLabel) {
         buildList {
-            add(CategoryFilter.All to "全部")
+            add(CategoryFilter.All to allCategoriesLabel)
             if (state.uncategorizedCount > 0) {
-                add(CategoryFilter.Uncategorized to "未分类")
+                add(CategoryFilter.Uncategorized to uncategorizedLabel)
             }
             state.categories.forEach { cat ->
                 add(CategoryFilter.ById(cat.id) to cat.name)
@@ -112,9 +142,9 @@ fun LibraryScreen(
             topBar = {
                 AdaptiveTopAppBar(
                     title = if (state.isMultiSelectActive) {
-                        "已选 ${state.selectedMediaIds.size} 部"
+                        stringResource(Res.string.library_selected_count, state.selectedMediaIds.size)
                     } else {
-                        "书架"
+                        stringResource(Res.string.library_title)
                     },
                     useCompactBar = useCompactBar || state.isMultiSelectActive,
                     backdrop = backdrop,
@@ -125,7 +155,7 @@ fun LibraryScreen(
                             IconButton(onClick = { onAction(LibraryAction.ClearSelection) }) {
                                 Icon(
                                     imageVector = AppIcons.Close,
-                                    contentDescription = "退出多选",
+                                    contentDescription = stringResource(Res.string.library_exit_multiselect),
                                 )
                             }
                         } else {
@@ -134,7 +164,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(
                                     imageVector = AppIcons.AddFolder,
-                                    contentDescription = "导入本地作品",
+                                    contentDescription = stringResource(Res.string.library_import_title),
                                 )
                             }
                         }
@@ -142,7 +172,7 @@ fun LibraryScreen(
                     actions = {
                         if (state.isMultiSelectActive) {
                             TextButton(
-                                text = "全选",
+                                text = stringResource(Res.string.library_select_all),
                                 onClick = { onAction(LibraryAction.SelectAllVisible) },
                             )
                         } else {
@@ -151,7 +181,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(
                                     imageVector = if (state.isSearchExpanded) AppIcons.Close else AppIcons.Search,
-                                    contentDescription = "搜索书架",
+                                    contentDescription = stringResource(Res.string.library_search),
                                 )
                             }
                             IconButton(
@@ -159,7 +189,7 @@ fun LibraryScreen(
                             ) {
                                 Icon(
                                     imageVector = AppIcons.Filter,
-                                    contentDescription = "筛选、排序与展示",
+                                    contentDescription = stringResource(Res.string.library_filter_title),
                                 )
                             }
                         }
@@ -169,12 +199,12 @@ fun LibraryScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    .padding(horizontal = AppSpacing.l, vertical = AppSpacing.compact),
                             ) {
                                 TextField(
                                     value = state.searchQuery,
                                     onValueChange = { onAction(LibraryAction.SearchQueryChanged(it)) },
-                                    label = "搜索书架标题或作者",
+                                    label = stringResource(Res.string.library_search_prompt),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
@@ -190,181 +220,44 @@ fun LibraryScreen(
                 innerPadding.calculateBottomPadding(),
                 contentPadding.calculateBottomPadding(),
             )
-            val toolbarClearance = if (state.isMultiSelectActive) 84.dp else 0.dp
+            val toolbarClearance = if (state.isMultiSelectActive) 84.dp else AppSpacing.none
             val hasRemoteSelection = state.items.any {
                 it.id in state.selectedMediaIds && it.sourceId != "local"
             }
 
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .background(MiuixTheme.colorScheme.surface),
             ) {
-                val widthDp = maxWidth.value
-                val compactCards = state.cardStyle == LibraryCardStyle.OVERLAY_TITLE
-                val columns = ResponsiveGridMatrix.calculateColumns(
-                    availableWidthDp = widthDp,
-                    compactCards = compactCards,
-                    horizontalPaddingDp = 32f,
-                    spacingDp = 12f,
-                )
-
+                val panePadding = LocalWindowSizeTier.current.paneHorizontalPadding
                 PullToRefresh(
                     isRefreshing = state.isScanning,
                     onRefresh = { onAction(LibraryAction.RescanAll) },
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom + toolbarClearance),
                 ) {
-                    if (state.cardStyle == LibraryCardStyle.COMPACT_LIST) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .appVerticalScroll(scrollBehavior),
-                            overscrollEffect = null,
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = combinedTop + 8.dp,
-                                bottom = combinedBottom + toolbarClearance + 24.dp,
-                            ),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            if (state.categories.isNotEmpty()) {
-                                item(key = "category-tabs") {
-                                    LibraryCategoryTabBar(
-                                        options = categoryOptions,
-                                        selectedFilter = state.selectedCategoryFilter,
-                                        onSelect = { onAction(LibraryAction.SelectCategoryFilter(it)) },
-                                    )
-                                }
-                            }
-                            if (bannerMessage != null) {
-                                item(key = "banner") { AppStatusBanner(message = bannerMessage!!) }
-                            }
-                            if (state.items.isEmpty()) {
-                                item(key = "empty") {
-                                    LibraryEmptyView(
-                                        hasAnyMedia = state.totalLibraryCount > 0,
-                                        hasFilters = state.activeFilterCount > 0 || state.searchQuery.isNotBlank(),
-                                        onImport = { onAction(LibraryAction.SetImportDialogVisible(true)) },
-                                        onReset = {
-                                            onAction(LibraryAction.ResetLibraryFilters)
-                                            onAction(LibraryAction.SetSearchExpanded(false))
-                                        },
-                                    )
-                                }
-                            } else {
-                                items(items = state.items, key = { it.id }) { media ->
-                                    LibraryMediaCard(
-                                        media = media,
-                                        style = state.cardStyle,
-                                        badgeFlags = state.badgeFlags,
-                                        cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
-                                        sourceBadge = state.sourceBadges[media.sourceId],
-                                        selected = media.id in state.selectedMediaIds,
-                                        selectionMode = state.isMultiSelectActive,
-                                        onClick = {
-                                            if (state.isMultiSelectActive) {
-                                                onAction(LibraryAction.ToggleMediaSelection(media.id))
-                                            } else {
-                                                onOpenComic(media.id)
-                                            }
-                                        },
-                                        onContextMenu = {
-                                            onAction(LibraryAction.SetContextMenuMedia(media))
-                                        },
-                                        onLongPress = {
-                                            if (state.isMultiSelectActive) {
-                                                onAction(LibraryAction.ToggleMediaSelection(media.id))
-                                            } else {
-                                                onAction(LibraryAction.StartMultiSelect(media.id))
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(columns),
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .appVerticalScroll(scrollBehavior),
-                            overscrollEffect = null,
-                            contentPadding = PaddingValues(
-                                start = 16.dp,
-                                end = 16.dp,
-                                top = combinedTop + 8.dp,
-                                bottom = combinedBottom + toolbarClearance + 24.dp,
-                            ),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            if (state.categories.isNotEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "category-tabs") {
-                                    LibraryCategoryTabBar(
-                                        options = categoryOptions,
-                                        selectedFilter = state.selectedCategoryFilter,
-                                        onSelect = { onAction(LibraryAction.SelectCategoryFilter(it)) },
-                                    )
-                                }
-                            }
-                            if (bannerMessage != null) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "banner") {
-                                    AppStatusBanner(message = bannerMessage!!)
-                                }
-                            }
-                            if (state.items.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
-                                    LibraryEmptyView(
-                                        hasAnyMedia = state.totalLibraryCount > 0,
-                                        hasFilters = state.activeFilterCount > 0 || state.searchQuery.isNotBlank(),
-                                        onImport = { onAction(LibraryAction.SetImportDialogVisible(true)) },
-                                        onReset = {
-                                            onAction(LibraryAction.ResetLibraryFilters)
-                                            onAction(LibraryAction.SetSearchExpanded(false))
-                                        },
-                                    )
-                                }
-                            } else {
-                                items(items = state.items, key = { it.id }) { media ->
-                                    LibraryMediaCard(
-                                        media = media,
-                                        style = state.cardStyle,
-                                        badgeFlags = state.badgeFlags,
-                                        cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
-                                        sourceBadge = state.sourceBadges[media.sourceId],
-                                        selected = media.id in state.selectedMediaIds,
-                                        selectionMode = state.isMultiSelectActive,
-                                        onClick = {
-                                            if (state.isMultiSelectActive) {
-                                                onAction(LibraryAction.ToggleMediaSelection(media.id))
-                                            } else {
-                                                onOpenComic(media.id)
-                                            }
-                                        },
-                                        onContextMenu = {
-                                            onAction(LibraryAction.SetContextMenuMedia(media))
-                                        },
-                                        onLongPress = {
-                                            if (state.isMultiSelectActive) {
-                                                onAction(LibraryAction.ToggleMediaSelection(media.id))
-                                            } else {
-                                                onAction(LibraryAction.StartMultiSelect(media.id))
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    LibraryCollection(
+                        state = state,
+                        categoryOptions = categoryOptions,
+                        bannerMessage = bannerMessage,
+                        contentPadding = PaddingValues(
+                            start = panePadding,
+                            end = panePadding,
+                            top = combinedTop + AppSpacing.s,
+                            bottom = combinedBottom + toolbarClearance + AppSpacing.xxl,
+                        ),
+                        scrollBehavior = scrollBehavior,
+                        onAction = onAction,
+                        onOpenComic = onOpenComic,
+                    )
                 }
 
                 if (state.isMultiSelectActive) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .padding(bottom = combinedBottom + 12.dp),
+                            .padding(bottom = combinedBottom + AppSpacing.m),
                     ) {
                         LibraryMultiSelectToolbar(
                             hasSelection = state.selectedMediaIds.isNotEmpty(),
@@ -443,6 +336,116 @@ fun LibraryScreen(
     }
 }
 
+private data class LibrarySection(val key: String, val content: @Composable () -> Unit)
+
+@Composable
+private fun LibraryCollection(
+    state: LibraryUiState,
+    categoryOptions: List<Pair<CategoryFilter, String>>,
+    bannerMessage: String?,
+    contentPadding: PaddingValues,
+    scrollBehavior: ScrollBehavior,
+    onAction: (LibraryAction) -> Unit,
+    onOpenComic: (String) -> Unit,
+) {
+    val scanningEmptyLibrary = state.isScanning && state.items.isEmpty()
+    val contentAlpha = rememberContentFade(Triple(state.cardStyle, state.items.isEmpty(), scanningEmptyLibrary))
+    val sections = buildList {
+        if (state.categories.isNotEmpty()) {
+            add(LibrarySection("category-tabs") {
+                LibraryCategoryTabBar(
+                    options = categoryOptions,
+                    selectedFilter = state.selectedCategoryFilter,
+                    onSelect = { onAction(LibraryAction.SelectCategoryFilter(it)) },
+                )
+            })
+        }
+        if (bannerMessage != null) {
+            add(LibrarySection("banner") { AppStatusBanner(message = bannerMessage) })
+        }
+        if (state.items.isEmpty() && !scanningEmptyLibrary) {
+            add(LibrarySection("empty") {
+                LibraryEmptyView(
+                    hasAnyMedia = state.totalLibraryCount > 0,
+                    hasFilters = state.activeFilterCount > 0 || state.searchQuery.isNotBlank(),
+                    onImport = { onAction(LibraryAction.SetImportDialogVisible(true)) },
+                    onReset = {
+                        onAction(LibraryAction.ResetLibraryFilters)
+                        onAction(LibraryAction.SetSearchExpanded(false))
+                    },
+                )
+            })
+        }
+    }
+    val card: @Composable (LibraryMediaRecord) -> Unit = { media ->
+        val toggleSelection = { onAction(LibraryAction.ToggleMediaSelection(media.id)) }
+        LibraryMediaCard(
+            media = media,
+            style = state.cardStyle,
+            badgeFlags = state.badgeFlags,
+            cachedChaptersCount = state.cachedCountsByMediaId[media.id] ?: 0,
+            sourceBadge = state.sourceBadges[media.sourceId],
+            selected = media.id in state.selectedMediaIds,
+            selectionMode = state.isMultiSelectActive,
+            coverAspectRatio = CoverGridDefaults.aspectRatio(state.gridDensity),
+            onClick = if (state.isMultiSelectActive) toggleSelection else {
+                { onOpenComic(media.id) }
+            },
+            onContextMenu = { onAction(LibraryAction.SetContextMenuMedia(media)) },
+            onLongPress = if (state.isMultiSelectActive) toggleSelection else {
+                { onAction(LibraryAction.StartMultiSelect(media.id)) }
+            },
+        )
+    }
+    val collectionModifier = Modifier
+        .fillMaxWidth()
+        .wrapContentWidth(Alignment.CenterHorizontally)
+        .widthIn(max = AppContentWidth.wide)
+        .fillMaxSize()
+        .graphicsLayer { alpha = contentAlpha.value }
+        .appVerticalScroll(scrollBehavior)
+    if (state.cardStyle == LibraryCardStyle.COMPACT_LIST && !scanningEmptyLibrary) {
+        LazyColumn(
+            modifier = collectionModifier,
+            overscrollEffect = null,
+            contentPadding = contentPadding,
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
+        ) {
+            sections.forEach { section ->
+                item(key = section.key) { section.content() }
+            }
+            items(items = state.items, key = { it.id }) { media -> card(media) }
+        }
+    } else {
+        LazyVerticalGrid(
+            columns = CoverGridDefaults.cells(
+                tier = LocalWindowSizeTier.current,
+                compactCards = state.cardStyle == LibraryCardStyle.OVERLAY_TITLE,
+                density = state.gridDensity,
+            ),
+            modifier = collectionModifier,
+            overscrollEffect = null,
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(CoverGridDefaults.horizontalGap(state.gridDensity)),
+            verticalArrangement = Arrangement.spacedBy(CoverGridDefaults.verticalGap(state.gridDensity)),
+        ) {
+            sections.forEach { section ->
+                item(span = { GridItemSpan(maxLineSpan) }, key = section.key) { section.content() }
+            }
+            if (scanningEmptyLibrary) {
+                items(12) {
+                    CoverCardSkeleton(
+                        modifier = Modifier.fillMaxWidth().testTag("library-cover-skeleton"),
+                        coverAspectRatio = CoverGridDefaults.aspectRatio(state.gridDensity),
+                    )
+                }
+            } else {
+                items(items = state.items, key = { it.id }) { media -> card(media) }
+            }
+        }
+    }
+}
+
 @Composable
 private fun LibraryCategoryTabBar(
     options: List<Pair<CategoryFilter, String>>,
@@ -454,7 +457,7 @@ private fun LibraryCategoryTabBar(
         tabs = options.map { it.second },
         selectedTabIndex = selectedIndex,
         onTabSelected = { idx -> onSelect(options[idx].first) },
-        contentPadding = 0.dp,
+        contentPadding = AppSpacing.none,
     )
 }
 
@@ -467,18 +470,18 @@ private fun LibraryEmptyView(
 ) {
     if (hasAnyMedia && hasFilters) {
         AppEmptyState(
-            title = "没有匹配的作品",
-            description = "当前筛选或搜索条件下没有找到书架作品，可以重置筛选试试。",
+            title = stringResource(Res.string.library_empty_search),
+            description = stringResource(Res.string.library_empty_search_summary),
             icon = AppIcons.Search,
-            actionLabel = "重置筛选与搜索",
+            actionLabel = stringResource(Res.string.library_reset_filters),
             onAction = onReset,
         )
     } else {
         AppEmptyState(
-            title = "书架还是空的",
-            description = "点击左上角导入本地漫画目录或 EPUB/TXT 小说，也可在探索页将在线作品加入书架。",
+            title = stringResource(Res.string.library_empty),
+            description = stringResource(Res.string.library_empty_summary),
             icon = AppIcons.Book,
-            actionLabel = "导入本地作品",
+            actionLabel = stringResource(Res.string.library_import_title),
             onAction = onImport,
         )
     }

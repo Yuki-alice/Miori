@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +23,10 @@ import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.network.PlatformNetworkContext
 import com.miori.core.storage.LocalFileAccessor
 import com.miori.core.storage.PlatformFileContext
+import com.miori.core.ui.layout.LocalCoverGridDensity
+import com.miori.core.ui.layout.LocalWindowSizeTier
 import com.miori.core.ui.layout.shouldUseNavigationRail
+import com.miori.core.ui.layout.rememberWindowSizeTier
 import com.miori.core.ui.theme.AppRootTheme
 import com.miori.core.webview.PlatformWebViewContext
 import com.miori.core.webview.WebViewBroker
@@ -187,30 +191,35 @@ private fun AppRootContent(
         ) {
             val useRail = shouldUseNavigationRail(maxWidth, maxHeight)
 
-            NavDisplay(backStack = backStack, modifier = Modifier.fillMaxSize()) {
-                entry<ShellEntry>(contentKey = { it.id }) { entry ->
-                    ShellDestinationContent(
-                        entry = entry,
-                        isActive = backStack.lastOrNull() == entry,
-                        useRail = useRail,
-                        shellState = shellState,
-                        libraryState = libraryState,
-                        libraryEffects = libraryEffects,
-                        exploreState = exploreState,
-                        updatesState = updatesState,
-                        browseHubState = browseHubState,
-                        pluginManager = pluginManager,
-                        pluginRepository = pluginRepository,
-                        networkClient = networkClient,
-                        webViewBroker = webViewBroker,
-                        onShellAction = onShellAction,
-                        onLibraryAction = onLibraryAction,
-                        onExploreAction = onExploreAction,
-                        onUpdatesAction = onUpdatesAction,
-                        onBrowseHubAction = onBrowseHubAction,
-                        onToggleFullscreen = onToggleFullscreen,
-                        onSignIn = { sourceId, retry -> signInRequest = SourceSignInRequest(sourceId, retry) },
-                    )
+            CompositionLocalProvider(
+                LocalWindowSizeTier provides rememberWindowSizeTier(maxWidth),
+                LocalCoverGridDensity provides shellState.appSettings.coverGridDensity,
+            ) {
+                NavDisplay(backStack = backStack, modifier = Modifier.fillMaxSize()) {
+                    entry<ShellEntry>(contentKey = { it.id }) { entry ->
+                        ShellDestinationContent(
+                            entry = entry,
+                            isActive = backStack.lastOrNull() == entry,
+                            useRail = useRail,
+                            shellState = shellState,
+                            libraryState = libraryState,
+                            libraryEffects = libraryEffects,
+                            exploreState = exploreState,
+                            updatesState = updatesState,
+                            browseHubState = browseHubState,
+                            pluginManager = pluginManager,
+                            pluginRepository = pluginRepository,
+                            networkClient = networkClient,
+                            webViewBroker = webViewBroker,
+                            onShellAction = onShellAction,
+                            onLibraryAction = onLibraryAction,
+                            onExploreAction = onExploreAction,
+                            onUpdatesAction = onUpdatesAction,
+                            onBrowseHubAction = onBrowseHubAction,
+                            onToggleFullscreen = onToggleFullscreen,
+                            onSignIn = { sourceId, retry -> signInRequest = SourceSignInRequest(sourceId, retry) },
+                        )
+                    }
                 }
             }
         }

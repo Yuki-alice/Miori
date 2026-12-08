@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.CategoryRecord
+import com.miori.core.database.repository.CoverGridDensity
 import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryMediaTypeFilter
@@ -35,6 +36,70 @@ import com.miori.core.ui.components.AppDialogActionRow
 import com.miori.core.ui.components.AppFilterChip
 import com.miori.core.ui.components.AppModalDialog
 import com.miori.core.ui.components.AppToggleRow
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.localizedLabel
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_add_category
+import com.miori.shared.resources.library_add_category_summary
+import com.miori.shared.resources.library_all
+import com.miori.shared.resources.library_badge_author
+import com.miori.shared.resources.library_badge_cached
+import com.miori.shared.resources.library_badge_progress
+import com.miori.shared.resources.library_badge_source
+import com.miori.shared.resources.library_badge_type
+import com.miori.shared.resources.library_badge_unread
+import com.miori.shared.resources.library_badges_group
+import com.miori.shared.resources.library_cached_only
+import com.miori.shared.resources.library_cancel
+import com.miori.shared.resources.library_category_name
+import com.miori.shared.resources.library_delete_category
+import com.miori.shared.resources.library_display_style
+import com.miori.shared.resources.library_done
+import com.miori.shared.resources.library_filter
+import com.miori.shared.resources.library_filter_title
+import com.miori.shared.resources.library_grid_compact
+import com.miori.shared.resources.library_grid_density
+import com.miori.shared.resources.library_grid_standard
+import com.miori.shared.resources.library_import_comic
+import com.miori.shared.resources.library_import_comic_summary
+import com.miori.shared.resources.library_import_confirm
+import com.miori.shared.resources.library_import_manual
+import com.miori.shared.resources.library_import_manual_summary
+import com.miori.shared.resources.library_import_novel
+import com.miori.shared.resources.library_import_novel_summary
+import com.miori.shared.resources.library_import_title
+import com.miori.shared.resources.library_manage_categories
+import com.miori.shared.resources.library_manage_multiple
+import com.miori.shared.resources.library_mark_work_read
+import com.miori.shared.resources.library_mark_work_unread
+import com.miori.shared.resources.library_media_type
+import com.miori.shared.resources.library_new_and_add_category
+import com.miori.shared.resources.library_new_category
+import com.miori.shared.resources.library_new_category_name
+import com.miori.shared.resources.library_no_categories
+import com.miori.shared.resources.library_no_categories_short
+import com.miori.shared.resources.library_open_detail
+import com.miori.shared.resources.library_path_example
+import com.miori.shared.resources.library_path_summary
+import com.miori.shared.resources.library_rename_category
+import com.miori.shared.resources.library_reset
+import com.miori.shared.resources.library_save_category
+import com.miori.shared.resources.library_selection_cache
+import com.miori.shared.resources.library_selection_category
+import com.miori.shared.resources.library_selection_mark_read
+import com.miori.shared.resources.library_selection_remove
+import com.miori.shared.resources.library_serialization_status
+import com.miori.shared.resources.library_sort_ascending
+import com.miori.shared.resources.library_sort_descending
+import com.miori.shared.resources.library_sort_order
+import com.miori.shared.resources.library_source_filter
+import com.miori.shared.resources.library_source_local
+import com.miori.shared.resources.library_sources_all
+import com.miori.shared.resources.library_status_completed
+import com.miori.shared.resources.library_status_ongoing
+import com.miori.shared.resources.library_unread_only
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
@@ -55,24 +120,24 @@ internal fun LibraryImportSheet(
 ) {
     AppBottomSheet(
         show = show,
-        title = "导入本地作品",
+        title = stringResource(Res.string.library_import_title),
         onDismissRequest = onDismiss,
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
             Column {
                 ArrowPreference(
-                    title = "导入本地漫画目录",
-                    summary = "选择包含 CBZ/ZIP 压缩包或图片章节的文件夹",
+                    title = stringResource(Res.string.library_import_comic),
+                    summary = stringResource(Res.string.library_import_comic_summary),
                     onClick = onImportComicFolder,
                 )
                 ArrowPreference(
-                    title = "导入本地小说",
-                    summary = "导入 EPUB 或 TXT 格式小说",
+                    title = stringResource(Res.string.library_import_novel),
+                    summary = stringResource(Res.string.library_import_novel_summary),
                     onClick = onImportNovel,
                 )
                 ArrowPreference(
-                    title = "手动输入路径",
-                    summary = "输入本地文件夹或小说路径直接导入",
+                    title = stringResource(Res.string.library_import_manual),
+                    summary = stringResource(Res.string.library_import_manual_summary),
                     onClick = onOpenManualPath,
                 )
             }
@@ -90,11 +155,11 @@ fun LibraryFilterSheet(
 ) {
     AppBottomSheet(
         show = show,
-        title = "筛选、排序与展示",
+        title = stringResource(Res.string.library_filter_title),
         endAction = {
             if (state.activeFilterCount > 0) {
                 TextButton(
-                    text = "重置",
+                    text = stringResource(Res.string.library_reset),
                     onClick = { onAction(LibraryAction.ResetLibraryFilters) },
                 )
             }
@@ -106,32 +171,32 @@ fun LibraryFilterSheet(
                 .fillMaxWidth()
                 .heightIn(max = 540.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
         ) {
-            SmallTitle(text = "筛选")
+            SmallTitle(text = stringResource(Res.string.library_filter))
             AppToggleRow(
-                label = "仅看未读",
+                label = stringResource(Res.string.library_unread_only),
                 checked = state.unreadOnly,
                 onCheckedChange = { onAction(LibraryAction.SetUnreadOnly(it)) },
             )
             AppToggleRow(
-                label = "仅看已缓存/本地",
+                label = stringResource(Res.string.library_cached_only),
                 checked = state.downloadedOnly,
                 onCheckedChange = { onAction(LibraryAction.SetDownloadedOnly(it)) },
             )
 
             Text(
-                text = "媒体类型",
+                text = stringResource(Res.string.library_media_type),
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 LibraryMediaTypeFilter.entries.forEach { mt ->
                     AppFilterChip(
-                        label = mt.label,
+                        label = mt.localizedLabel,
                         selected = state.mediaTypeFilter == mt,
                         onClick = { onAction(LibraryAction.SetMediaTypeFilter(mt)) },
                     )
@@ -139,22 +204,22 @@ fun LibraryFilterSheet(
             }
 
             Text(
-                text = "连载状态",
+                text = stringResource(Res.string.library_serialization_status),
                 style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 AppFilterChip(
-                    label = "全部",
+                    label = stringResource(Res.string.library_all),
                     selected = state.statusFilter == null,
                     onClick = { onAction(LibraryAction.SetStatusFilter(null)) },
                 )
                 listOf(
-                    MediaStatus.ONGOING.name to "连载中",
-                    MediaStatus.COMPLETED.name to "已完结",
+                    MediaStatus.ONGOING.name to stringResource(Res.string.library_status_ongoing),
+                    MediaStatus.COMPLETED.name to stringResource(Res.string.library_status_completed),
                 ).forEach { (key, label) ->
                     AppFilterChip(
                         label = label,
@@ -166,22 +231,22 @@ fun LibraryFilterSheet(
 
             if (state.availableSources.size > 1) {
                 Text(
-                    text = "按图源筛选",
+                    text = stringResource(Res.string.library_source_filter),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     AppFilterChip(
-                        label = "全部图源",
+                        label = stringResource(Res.string.library_sources_all),
                         selected = state.sourceFilter == null,
                         onClick = { onAction(LibraryAction.SetSourceFilter(null)) },
                     )
                     state.availableSources.forEach { src ->
                         val displayLabel = state.sourceBadges[src]?.displayName
-                            ?: if (src == "local") "本地" else src.substringAfterLast('.')
+                            ?: if (src == "local") stringResource(Res.string.library_source_local) else src.substringAfterLast('.')
                         AppFilterChip(
                             label = displayLabel,
                             selected = state.sourceFilter == src,
@@ -191,69 +256,91 @@ fun LibraryFilterSheet(
                 }
             }
 
-            SmallTitle(text = "排序 (再次点击切换升降序)")
+            SmallTitle(text = stringResource(Res.string.library_sort_order))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 LibrarySortBy.entries.forEach { sort ->
                     val active = state.sortBy == sort
-                    val arrow = if (!active) "" else if (state.sortAscending) " ↑" else " ↓"
+                    val sortLabel = sort.localizedLabel
+                    val label = when {
+                        !active -> sortLabel
+                        state.sortAscending -> stringResource(Res.string.library_sort_ascending, sortLabel)
+                        else -> stringResource(Res.string.library_sort_descending, sortLabel)
+                    }
                     AppFilterChip(
-                        label = sort.label + arrow,
+                        label = label,
                         selected = active,
                         onClick = { onAction(LibraryAction.SelectSort(sort)) },
                     )
                 }
             }
 
-            SmallTitle(text = "展示模式")
+            SmallTitle(text = stringResource(Res.string.library_display_style))
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 LibraryCardStyle.entries.forEach { style ->
                     AppFilterChip(
-                        label = style.label,
+                        label = style.localizedLabel,
                         selected = state.cardStyle == style,
                         onClick = { onAction(LibraryAction.SetCardStyle(style)) },
                     )
                 }
             }
 
-            SmallTitle(text = "附加信息显示")
+            SmallTitle(text = stringResource(Res.string.library_grid_density))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
+            ) {
+                CoverGridDensity.entries.forEach { density ->
+                    AppFilterChip(
+                        label = when (density) {
+                            CoverGridDensity.STANDARD -> stringResource(Res.string.library_grid_standard)
+                            CoverGridDensity.COMPACT -> stringResource(Res.string.library_grid_compact)
+                        },
+                        selected = state.gridDensity == density,
+                        onClick = { onAction(LibraryAction.SetGridDensity(density)) },
+                    )
+                }
+            }
+
+            SmallTitle(text = stringResource(Res.string.library_badges_group))
             AppToggleRow(
-                label = "左上角未读数",
+                label = stringResource(Res.string.library_badge_unread),
                 checked = state.badgeFlags.showUnread,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("unread", it)) },
             )
             AppToggleRow(
-                label = "右上角来源图标",
+                label = stringResource(Res.string.library_badge_source),
                 checked = state.badgeFlags.showSourceIcon,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("sourceIcon", it)) },
             )
             AppToggleRow(
-                label = "封面下方显示作者",
+                label = stringResource(Res.string.library_badge_author),
                 checked = state.badgeFlags.showAuthor,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("author", it)) },
             )
             AppToggleRow(
-                label = "封面底部阅读进度条",
+                label = stringResource(Res.string.library_badge_progress),
                 checked = state.badgeFlags.showReadProgress,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("readProgress", it)) },
             )
             AppToggleRow(
-                label = "已缓存章数角标",
+                label = stringResource(Res.string.library_badge_cached),
                 checked = state.badgeFlags.showCached,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("cached", it)) },
             )
             AppToggleRow(
-                label = "类型角标",
+                label = stringResource(Res.string.library_badge_type),
                 checked = state.badgeFlags.showMediaType,
                 onCheckedChange = { onAction(LibraryAction.ToggleBadgeFlag("mediaType", it)) },
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.compact))
         }
     }
 }
@@ -268,20 +355,20 @@ internal fun LibraryManualPathDialog(
 ) {
     AppModalDialog(
         show = show,
-        title = "手动输入路径",
-        summary = "输入本地漫画目录或 .epub / .txt 文件路径",
+        title = stringResource(Res.string.library_import_manual),
+        summary = stringResource(Res.string.library_path_summary),
         onDismissRequest = onDismiss,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             TextField(
                 value = pathInput,
                 onValueChange = onChanged,
-                label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
+                label = stringResource(Res.string.library_path_example),
                 modifier = Modifier.fillMaxWidth(),
             )
             AppDialogActionRow(
-                cancelText = "取消",
-                confirmText = "导入",
+                cancelText = stringResource(Res.string.library_cancel),
+                confirmText = stringResource(Res.string.library_import_confirm),
                 onCancel = onDismiss,
                 onConfirm = onConfirm,
                 confirmEnabled = pathInput.isNotBlank(),
@@ -302,25 +389,25 @@ internal fun LibraryBatchCategoryDialog(
     var quickName by remember { mutableStateOf("") }
     AppModalDialog(
         show = show,
-        title = "加入分类",
-        summary = "将已选的 $selectedCount 部作品加入目标书架分组",
+        title = stringResource(Res.string.library_add_category),
+        summary = stringResource(Res.string.library_add_category_summary, selectedCount),
         onDismissRequest = onDismiss,
         onDismissFinished = { quickName = "" },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextField(
                     value = quickName,
                     onValueChange = { quickName = it },
-                    label = "新建并加入分类",
+                    label = stringResource(Res.string.library_new_and_add_category),
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "新建",
+                    text = stringResource(Res.string.library_new_category),
                     enabled = quickName.isNotBlank(),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = {
@@ -332,7 +419,7 @@ internal fun LibraryBatchCategoryDialog(
 
             if (categories.isEmpty()) {
                 Text(
-                    text = "暂无自定义分类，可在上方直接新建。",
+                    text = stringResource(Res.string.library_no_categories_short),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -356,7 +443,7 @@ internal fun LibraryBatchCategoryDialog(
             }
 
             TextButton(
-                text = "取消",
+                text = stringResource(Res.string.library_cancel),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -379,25 +466,25 @@ internal fun LibraryContextMenuDialog(
         onDismissRequest = onDismiss,
     ) {
         if (activeMedia != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                 TextButton(
-                    text = "打开作品详情",
+                    text = stringResource(Res.string.library_open_detail),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     onClick = { onOpenDetail(activeMedia) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
-                    text = if (activeMedia.unreadChapters > 0L) "全部章节标为已读" else "全部章节重置为未读",
+                    text = if (activeMedia.unreadChapters > 0L) stringResource(Res.string.library_mark_work_read) else stringResource(Res.string.library_mark_work_unread),
                     onClick = { onMarkAllRead(activeMedia) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
-                    text = "多选管理",
+                    text = stringResource(Res.string.library_manage_multiple),
                     onClick = { onStartMultiSelect(activeMedia) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
-                    text = "取消",
+                    text = stringResource(Res.string.library_cancel),
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -421,7 +508,7 @@ internal fun LibraryCategoryManagerDialog(
 
     AppModalDialog(
         show = show,
-        title = "书架分类管理",
+        title = stringResource(Res.string.library_manage_categories),
         onDismissRequest = onDismiss,
         onDismissFinished = {
             newName = ""
@@ -429,20 +516,20 @@ internal fun LibraryCategoryManagerDialog(
             editingDraft = ""
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = "输入新分类名称",
+                    label = stringResource(Res.string.library_new_category_name),
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "新建",
+                    text = stringResource(Res.string.library_new_category),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     enabled = newName.isNotBlank(),
                     onClick = {
@@ -457,7 +544,7 @@ internal fun LibraryCategoryManagerDialog(
 
             if (categories.isEmpty()) {
                 Text(
-                    text = "暂无自定义分类，你可以在上方新建一个分组。",
+                    text = stringResource(Res.string.library_no_categories),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -466,27 +553,27 @@ internal fun LibraryCategoryManagerDialog(
                     modifier = Modifier
                         .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     categories.forEach { cat ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.padding(AppSpacing.m),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                             ) {
                                 if (editingId == cat.id) {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         TextField(
                                             value = editingDraft,
                                             onValueChange = { editingDraft = it },
-                                            label = "分类名称",
+                                            label = stringResource(Res.string.library_category_name),
                                             modifier = Modifier.weight(1f),
                                         )
                                         TextButton(
-                                            text = "保存",
+                                            text = stringResource(Res.string.library_save_category),
                                             colors = ButtonDefaults.textButtonColorsPrimary(),
                                             onClick = {
                                                 val trimmed = editingDraft.trim()
@@ -510,16 +597,16 @@ internal fun LibraryCategoryManagerDialog(
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f),
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact)) {
                                             TextButton(
-                                                text = "重命名",
+                                                text = stringResource(Res.string.library_rename_category),
                                                 onClick = {
                                                     editingId = cat.id
                                                     editingDraft = cat.name
                                                 },
                                             )
                                             TextButton(
-                                                text = "删除",
+                                                text = stringResource(Res.string.library_delete_category),
                                                 onClick = { onDelete(cat.id) },
                                             )
                                         }
@@ -532,7 +619,7 @@ internal fun LibraryCategoryManagerDialog(
             }
 
             TextButton(
-                text = "完成",
+                text = stringResource(Res.string.library_done),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -550,21 +637,21 @@ internal fun LibraryMultiSelectToolbar(
     onRemove: () -> Unit,
 ) {
     FloatingToolbar(
-        modifier = Modifier.padding(horizontal = 12.dp),
-        outSidePadding = PaddingValues(0.dp),
+        modifier = Modifier.padding(horizontal = AppSpacing.m),
+        outSidePadding = PaddingValues(AppSpacing.none),
         showDivider = false,
     ) {
-        val buttonPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
+        val buttonPadding = PaddingValues(horizontal = AppSpacing.compact, vertical = AppSpacing.tight)
         val textStyle = MiuixTheme.textStyles.body2
         Row(
             modifier = Modifier
-                .widthIn(max = 460.dp)
+                .widthIn(max = AppContentWidth.bulkActionMenu)
                 .fillMaxWidth()
-                .padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(AppSpacing.s),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact),
         ) {
             TextButton(
-                text = "分类",
+                text = stringResource(Res.string.library_selection_category),
                 enabled = hasSelection,
                 onClick = onAssignCategory,
                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -573,7 +660,7 @@ internal fun LibraryMultiSelectToolbar(
                 textStyle = textStyle,
             )
             TextButton(
-                text = "标已读",
+                text = stringResource(Res.string.library_selection_mark_read),
                 enabled = hasSelection,
                 onClick = onMarkRead,
                 modifier = Modifier.weight(1f),
@@ -582,7 +669,7 @@ internal fun LibraryMultiSelectToolbar(
             )
             if (hasRemoteSelection) {
                 TextButton(
-                    text = "缓存",
+                    text = stringResource(Res.string.library_selection_cache),
                     enabled = hasSelection,
                     onClick = onDownloadUnread,
                     modifier = Modifier.weight(1f),
@@ -591,7 +678,7 @@ internal fun LibraryMultiSelectToolbar(
                 )
             }
             TextButton(
-                text = "移出",
+                text = stringResource(Res.string.library_selection_remove),
                 enabled = hasSelection,
                 onClick = onRemove,
                 modifier = Modifier.weight(1f),

@@ -3,6 +3,7 @@ package com.miori.core.database
 import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.ChapterStorageType
+import com.miori.core.database.repository.CoverGridDensity
 import com.miori.core.database.repository.LibraryCardStyle
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.LocalChapterUpsertPayload
@@ -47,6 +48,22 @@ class SchemaV4AndSettingsTest {
         }
         assertEquals(AppThemeMode.AMOLED_DARK, updated.themeMode)
         assertEquals(updated, repo.getSettings())
+    }
+
+    @Test
+    fun `cover grid density defaults for saved settings and persists separately from card style`() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = AppSettingsRepository(createInMemoryAppDatabase(), dispatcher)
+        repo.setRawValue("app_settings_json", """{"libraryCardStyle":"OVERLAY_TITLE"}""")
+
+        val existing = repo.getSettings()
+        assertEquals(CoverGridDensity.STANDARD, existing.coverGridDensity)
+        assertEquals(LibraryCardStyle.OVERLAY_TITLE, existing.libraryCardStyle)
+
+        repo.update { it.copy(coverGridDensity = CoverGridDensity.COMPACT) }
+        val saved = repo.getSettings()
+        assertEquals(CoverGridDensity.COMPACT, saved.coverGridDensity)
+        assertEquals(LibraryCardStyle.OVERLAY_TITLE, saved.libraryCardStyle)
     }
 
     @Test

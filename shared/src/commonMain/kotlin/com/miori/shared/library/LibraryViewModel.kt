@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.AppSettingsRepository
 import com.miori.core.database.repository.CategoryRecord
+import com.miori.core.database.repository.CoverGridDensity
 import com.miori.core.database.repository.DownloadRepository
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.InstalledPluginRecord
@@ -21,6 +22,28 @@ import com.miori.core.model.MediaType
 import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.feature.comic.local.ScanLocalLibraryUseCase
 import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_category_created
+import com.miori.shared.resources.library_category_deleted
+import com.miori.shared.resources.library_downloader_unavailable
+import com.miori.shared.resources.library_novel_import_failed
+import com.miori.shared.resources.library_novel_import_unavailable
+import com.miori.shared.resources.library_novel_imported
+import com.miori.shared.resources.library_refresh_complete
+import com.miori.shared.resources.library_refresh_failed
+import com.miori.shared.resources.library_root_removed
+import com.miori.shared.resources.library_root_scanned
+import com.miori.shared.resources.library_scan_failed
+import com.miori.shared.resources.library_selection_added_to_category
+import com.miori.shared.resources.library_selection_added_to_new_category
+import com.miori.shared.resources.library_selection_download_queued
+import com.miori.shared.resources.library_selection_marked_read
+import com.miori.shared.resources.library_selection_marked_unread
+import com.miori.shared.resources.library_selection_no_downloadable
+import com.miori.shared.resources.library_selection_removed
+import com.miori.shared.resources.library_source_local
+import com.miori.shared.resources.library_work_marked_read
+import com.miori.shared.resources.library_work_marked_unread
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +54,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 fun interface LocalNovelImporter {
     suspend fun importLocalNovel(fileUriOrPath: String, displayName: String?): LibraryMediaRecord
@@ -70,6 +95,7 @@ data class LibraryUiState(
     val isSelecting: Boolean = false,
     val showBatchCategoryDialog: Boolean = false,
     val cardStyle: LibraryCardStyle = LibraryCardStyle.OUTSIDE_TITLE,
+    val gridDensity: CoverGridDensity = CoverGridDensity.STANDARD,
     val sortBy: LibrarySortBy = LibrarySortBy.LAST_READ,
     val sortAscending: Boolean = false,
     val badgeFlags: LibraryBadgeFlags = LibraryBadgeFlags(),
@@ -113,6 +139,7 @@ sealed interface LibraryAction {
     data class RenameCategory(val categoryId: String, val newName: String) : LibraryAction
     data class DeleteCategory(val categoryId: String) : LibraryAction
     data class SetCardStyle(val style: LibraryCardStyle) : LibraryAction
+    data class SetGridDensity(val density: CoverGridDensity) : LibraryAction
     data class SelectSort(val sortBy: LibrarySortBy) : LibraryAction
     data class ToggleBadgeFlag(val flag: String, val enabled: Boolean) : LibraryAction
     data class SetUnreadOnly(val enabled: Boolean) : LibraryAction
@@ -136,7 +163,7 @@ sealed interface LibraryAction {
 }
 
 sealed interface LibraryEffect {
-    data class ShowMessage(val message: String) : LibraryEffect
+    class ShowMessage(val resource: StringResource, vararg val arguments: Any) : LibraryEffect
 }
 
 class LibraryViewModel(
@@ -188,7 +215,7 @@ class LibraryViewModel(
             .eachCount()
 
         val sourceBadgeMap = buildMap {
-            put("local", SourceBadgeInfo(sourceId = "local", displayName = "本地"))
+            put("local", SourceBadgeInfo(sourceId = "local", displayName = getString(Res.string.library_source_local)))
             plugins.forEach { plugin ->
                 val m = plugin.manifest
                 put(
@@ -278,6 +305,7 @@ class LibraryViewModel(
             isSelecting = ctrl.isSelecting,
             showBatchCategoryDialog = ctrl.showBatchCategoryDialog,
             cardStyle = settings.libraryCardStyle,
+            gridDensity = settings.coverGridDensity,
             sortBy = settings.librarySortBy,
             sortAscending = settings.librarySortAscending,
             badgeFlags = settings.libraryBadgeFlags,
@@ -333,7 +361,7 @@ class LibraryViewModel(
             is LibraryAction.DeleteRoot -> {
                 viewModelScope.launch {
                     libraryRepository.deleteLocalRoot(action.rootId)
-                    _effects.trySend(LibraryEffect.ShowMessage("已移除本地目录及索引"))
+                    _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_root_removed))
                 }
             }
             LibraryAction.OpenManualPathDialog -> {
@@ -379,7 +407,7 @@ class LibraryViewModel(
                 viewModelScope.launch {
                     val created = libraryRepository.createCategory(action.name)
                     if (created != null) {
-                        _effects.trySend(LibraryEffect.ShowMessage("已创建分类「${created.name}」"))
+                        _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_category_created, created.name))
                     }
                 }
             }
@@ -389,10 +417,11 @@ class LibraryViewModel(
             is LibraryAction.DeleteCategory -> {
                 viewModelScope.launch {
                     libraryRepository.deleteCategory(action.categoryId)
-                    _effects.trySend(LibraryEffect.ShowMessage("已删除分类"))
+                    _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_category_deleted))
                 }
             }
             is LibraryAction.SetCardStyle -> updateSettings { it.copy(libraryCardStyle = action.style) }
+            is LibraryAction.SetGridDensity -> updateSettings { it.copy(coverGridDensity = action.density) }
             is LibraryAction.SelectSort -> updateSettings { current ->
                 if (current.librarySortBy == action.sortBy) {
                     current.copy(librarySortAscending = !current.librarySortAscending)
@@ -440,7 +469,7 @@ class LibraryViewModel(
                     val chapters = libraryRepository.getChapters(action.mediaId)
                     libraryRepository.setChaptersRead(chapters.map { it.id }, action.isRead)
                     _effects.trySend(
-                        LibraryEffect.ShowMessage(if (action.isRead) "已将该作品全部标为已读" else "已重置为未读"),
+                        LibraryEffect.ShowMessage(if (action.isRead) Res.string.library_work_marked_read else Res.string.library_work_marked_unread),
                     )
                 }
             }
@@ -488,7 +517,7 @@ class LibraryViewModel(
                         val existing = currentMap[mediaId] ?: emptySet()
                         libraryRepository.setMediaCategories(mediaId, existing + action.categoryId)
                     }
-                    _effects.trySend(LibraryEffect.ShowMessage("已将 ${selectedIds.size} 部作品加入分类"))
+                    _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_selection_added_to_category, selectedIds.size))
                 }
             }
             is LibraryAction.CreateAndAssignBatchCategory -> {
@@ -504,7 +533,7 @@ class LibraryViewModel(
                             val existing = currentMap[mediaId] ?: emptySet()
                             libraryRepository.setMediaCategories(mediaId, existing + created.id)
                         }
-                        _effects.trySend(LibraryEffect.ShowMessage("已新建分类「${created.name}」并加入 ${selectedIds.size} 部作品"))
+                        _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_selection_added_to_new_category, created.name, selectedIds.size))
                     }
                 }
             }
@@ -521,14 +550,15 @@ class LibraryViewModel(
                     }
                     _effects.trySend(
                         LibraryEffect.ShowMessage(
-                            if (action.isRead) "已将 ${selectedIds.size} 部作品标为已读" else "已将 ${selectedIds.size} 部作品重置为未读",
+                            if (action.isRead) Res.string.library_selection_marked_read else Res.string.library_selection_marked_unread,
+                            selectedIds.size,
                         ),
                     )
                 }
             }
             LibraryAction.DownloadSelectedUnread -> {
                 val dm = downloadManager ?: run {
-                    _effects.trySend(LibraryEffect.ShowMessage("下载器未就绪"))
+                    _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_downloader_unavailable))
                     return
                 }
                 val selectedItems = state.value.items.filter { it.id in state.value.selectedMediaIds }
@@ -547,7 +577,12 @@ class LibraryViewModel(
                     }
                     _effects.trySend(
                         LibraryEffect.ShowMessage(
-                            if (enqueuedCount > 0) "已将 $enqueuedCount 个未读章节加入下载队列" else "所选作品暂无可缓存的在线未读章节",
+                            if (enqueuedCount > 0) {
+                                Res.string.library_selection_download_queued
+                            } else {
+                                Res.string.library_selection_no_downloadable
+                            },
+                            enqueuedCount,
                         ),
                     )
                 }
@@ -560,7 +595,7 @@ class LibraryViewModel(
                     selectedIds.forEach { mediaId ->
                         libraryRepository.setInLibrary(mediaId, false)
                     }
-                    _effects.trySend(LibraryEffect.ShowMessage("已将 ${selectedIds.size} 部作品移出书架"))
+                    _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_selection_removed, selectedIds.size))
                 }
             }
         }
@@ -573,7 +608,7 @@ class LibraryViewModel(
 
     private fun importLocalNovel(uriOrPath: String, displayName: String?) {
         val importer = localNovelImporter ?: run {
-            _effects.trySend(LibraryEffect.ShowMessage("小说解析服务暂未就绪"))
+            _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_novel_import_unavailable))
             return
         }
         viewModelScope.launch {
@@ -581,9 +616,9 @@ class LibraryViewModel(
             runCatching {
                 importer.importLocalNovel(uriOrPath, displayName)
             }.onSuccess { saved ->
-                _effects.trySend(LibraryEffect.ShowMessage("已导入本地小说「${saved.title}」(${saved.totalChapters} 章)"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_novel_imported, saved.title, saved.totalChapters))
             }.onFailure { err ->
-                _effects.trySend(LibraryEffect.ShowMessage("导入小说失败：${err.message ?: err}"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_novel_import_failed, err.message ?: err))
             }
             localControl.update { it.copy(isScanning = false) }
         }
@@ -596,9 +631,9 @@ class LibraryViewModel(
             runCatching {
                 scanLocalLibraryUseCase.addAndScanRoot(uri, displayName)
             }.onSuccess { (root, count) ->
-                _effects.trySend(LibraryEffect.ShowMessage("已扫描「${root.displayName}」，发现 $count 部本地作品"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_root_scanned, root.displayName, count))
             }.onFailure { err ->
-                _effects.trySend(LibraryEffect.ShowMessage("扫描失败: ${err.message}"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_scan_failed, err.message.toString()))
             }
             localControl.update { it.copy(isScanning = false) }
         }
@@ -611,9 +646,9 @@ class LibraryViewModel(
             runCatching {
                 scanLocalLibraryUseCase.scanAllRoots()
             }.onSuccess { count ->
-                _effects.trySend(LibraryEffect.ShowMessage("刷新完成，共索引 $count 部本地作品"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_refresh_complete, count))
             }.onFailure { err ->
-                _effects.trySend(LibraryEffect.ShowMessage("刷新失败: ${err.message}"))
+                _effects.trySend(LibraryEffect.ShowMessage(Res.string.library_refresh_failed, err.message.toString()))
             }
             localControl.update { it.copy(isScanning = false) }
         }

@@ -22,6 +22,7 @@ import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.model.MediaStatus
 import com.miori.core.model.MediaType
 import com.miori.core.ui.theme.AppRootTheme
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.browse.explore.ExploreUiState
 import com.miori.shared.FullScreenSubPage
 import com.miori.shared.MainTabsShell
@@ -102,7 +103,7 @@ private fun LibraryScreenLightPreview() {
         LibraryScreen(
             state = state,
             effects = emptyFlow(),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(AppSpacing.none),
             onAction = {},
             onOpenComic = {},
         )
@@ -139,7 +140,7 @@ private fun LibraryFilterSheetAmoledPreview() {
 private fun MediaCardStylesPreview() {
     val media = sampleMediaList().first()
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
-        Box(modifier = Modifier.size(width = 360.dp, height = 240.dp).padding(12.dp)) {
+        Box(modifier = Modifier.size(width = 360.dp, height = 240.dp).padding(AppSpacing.m)) {
             LibraryMediaCard(
                 media = media,
                 style = LibraryCardStyle.OVERLAY_TITLE,
@@ -158,7 +159,7 @@ private fun UpdatesScreenLightPreview() {
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
         UpdatesScreen(
             state = UpdatesUiState(),
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(AppSpacing.none),
             onAction = {},
             onReadChapter = { _, _, _ -> },
             onOpenDetail = {},
@@ -170,7 +171,7 @@ private fun UpdatesScreenLightPreview() {
 @Composable
 private fun SettingsDarkPreview() {
     AppRootTheme(themeMode = AppThemeMode.AMOLED_DARK) {
-        PreviewSettings(AppThemeMode.AMOLED_DARK, PaddingValues(0.dp))
+        PreviewSettings(AppThemeMode.AMOLED_DARK, PaddingValues(AppSpacing.none))
     }
 }
 

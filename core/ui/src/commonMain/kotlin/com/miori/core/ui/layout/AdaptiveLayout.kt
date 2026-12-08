@@ -15,8 +15,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.CoverGridDensity
 import com.miori.core.ui.theme.AppSpacing
-import kotlin.math.floor
-import kotlin.math.max
 
 /** A width with separate thresholds for first measurement, entering and leaving a layout. */
 @Immutable
@@ -204,18 +202,6 @@ val WindowSizeTier.cardHorizontalPadding: Dp
  * Multi-column list count for History, Updates, Downloads, and Categories on wide screens.
  */
 object ResponsiveGridMatrix {
-
-    fun calculateColumns(
-        availableWidthDp: Float,
-        compactCards: Boolean = false,
-        horizontalPaddingDp: Float = 32f,
-        spacingDp: Float = 12f,
-    ): Int {
-        val idealWidth = if (compactCards) 122f else 144f
-        val netWidth = (availableWidthDp - horizontalPaddingDp).coerceAtLeast(idealWidth)
-        val raw = floor(((netWidth + spacingDp) / (idealWidth + spacingDp)).toDouble()).toInt()
-        return max(2, raw)
-    }
 
     fun calculateListColumns(availableWidthDp: Float): Int = when {
         WindowBreakpoints.ThreeColumnList.isReached(availableWidthDp.dp) -> 3
