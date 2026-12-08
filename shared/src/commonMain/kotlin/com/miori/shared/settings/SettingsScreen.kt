@@ -1,12 +1,16 @@
 package com.miori.shared.settings
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -185,7 +189,7 @@ private fun SettingsDirectoryPane(
             SmallTitle(text = "个性化")
         }
         item(key = "personalization-card") {
-            SettingsCard {
+            SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "外观与导航",
                     summary = "${appSettings.themeMode.label} · ${appSettings.accentPalette.label} · ${appSettings.bottomNavStyle.label}",
@@ -200,7 +204,7 @@ private fun SettingsDirectoryPane(
             SmallTitle(text = "阅读体验")
         }
         item(key = "reading-card") {
-            SettingsCard {
+            SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "漫画阅读设置",
                     summary = "${globalPrefs.readingMode.label} · ${globalPrefs.background.label}",
@@ -222,7 +226,7 @@ private fun SettingsDirectoryPane(
             SmallTitle(text = "书架与数据")
         }
         item(key = "library-data-card") {
-            SettingsCard {
+            SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "追更与缓存",
                     summary = updatesSummary,
@@ -231,11 +235,19 @@ private fun SettingsDirectoryPane(
                     onClick = { onSelectCategory(SettingsCategory.UPDATES_CACHE) },
                 )
                 if (onOpenStorage != null) {
-                    ArrowPreference(
-                        title = "存储与缓存管理",
-                        summary = storageSummary,
-                        onClick = onOpenStorage,
-                    )
+                    if (twoPane) {
+                        SettingsActionRow(
+                            title = "存储与缓存管理",
+                            summary = storageSummary,
+                            onClick = onOpenStorage,
+                        )
+                    } else {
+                        ArrowPreference(
+                            title = "存储与缓存管理",
+                            summary = storageSummary,
+                            onClick = onOpenStorage,
+                        )
+                    }
                 }
                 SettingsDirectoryItem(
                     title = "隐私与内容",
@@ -251,7 +263,7 @@ private fun SettingsDirectoryPane(
             SmallTitle(text = "其他")
         }
         item(key = "other-card") {
-            SettingsCard {
+            SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "关于 Miori",
                     summary = "跨平台离线与多源阅读器 · $platformName",
@@ -260,6 +272,28 @@ private fun SettingsDirectoryPane(
                     onClick = { onSelectCategory(SettingsCategory.ABOUT) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDirectoryGroup(
+    twoPane: Boolean,
+    content: @Composable () -> Unit,
+) {
+    if (twoPane) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            content()
+        }
+    } else {
+        SettingsCard {
+            content()
         }
     }
 }

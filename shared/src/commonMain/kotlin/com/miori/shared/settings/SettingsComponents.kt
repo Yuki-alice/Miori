@@ -51,16 +51,25 @@ internal fun SettingsSelectableRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowShape = RoundedCornerShape(12.dp)
+    val rowShape = RoundedCornerShape(16.dp)
     val backgroundColor = if (selected) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.12f)
+        MiuixTheme.colorScheme.tertiaryContainer
     } else {
         Color.Transparent
+    }
+    val titleColor = if (selected) {
+        MiuixTheme.colorScheme.onTertiaryContainer
+    } else {
+        MiuixTheme.colorScheme.onSurface
+    }
+    val summaryColor = if (selected) {
+        MiuixTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.72f)
+    } else {
+        MiuixTheme.colorScheme.onSurfaceVariantSummary
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 3.dp)
             .clip(rowShape)
             .background(backgroundColor)
             .selectable(
@@ -68,18 +77,14 @@ internal fun SettingsSelectableRow(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(
             text = title,
             style = MiuixTheme.textStyles.headline1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) {
-                MiuixTheme.colorScheme.primary
-            } else {
-                MiuixTheme.colorScheme.onSurface
-            },
+            color = titleColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -87,11 +92,59 @@ internal fun SettingsSelectableRow(
             Text(
                 text = summary,
                 style = MiuixTheme.textStyles.body2,
-                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                color = summaryColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+}
+
+@Composable
+internal fun SettingsActionRow(
+    title: String,
+    summary: String?,
+    onClick: () -> Unit,
+) {
+    val rowShape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .background(Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.headline1,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!summary.isNullOrBlank()) {
+                Text(
+                    text = summary,
+                    style = MiuixTheme.textStyles.body2,
+                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Icon(
+            imageVector = AppIcons.ChevronForward,
+            contentDescription = null,
+            tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
