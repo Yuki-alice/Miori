@@ -18,7 +18,6 @@ All upstream skills are pinned to explicit 2026 commit revisions from official v
 | `kotlin-tooling-agp9-migration` | [SKILL.md](../.agents/skills/kotlin-tooling-agp9-migration/SKILL.md) | `Kotlin/kotlin-agent-skills` (JetBrains) | `087f568` | Apache-2.0 | Official JetBrains AGP 9 + KMP library/app split practices |
 | `systematic-debugging` | [SKILL.md](../.agents/skills/systematic-debugging/SKILL.md) | `obra/superpowers` | `22f0b46` | MIT | Root-cause tracing and reproduction discipline before patching |
 | `test-driven-development` | [SKILL.md](../.agents/skills/test-driven-development/SKILL.md) | `obra/superpowers` | `22f0b46` | MIT | Red-green-refactor cycle and clean test design |
-| `verification-before-completion` | [SKILL.md](../.agents/skills/verification-before-completion/SKILL.md) | `obra/superpowers` | `22f0b46` | MIT | Fresh test/build evidence check before reporting completion |
 | `doc-coauthoring` | [SKILL.md](../.agents/skills/doc-coauthoring/SKILL.md) | `anthropics/skills` (Anthropic) | `c82f95b` | Apache-2.0 | Structured technical spec and documentation drafting workflow |
 | `coding-guidelines` | [SKILL.md](../.agents/skills/coding-guidelines/SKILL.md) | `actionbook/rust-skills` | `5c40d3a` | MIT | Idiomatic Rust style, error handling, ownership, and safety |
 | `miuix-components` | [SKILL.md](../.agents/skills/miuix-components/SKILL.md) | `limczhh/miuix-skill` | `9098b23` | MIT | Miuix `0.9.5-rc05` component catalog, `miuix-glass`, `miuix-icons-symbol`, `miuix-nav`, and migration rules |

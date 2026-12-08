@@ -84,7 +84,6 @@ This document defines mandatory engineering, naming, architecture, documentation
 | `kotlin-tooling-agp9-migration` | Official (`Kotlin/kotlin-agent-skills`) | JetBrains Kotlin + AGP 9 & KMP build migration guidance |
 | `systematic-debugging` | Community (`obra/superpowers`) | Root-cause analysis & disciplined bug reproduction before fixes |
 | `test-driven-development` | Community (`obra/superpowers`) | Red-green-refactor cycle & clean unit test design |
-| `verification-before-completion` | Community (`obra/superpowers`) | Evidence-first build/test verification before claiming completion |
 | `doc-coauthoring` | Official (`anthropics/skills`) | Structured technical spec and documentation drafting workflow |
 | `coding-guidelines` | Community (`actionbook/rust-skills`) | Idiomatic Rust error handling, ownership, and safety rules |
 | `miuix-components` | Community (`limczhh/miuix-skill`) | Miuix `0.9.5-rc05` APIs, `miuix-glass`, `miuix-icons-symbol`, `miuix-nav` & migrations |
