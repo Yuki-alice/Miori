@@ -26,14 +26,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.miori.core.ui.layout.CoverGridDefaults
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlin.math.abs
 
-val MediaCoverCornerRadius = 9.dp
+val MediaCoverCornerRadius = AppRadius.cover
 val MediaCoverShape = RoundedCornerShape(MediaCoverCornerRadius)
 
 private data class CoverPlaceholderPalette(
@@ -70,7 +74,7 @@ fun MediaCoverImage(
     coverModel: Any?,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    aspectRatio: Float = 0.72f,
+    aspectRatio: Float = CoverGridDefaults.standardAspectRatio,
     cornerRadius: Dp = MediaCoverCornerRadius,
     placeholderTitle: String? = contentDescription,
     placeholderSeed: String? = null,
@@ -93,7 +97,7 @@ fun MediaCoverImage(
             .background(
                 Brush.verticalGradient(listOf(palette.topColor, palette.bottomColor)),
             )
-            .border(0.5.dp, MiuixTheme.colorScheme.outline.copy(alpha = 0.24f), shape),
+            .border(AppStroke.subtle, MiuixTheme.colorScheme.outline.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center,
     ) {
         if (!imageLoaded || imageFailed) {
@@ -101,7 +105,7 @@ fun MediaCoverImage(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .fillMaxHeight()
-                    .width(4.dp)
+                    .width(AppSpacing.xs)
                     .background(palette.spineColor.copy(alpha = 0.65f)),
             )
             if (displayTitle.isNotEmpty()) {
@@ -113,14 +117,14 @@ fun MediaCoverImage(
                     textAlign = TextAlign.Center,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 12.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
+                    modifier = Modifier.padding(start = AppSpacing.m, end = AppSpacing.tight, top = AppSpacing.m, bottom = AppSpacing.m),
                 )
             } else {
                 Icon(
                     imageVector = AppIcons.Book,
                     contentDescription = null,
                     tint = palette.titleColor.copy(alpha = 0.55f),
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(AppSize.largeToolbarIcon),
                 )
             }
         }

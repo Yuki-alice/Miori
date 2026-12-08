@@ -29,6 +29,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.miori.core.database.PlatformDatabaseContext
 import com.miori.core.network.PlatformNetworkContext
 import com.miori.core.storage.PlatformFileContext
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.webview.PlatformWebViewContext
 import com.miori.desktop.DesktopWindowStateStore.toInitialPosition
 import com.miori.desktop.DesktopWindowStateStore.toInitialSize
@@ -121,7 +122,7 @@ fun main() = application {
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
-                                    .padding(start = 14.dp),
+                                    .padding(start = AppSpacing.inset),
                             )
                         }
                     }

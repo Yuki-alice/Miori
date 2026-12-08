@@ -1,8 +1,6 @@
 package com.miori.core.ui.navigation
 
 import androidx.compose.animation.core.AnimationSpec
-import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
@@ -16,6 +14,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import com.miori.core.ui.theme.MotionTokens
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -63,6 +62,9 @@ class SelectionCoordinator(
     var isNavigating by mutableStateOf(false)
         private set
 
+    var jumpCount by mutableIntStateOf(0)
+        private set
+
     private var generation: Int = 0
     private var activeJob: Job? = null
 
@@ -90,10 +92,11 @@ class SelectionCoordinator(
                 if (count == 2) {
                     target.animateScrollToPage(
                         page = targetIndex,
-                        animationSpec = tween(durationMillis = TWO_PAGE_DURATION_MS, easing = EaseInOut),
+                        animationSpec = MotionTokens.tween(MotionTokens.durationLong),
                     )
                 } else {
                     target.scrollToPage(targetIndex)
+                    jumpCount++
                 }
             } finally {
                 if (token == generation) {
@@ -128,10 +131,6 @@ class SelectionCoordinator(
             selectedIndex = current
             onSelectionChanged(current)
         }
-    }
-
-    private companion object {
-        const val TWO_PAGE_DURATION_MS = 300
     }
 }
 

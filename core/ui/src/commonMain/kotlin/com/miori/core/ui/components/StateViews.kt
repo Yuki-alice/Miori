@@ -16,7 +16,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
+import com.miori.core.ui.resources.Res
+import com.miori.core.ui.resources.ui_load_failed
+import com.miori.core.ui.resources.ui_loading
+import com.miori.core.ui.resources.ui_retry
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -38,7 +44,7 @@ fun CardSegment(
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = cornerRadius,
-        insideMargin = PaddingValues(0.dp),
+        insideMargin = PaddingValues(AppSpacing.none),
         content = content,
     )
 }
@@ -55,7 +61,7 @@ fun AppEmptyState(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 40.dp),
+            .padding(horizontal = AppSpacing.xxl, vertical = AppSpacing.emptyState),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -63,9 +69,9 @@ fun AppEmptyState(
             imageVector = icon,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.65f),
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(AppSize.smallControl),
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(AppSpacing.m))
         Text(
             text = title,
             style = MiuixTheme.textStyles.headline2,
@@ -74,7 +80,7 @@ fun AppEmptyState(
             textAlign = TextAlign.Center,
         )
         if (description.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(AppSpacing.compact))
             Text(
                 text = description,
                 style = MiuixTheme.textStyles.body2,
@@ -83,7 +89,7 @@ fun AppEmptyState(
             )
         }
         if (!actionLabel.isNullOrBlank() && onAction != null) {
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(AppSpacing.inset))
             TextButton(
                 text = actionLabel,
                 onClick = onAction,
@@ -94,20 +100,20 @@ fun AppEmptyState(
 
 @Composable
 fun AppErrorState(
-    title: String = "加载失败",
+    title: String = stringResource(Res.string.ui_load_failed),
     message: String,
-    retryLabel: String = "重试",
+    retryLabel: String = stringResource(Res.string.ui_retry),
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(18.dp),
+        insideMargin = PaddingValues(AppSpacing.roomy),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
         ) {
             Text(
                 text = title,
@@ -122,7 +128,7 @@ fun AppErrorState(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(AppSpacing.xxs))
             TextButton(
                 text = retryLabel,
                 onClick = onRetry,
@@ -133,15 +139,15 @@ fun AppErrorState(
 
 @Composable
 fun AppLoadingState(
-    label: String = "加载中...",
+    label: String = stringResource(Res.string.ui_loading),
     modifier: Modifier = Modifier,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 36.dp),
+            .padding(vertical = AppSpacing.emptyStateCompact),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
     ) {
         InfiniteProgressIndicator()
         if (label.isNotBlank()) {

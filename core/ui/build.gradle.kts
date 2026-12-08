@@ -18,6 +18,9 @@ kotlin {
             }
         }
         minSdk = libs.versions.androidMinSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
     }
 
     jvm()
@@ -40,6 +43,7 @@ kotlin {
             api(libs.miuix.squircle)
             api(libs.coil.compose)
 
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
         }
         commonTest.dependencies {
@@ -47,4 +51,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.miori.core.ui.resources"
 }

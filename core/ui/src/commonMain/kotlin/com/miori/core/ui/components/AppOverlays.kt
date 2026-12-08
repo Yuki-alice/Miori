@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -17,9 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
+import com.miori.core.ui.resources.Res
+import com.miori.core.ui.resources.ui_close
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
 import com.miori.core.ui.theme.AppTheme
 import com.miori.core.ui.theme.MiuixSpacing
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
@@ -51,7 +58,7 @@ fun AppBottomSheet(
         title = title,
         endAction = endAction ?: {
             IconButton(onClick = onDismissRequest) {
-                Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
+                Icon(imageVector = AppIcons.Close, contentDescription = stringResource(Res.string.ui_close))
             }
         },
         onDismissRequest = onDismissRequest,
@@ -60,7 +67,7 @@ fun AppBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 20.dp),
+                .padding(bottom = AppSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(MiuixSpacing.SectionGap),
         ) {
             content()
@@ -112,18 +119,20 @@ fun AppFilterChip(
     } else {
         MiuixTheme.colorScheme.onSurface
     }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(AppRadius.chip)
 
     Card(
-        modifier = modifier.then(
-            if (selected) {
-                Modifier.border(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.45f), shape)
-            } else {
-                Modifier
-            },
-        ),
-        cornerRadius = 10.dp,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+        modifier = modifier
+            .heightIn(min = AppSize.smallControl)
+            .then(
+                if (selected) {
+                    Modifier.border(AppStroke.standard, MiuixTheme.colorScheme.primary.copy(alpha = 0.45f), shape)
+                } else {
+                    Modifier
+                },
+            ),
+        cornerRadius = AppRadius.chip,
+        insideMargin = PaddingValues(horizontal = AppSpacing.m, vertical = AppSpacing.narrow),
         colors = CardDefaults.defaultColors(color = bgColor, contentColor = fgColor),
         pressFeedbackType = PressFeedbackType.Sink,
         showIndication = true,
@@ -153,9 +162,9 @@ fun AppToggleRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(AppRadius.compactRow))
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.xs, vertical = AppSpacing.s),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -165,7 +174,7 @@ fun AppToggleRow(
             color = MiuixTheme.colorScheme.onSurface,
             modifier = Modifier
                 .weight(1f)
-                .padding(end = 12.dp),
+                .padding(end = AppSpacing.m),
         )
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
@@ -196,11 +205,11 @@ fun AppStatusBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(AppRadius.compactRow))
             .background(bgColor)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
     ) {
         Text(
             text = message,

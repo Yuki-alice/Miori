@@ -1,19 +1,17 @@
 package com.miori.core.ui.theme
 
-import androidx.compose.ui.unit.dp
-
 /**
- * Canonical Miuix layout metrics derived from `miuix-guidelines`.
+ * Miuix layout aliases for the shared spacing and size tokens.
  */
 object MiuixSpacing {
-    val CardOuterHorizontal = 12.dp
-    val CardOuterBottom = 12.dp
-    val SectionGap = 12.dp
-    val PageBottomExtra = 16.dp
-    val DialogContentGap = 16.dp
-    val DialogActionGap = 20.dp
-    val TagHorizontalPadding = 10.dp
-    val TagVerticalPadding = 6.dp
-    val TagIconSize = 16.dp
-    val TagIconGap = 4.dp
+    val CardOuterHorizontal = AppSpacing.m
+    val CardOuterBottom = AppSpacing.m
+    val SectionGap = AppSpacing.m
+    val PageBottomExtra = AppSpacing.l
+    val DialogContentGap = AppSpacing.l
+    val DialogActionGap = AppSpacing.xl
+    val TagHorizontalPadding = AppSpacing.tight
+    val TagVerticalPadding = AppSpacing.compact
+    val TagIconSize = AppSize.inlineIcon
+    val TagIconGap = AppSpacing.xs
 }

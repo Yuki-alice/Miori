@@ -22,7 +22,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.miori.core.ui.resources.Res
+import com.miori.core.ui.resources.source_icon_local
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
 import com.miori.core.ui.theme.AppTheme
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import kotlin.math.abs
@@ -97,9 +102,9 @@ private fun fallbackInitial(info: SourceBadgeInfo): String {
 fun SourceIconBadge(
     info: SourceBadgeInfo,
     modifier: Modifier = Modifier,
-    size: Dp = 20.dp,
+    size: Dp = AppSize.actionIcon,
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val shape = RoundedCornerShape(AppRadius.badge)
     if (info.sourceId == "local") {
         Box(
             modifier = modifier
@@ -110,7 +115,7 @@ fun SourceIconBadge(
         ) {
             Icon(
                 imageVector = AppIcons.Folder,
-                contentDescription = info.displayName.ifBlank { "本地" },
+                contentDescription = info.displayName.ifBlank { stringResource(Res.string.source_icon_local) },
                 tint = AppTheme.semantic.badgeMutedFg,
                 modifier = Modifier.size(size * 0.65f),
             )
@@ -154,7 +159,7 @@ fun SourceIconBadge(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(1.5.dp)
-                    .clip(RoundedCornerShape(4.5.dp)),
+                    .clip(RoundedCornerShape(AppRadius.sourceGlyph)),
             )
         }
     }

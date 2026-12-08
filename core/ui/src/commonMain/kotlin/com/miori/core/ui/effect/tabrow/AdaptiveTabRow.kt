@@ -3,9 +3,7 @@
 package com.miori.core.ui.effect.tabrow
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Indication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.FlingBehavior
@@ -54,7 +52,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
+import com.miori.core.ui.theme.MotionTokens
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -109,7 +114,7 @@ fun AdaptiveTabRow(
 
     val fallbackProgress by animateFloatAsState(
         targetValue = selected.toFloat(),
-        animationSpec = tween(INDICATOR_DURATION_MILLIS, easing = LinearEasing),
+        animationSpec = MotionTokens.tween(),
         label = "AdaptiveTabRowEmphasis",
     )
     val emphasisProgress by remember(selectionProgress, selected) {
@@ -139,8 +144,10 @@ fun AdaptiveTabRow(
                     indicatorOffset.snapTo(targetOffset)
                     indicatorWidth.snapTo(targetWidth)
                 } else {
-                    indicatorOffset.animateTo(targetOffset, tween(INDICATOR_DURATION_MILLIS, easing = LinearEasing))
-                    indicatorWidth.animateTo(targetWidth, tween(INDICATOR_DURATION_MILLIS, easing = LinearEasing))
+                    coroutineScope {
+                        launch { indicatorOffset.animateTo(targetOffset, MotionTokens.tween()) }
+                        launch { indicatorWidth.animateTo(targetWidth, MotionTokens.tween()) }
+                    }
                 }
             }
         }
@@ -172,7 +179,7 @@ fun AdaptiveTabRow(
                 if (lastSettledSelectedTabIndex < 0) {
                     scrollState.scrollTo(target)
                 } else {
-                    scrollState.animateScrollTo(target)
+                    scrollState.animateScrollTo(target, animationSpec = MotionTokens.tween())
                 }
                 lastSettledSelectedTabIndex = selected
             }
@@ -291,7 +298,7 @@ private fun AdaptiveTabItem(
             )
             .squircleBackground(color = containerColor, cornerRadius = cornerRadius)
             .squircleBorder(
-                width = { 1.dp },
+                width = { AppStroke.standard },
                 color = { outlineColor },
                 cornerRadius = cornerRadius,
             )
@@ -325,12 +332,12 @@ private fun AdaptiveTabItem(
 }
 
 object AdaptiveTabRowDefaults {
-    val TabHeight = 40.dp
-    val CornerRadius = 12.dp
-    val ItemSpacing = 9.dp
-    val ContentPadding = 12.dp
+    val TabHeight = AppSize.compactControl
+    val CornerRadius = AppSpacing.m
+    val ItemSpacing = AppSpacing.interItem
+    val ContentPadding = AppSpacing.m
     val MinItemWidth = 64.dp
-    val ItemHorizontalPadding = 12.dp
+    val ItemHorizontalPadding = AppSpacing.m
     val LabelWeight = FontWeight.Medium
     val Indication: Indication = SinkFeedback(sinkAmount = 0.92f)
 
@@ -392,6 +399,5 @@ data class AdaptiveTabRowColors(
 }
 
 private const val EMPHASIS_STEPS = 8
-private const val INDICATOR_DURATION_MILLIS = 200
-private val TAB_BADGE_RADIUS = 3.dp
-private val TAB_BADGE_INSET = 6.dp
+private val TAB_BADGE_RADIUS = AppRadius.progress
+private val TAB_BADGE_INSET = AppSpacing.compact

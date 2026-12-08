@@ -98,4 +98,10 @@ data class AppSettings(
     val autoDownloadWifiOnly: Boolean = true,
     val autoDeleteReadCache: Boolean = false,
     val cacheLimitMb: Int = 1024,
+    val coverGridDensity: CoverGridDensity = CoverGridDensity.STANDARD,
 )
+
+enum class CoverGridDensity {
+    STANDARD,
+    COMPACT,
+}

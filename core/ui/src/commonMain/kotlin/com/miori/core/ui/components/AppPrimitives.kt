@@ -4,7 +4,6 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +32,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.miori.core.ui.layout.CoverGridDefaults
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.ui.theme.MiuixSpacing
+import com.miori.core.ui.theme.MotionTokens
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -65,12 +69,12 @@ fun AppTagPill(
     } else {
         MiuixTheme.colorScheme.onSurface
     }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(AppRadius.thumbnail)
 
     if (onClick != null) {
         Card(
             modifier = modifier,
-            cornerRadius = 8.dp,
+            cornerRadius = AppRadius.thumbnail,
             insideMargin = PaddingValues(
                 horizontal = MiuixSpacing.TagHorizontalPadding,
                 vertical = MiuixSpacing.TagVerticalPadding,
@@ -140,7 +144,7 @@ fun ShimmerPlaceholder(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900),
+            animation = MotionTokens.tween(MotionTokens.shimmerDuration),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "shimmerFraction",
@@ -159,27 +163,28 @@ fun ShimmerPlaceholder(
 fun CoverCardSkeleton(
     cardWidth: Dp = 116.dp,
     modifier: Modifier = Modifier,
+    coverAspectRatio: Float = CoverGridDefaults.standardAspectRatio,
 ) {
     Column(modifier = modifier.width(cardWidth)) {
         ShimmerPlaceholder(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.72f),
+                .aspectRatio(coverAspectRatio),
             cornerRadius = MediaCoverCornerRadius,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(AppSpacing.compact))
         ShimmerPlaceholder(
             modifier = Modifier
                 .fillMaxWidth(0.88f)
-                .height(14.dp),
-            cornerRadius = 4.dp,
+                .height(AppSize.captionIcon),
+            cornerRadius = AppRadius.chart,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(AppSpacing.xs))
         ShimmerPlaceholder(
             modifier = Modifier
                 .fillMaxWidth(0.56f)
-                .height(12.dp),
-            cornerRadius = 4.dp,
+                .height(AppSize.badgeIcon),
+            cornerRadius = AppRadius.chart,
         )
     }
 }
@@ -189,26 +194,28 @@ fun ExploreShelfSkeleton(
     cardWidth: Dp = 116.dp,
     itemCount: Int = 5,
     modifier: Modifier = Modifier,
+    cardGap: Dp = AppSpacing.tight,
+    coverAspectRatio: Float = CoverGridDefaults.standardAspectRatio,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 16.dp),
+            modifier = Modifier.padding(horizontal = AppSpacing.l),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
         ) {
-            ShimmerPlaceholder(modifier = Modifier.size(22.dp), cornerRadius = 6.dp)
-            ShimmerPlaceholder(modifier = Modifier.width(120.dp).height(16.dp), cornerRadius = 4.dp)
+            ShimmerPlaceholder(modifier = Modifier.size(AppSize.railIcon), cornerRadius = AppRadius.badge)
+            ShimmerPlaceholder(modifier = Modifier.width(120.dp).height(AppSize.inlineIcon), cornerRadius = AppRadius.chart)
         }
         LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = AppSpacing.l),
+            horizontalArrangement = Arrangement.spacedBy(cardGap),
             userScrollEnabled = false,
         ) {
             items(itemCount) {
-                CoverCardSkeleton(cardWidth = cardWidth)
+                CoverCardSkeleton(cardWidth = cardWidth, coverAspectRatio = coverAspectRatio)
             }
         }
     }
