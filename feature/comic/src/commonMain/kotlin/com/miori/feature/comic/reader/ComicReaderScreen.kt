@@ -72,6 +72,8 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.ImageTransform
 import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
 import com.miori.core.ui.reader.KeepScreenOnEffect
 import com.miori.core.ui.reader.ReaderChapterDrawer
 import com.miori.core.ui.reader.ReaderCommentsDrawer
@@ -82,10 +84,36 @@ import com.miori.core.ui.reader.ReaderToastPill
 import com.miori.core.ui.reader.ReaderTopHudBar
 import com.miori.core.ui.reader.VolumeKeyDirection
 import com.miori.core.ui.reader.VolumeKeyEventBus
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.MotionTokens
+import com.miori.core.ui.theme.rememberReaderChrome
 import com.miori.feature.comic.local.CroppedLocalPageModel
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_chapter_comments
+import com.miori.feature.comic.resources.comic_chapter_current
+import com.miori.feature.comic.resources.comic_chapter_last_page
+import com.miori.feature.comic.resources.comic_chapter_page_count
+import com.miori.feature.comic.resources.comic_chapter_read
+import com.miori.feature.comic.resources.comic_error_title
+import com.miori.feature.comic.resources.comic_incognito_badge
+import com.miori.feature.comic.resources.comic_incognito_notice
+import com.miori.feature.comic.resources.comic_last_chapter_banner
+import com.miori.feature.comic.resources.comic_loading
+import com.miori.feature.comic.resources.comic_next_chapter_banner
+import com.miori.feature.comic.resources.comic_page_badge
+import com.miori.feature.comic.resources.comic_page_number
+import com.miori.feature.comic.resources.comic_page_parse_failed
+import com.miori.feature.comic.resources.comic_page_parsing
+import com.miori.feature.comic.resources.comic_page_retry_parse
+import com.miori.feature.comic.resources.comic_previous_chapter_banner
+import com.miori.feature.comic.resources.comic_reading_settings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
@@ -126,7 +154,7 @@ fun ComicReaderScreen(
     LaunchedEffect(effects) {
         effects.collectLatest { effect ->
             when (effect) {
-                is ComicReaderEffect.ShowMessage -> toastMessage = effect.text
+                is ComicReaderEffect.ShowMessage -> toastMessage = getString(effect.resource, *effect.arguments)
             }
         }
     }
@@ -168,10 +196,11 @@ fun ComicReaderScreen(
         ReaderBackground.SYSTEM -> MiuixTheme.colorScheme.background
     }
     val readerBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
+    val readerChrome = rememberReaderChrome(state.preferences.background)
     val hudBarColor = if (readerBackdrop != null && blurStyle != TopBarBlurStyle.OFF) {
         Color.Transparent
     } else {
-        MiuixTheme.colorScheme.surface.copy(alpha = 0.94f)
+        readerChrome.barSurface.copy(alpha = 0.94f)
     }
 
     BoxWithConstraints(
@@ -259,7 +288,7 @@ fun ComicReaderScreen(
                 }
             },
     ) {
-        val isWide = maxWidth >= 720.dp
+        val isWide = rememberBreakpointReached(maxWidth, WindowBreakpoints.ReaderControls)
 
         Box(
             modifier = Modifier
@@ -271,13 +300,13 @@ fun ComicReaderScreen(
                 state.isLoading -> {
                     ReaderLoadingOverlay(
                         isLoading = true,
-                        message = "正在加载章节...",
+                        message = stringResource(Res.string.comic_loading),
                         contentColor = if (state.preferences.background == ReaderBackground.WHITE) Color.Black else Color.White,
                     )
                 }
                 state.error != null -> {
                     ReaderErrorCard(
-                        title = "无法打开章节",
+                        title = stringResource(Res.string.comic_error_title),
                         message = state.error,
                         onBack = onBack,
                         onRetry = { onAction(ComicReaderAction.ReloadChapter) },
@@ -303,7 +332,7 @@ fun ComicReaderScreen(
 
         ReaderIncognitoPill(
             visible = state.isIncognito && state.showHud,
-            text = "无痕模式：不记录历史与进度",
+            text = stringResource(Res.string.comic_incognito_notice),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -316,15 +345,16 @@ fun ComicReaderScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(14.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .padding(AppSpacing.inset)
+                    .clip(RoundedCornerShape(AppRadius.chip))
                     .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                    .padding(horizontal = AppSpacing.tight, vertical = AppSpacing.xs),
             ) {
-                val badgeText = buildString {
-                    append("${state.currentPageIndex + 1} / ${state.totalPages}")
-                    if (state.isIncognito) append(" · 无痕")
-                }
+                val badgeText = stringResource(
+                    if (state.isIncognito) Res.string.comic_incognito_badge else Res.string.comic_page_badge,
+                    state.currentPageIndex + 1,
+                    state.totalPages,
+                )
                 Text(
                     text = badgeText,
                     color = Color.White,
@@ -353,20 +383,22 @@ fun ComicReaderScreen(
             onOpenComments = { onAction(ComicReaderAction.ToggleCommentsDrawer) },
             onOpenChapters = { onAction(ComicReaderAction.ToggleChapterDrawer) },
             onOpenSettings = { onAction(ComicReaderAction.ToggleSettingsSheet) },
-            settingsContentDescription = "阅读设置",
+            settingsContentDescription = stringResource(Res.string.comic_reading_settings),
             modifier = Modifier.align(Alignment.TopCenter),
+            chrome = readerChrome,
         )
 
         AnimatedVisibility(
             visible = state.showHud && state.totalPages > 0,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
+            enter = fadeIn(MotionTokens.tween()) + slideInVertically(MotionTokens.tween()) { it },
+            exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutVertically(MotionTokens.tween()) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             ComicBottomHud(
                 state = state,
                 backdrop = readerBackdrop,
                 blurStyle = blurStyle,
+                chrome = readerChrome,
                 onAction = onAction,
             )
         }
@@ -386,17 +418,17 @@ fun ComicReaderScreen(
             onDismiss = { onAction(ComicReaderAction.ToggleChapterDrawer) },
             statusLabel = { ch, isCurrent ->
                 when {
-                    isCurrent -> "当前"
-                    ch.isRead -> "已读"
-                    ch.lastPageRead > 0 -> "P.${ch.lastPageRead + 1}"
-                    else -> "${ch.pageCount}P"
+                    isCurrent -> stringResource(Res.string.comic_chapter_current)
+                    ch.isRead -> stringResource(Res.string.comic_chapter_read)
+                    ch.lastPageRead > 0 -> stringResource(Res.string.comic_chapter_last_page, ch.lastPageRead + 1)
+                    else -> stringResource(Res.string.comic_chapter_page_count, ch.pageCount)
                 }
             },
         )
 
         ReaderCommentsDrawer(
             visible = state.showCommentsDrawer,
-            title = "章节评论",
+            title = stringResource(Res.string.comic_chapter_comments),
             chapterTitle = state.currentChapter?.title.orEmpty(),
             comments = state.chapterComments,
             isLoading = state.isLoadingComments,
@@ -517,7 +549,7 @@ private fun ReaderViewport(
                             is ReaderSpread.Pair -> {
                                 Row(
                                     modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ReaderPageSlot(
@@ -639,7 +671,7 @@ private fun ReaderViewport(
                     if (state.hasPrevChapter) {
                         item(key = "prev_chapter_banner") {
                             ChapterTransitionBanner(
-                                label = "上一话：${state.chapters[state.currentChapterIndex - 1].title}",
+                                label = stringResource(Res.string.comic_previous_chapter_banner, state.chapters[state.currentChapterIndex - 1].title),
                                 onClick = { onAction(ComicReaderAction.PrevChapter) },
                             )
                         }
@@ -665,9 +697,9 @@ private fun ReaderViewport(
                     item(key = "next_chapter_banner") {
                         ChapterTransitionBanner(
                             label = if (state.hasNextChapter) {
-                                "点击继续下一话：${state.chapters[state.currentChapterIndex + 1].title}"
+                                stringResource(Res.string.comic_next_chapter_banner, state.chapters[state.currentChapterIndex + 1].title)
                             } else {
-                                "已是最新一话"
+                                stringResource(Res.string.comic_last_chapter_banner)
                             },
                             enabled = state.hasNextChapter,
                             onClick = {
@@ -733,7 +765,7 @@ private fun ReaderPageSlot(
                 if (webtoonMode) {
                     AsyncImage(
                         model = model,
-                        contentDescription = "第 ${item.index + 1} 页",
+                        contentDescription = stringResource(Res.string.comic_page_number, item.index + 1),
                         contentScale = contentScale,
                         onSuccess = { success ->
                             val img = success.result.image
@@ -745,7 +777,7 @@ private fun ReaderPageSlot(
                     val zoomState = rememberCoilZoomState()
                     CoilZoomAsyncImage(
                         model = model,
-                        contentDescription = "第 ${item.index + 1} 页",
+                        contentDescription = stringResource(Res.string.comic_page_number, item.index + 1),
                         zoomState = zoomState,
                         contentScale = contentScale,
                         onSuccess = { success ->
@@ -763,23 +795,23 @@ private fun ReaderPageSlot(
             Box(
                 modifier = modifier
                     .then(if (webtoonMode) Modifier.height(260.dp) else Modifier)
-                    .padding(24.dp),
+                    .padding(AppSpacing.xxl),
                 contentAlignment = Alignment.Center,
             ) {
-                Card(modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth()) {
+                Card(modifier = Modifier.widthIn(max = AppContentWidth.readerDialog).fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(16.dp),
+                        modifier = Modifier.padding(AppSpacing.l),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                     ) {
-                        Text(text = "第 ${item.index + 1} 页解析失败", style = MiuixTheme.textStyles.title4)
+                        Text(text = stringResource(Res.string.comic_page_parse_failed, item.index + 1), style = MiuixTheme.textStyles.title4)
                         Text(
                             text = item.error,
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         TextButton(
-                            text = "重试解析 (第 ${item.attempt + 1} 次)",
+                            text = stringResource(Res.string.comic_page_retry_parse, item.attempt + 1),
                             onClick = onRetry,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             modifier = Modifier.fillMaxWidth(),
@@ -795,11 +827,11 @@ private fun ReaderPageSlot(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     InfiniteProgressIndicator()
                     Text(
-                        text = "正在解析第 ${item.index + 1} 页...",
+                        text = stringResource(Res.string.comic_page_parsing, item.index + 1),
                         color = Color.White,
                         style = MiuixTheme.textStyles.footnote1,
                     )
@@ -818,7 +850,7 @@ private fun ChapterTransitionBanner(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 28.dp),
+            .padding(horizontal = AppSpacing.xxl, vertical = AppSpacing.section),
         contentAlignment = Alignment.Center,
     ) {
         TextButton(

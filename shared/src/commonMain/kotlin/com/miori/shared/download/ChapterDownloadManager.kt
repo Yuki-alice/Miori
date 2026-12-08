@@ -14,9 +14,14 @@ import com.miori.core.model.NovelBlock
 import com.miori.core.model.toSourceFailure
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.storage.platformOkioFileSystem
-import com.miori.feature.novel.parser.normalizeNovelContent
+import com.miori.feature.novel.parser.localizedNovelContentNormalizer
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.download_empty_image
+import com.miori.shared.resources.download_missing_chapter
+import com.miori.shared.resources.download_missing_media
+import com.miori.shared.resources.download_no_pages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,6 +45,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import okio.FileSystem
 import okio.Path
+import org.jetbrains.compose.resources.getString
 
 /**
  * Manages background chapter caching onto platform storage:
@@ -90,10 +96,15 @@ class ChapterDownloadManager(
                 DownloadStatus.QUEUED, DownloadStatus.DOWNLOADING, DownloadStatus.PAUSED -> return
                 DownloadStatus.COMPLETED -> {
                     val media = libraryRepository.getMedia(mediaId) ?: return
+                    val normalize = when (media.mediaType) {
+                        MediaType.NOVEL -> localizedNovelContentNormalizer()
+                        MediaType.COMIC -> null
+                    }
                     val valid = downloadRepository.readCompletedChapter(chapterId) { record ->
-                        when (media.mediaType) {
-                            MediaType.NOVEL -> cache.readNovel(record, ::normalizeNovelContent)?.let { Unit }
-                            MediaType.COMIC -> cache.readComicPages(record)?.let { Unit }
+                        if (normalize != null) {
+                            cache.readNovel(record, normalize)?.let { Unit }
+                        } else {
+                            cache.readComicPages(record)?.let { Unit }
                         }
                     }
                     if (valid != null) return
@@ -218,9 +229,9 @@ class ChapterDownloadManager(
 
     private suspend fun executeDownload(record: ChapterDownloadRecord) {
         val media = libraryRepository.getMedia(record.mediaId)
-            ?: error("找不到关联漫画记录")
+            ?: error(getString(Res.string.download_missing_media))
         val chapter = libraryRepository.getChapter(record.chapterId)
-            ?: error("找不到关联章节记录")
+            ?: error(getString(Res.string.download_missing_chapter))
 
         downloadRepository.updateProgress(
             chapterId = chapter.id,
@@ -242,7 +253,7 @@ class ChapterDownloadManager(
                 .getComicPages(media.externalId, chapter.externalId)
         }
         if (pages.isEmpty()) {
-            error("章节不包含任何可下载页面")
+            error(getString(Res.string.download_no_pages))
         }
 
         var totalBytes = 0L
@@ -288,7 +299,8 @@ class ChapterDownloadManager(
         externalChapterId: String,
         targetDir: Path,
     ) {
-        val content = normalizeNovelContent(recoveryUseCase {
+        val normalize = localizedNovelContentNormalizer()
+        val content = normalize(recoveryUseCase {
             pluginManager.getSession(sourceId).getNovelChapter(externalMediaId, externalChapterId)
         })
         val blocks = content.blocks.orEmpty()
@@ -326,7 +338,7 @@ class ChapterDownloadManager(
             headers = request.headers,
         )
         val bytes = ImageTransformPipeline.process(raw, request.transforms)
-        check(bytes.isNotEmpty()) { "章节图片为空" }
+        check(bytes.isNotEmpty()) { getString(Res.string.download_empty_image) }
         return writeAtomically(directory, "$basename.${detectExtension(bytes, mimeType, request.url)}", bytes)
     }
 

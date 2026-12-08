@@ -14,6 +14,19 @@ import com.miori.core.model.ChapterCommentsProvider
 import com.miori.core.model.Comment
 import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_chapter_switched
+import com.miori.feature.novel.resources.novel_comments_failed
+import com.miori.feature.novel.resources.novel_first_chapter
+import com.miori.feature.novel.resources.novel_last_chapter
+import com.miori.feature.novel.resources.novel_load_chapter_failed
+import com.miori.feature.novel.resources.novel_load_failed
+import com.miori.feature.novel.resources.novel_local_comments_unsupported
+import com.miori.feature.novel.resources.novel_missing_media
+import com.miori.feature.novel.resources.novel_missing_media_id
+import com.miori.feature.novel.resources.novel_missing_readable_chapter
+import com.miori.feature.novel.resources.novel_progress_save_failed
+import com.miori.feature.novel.resources.novel_settings_reset
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +36,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 @Immutable
 data class NovelReaderState(
@@ -83,7 +98,7 @@ sealed interface NovelReaderAction {
 }
 
 sealed interface NovelReaderEffect {
-    data class ShowMessage(val text: String) : NovelReaderEffect
+    class ShowMessage(val resource: StringResource, vararg val arguments: Any) : NovelReaderEffect
 }
 
 class NovelReaderViewModel(
@@ -120,7 +135,7 @@ class NovelReaderViewModel(
             _state.update { it.copy(isLoading = true, error = null) }
             runCatching {
                 val media = libraryRepository.getMedia(mediaId)
-                    ?: error("小说记录不存在: $mediaId")
+                    ?: error(getString(Res.string.novel_missing_media_id, mediaId))
                 loadedMedia = media
                 val chapters = libraryRepository.getChapters(mediaId)
                 val targetIndex = chapters.indexOfFirst { it.id == initialChapterId }.takeIf { it >= 0 } ?: 0
@@ -139,10 +154,10 @@ class NovelReaderViewModel(
                     )
                 }
 
-                val chapter = chapters.getOrNull(targetIndex) ?: error("没有可阅读的章节")
+                val chapter = chapters.getOrNull(targetIndex) ?: error(getString(Res.string.novel_missing_readable_chapter))
                 loadChapterInternal(targetIndex, chapter)
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, error = err.message ?: "加载失败") }
+                _state.update { it.copy(isLoading = false, error = err.message ?: getString(Res.string.novel_load_failed)) }
             }
         }
     }
@@ -150,7 +165,7 @@ class NovelReaderViewModel(
     private suspend fun loadChapterInternal(chapterIndex: Int, chapter: ChapterRecord) {
         val gen = ++generation
         val media = loadedMedia ?: libraryRepository.getMedia(mediaId)?.also { loadedMedia = it }
-            ?: error("小说记录不存在")
+            ?: error(getString(Res.string.novel_missing_media))
 
         _state.update {
             it.copy(
@@ -172,7 +187,7 @@ class NovelReaderViewModel(
                         it.copy(
                             blocks = emptyList(),
                             isLoading = false,
-                            error = err.message ?: "章节内容加载失败",
+                            error = err.message ?: getString(Res.string.novel_load_chapter_failed),
                         )
                     }
                 }
@@ -313,13 +328,13 @@ class NovelReaderViewModel(
         val target = s.chapters.getOrNull(nextIdx)
         if (target == null) {
             _effects.trySend(
-                NovelReaderEffect.ShowMessage(if (delta > 0) "已经是最后一章" else "已经是第一章"),
+                NovelReaderEffect.ShowMessage(if (delta > 0) Res.string.novel_last_chapter else Res.string.novel_first_chapter),
             )
             return
         }
         viewModelScope.launch {
             loadChapterInternal(nextIdx, target)
-            _effects.trySend(NovelReaderEffect.ShowMessage("已切换到：${target.title}"))
+            _effects.trySend(NovelReaderEffect.ShowMessage(Res.string.novel_chapter_switched, target.title))
         }
     }
 
@@ -330,7 +345,7 @@ class NovelReaderViewModel(
             chapterId = chapterId,
             position = charOffset,
             extent = totalChars,
-            onFailure = { _effects.trySend(NovelReaderEffect.ShowMessage("保存阅读进度失败")) },
+            onFailure = { _effects.trySend(NovelReaderEffect.ShowMessage(Res.string.novel_progress_save_failed)) },
         )
     }
 
@@ -339,7 +354,10 @@ class NovelReaderViewModel(
         val chapter = _state.value.currentChapter ?: return
         val provider = chapterCommentsProvider ?: return
         if (media.sourceId == "local") {
-            _state.update { it.copy(commentsError = "本地小说不支持章节评论", isLoadingComments = false) }
+            viewModelScope.launch {
+                val message = getString(Res.string.novel_local_comments_unsupported)
+                _state.update { it.copy(commentsError = message, isLoadingComments = false) }
+            }
             return
         }
         viewModelScope.launch {
@@ -356,7 +374,7 @@ class NovelReaderViewModel(
                 _state.update { it.copy(chapterComments = list, isLoadingComments = false) }
             }.onFailure { err ->
                 _state.update {
-                    it.copy(isLoadingComments = false, commentsError = err.message ?: "章节评论加载失败")
+                    it.copy(isLoadingComments = false, commentsError = err.message ?: getString(Res.string.novel_comments_failed))
                 }
             }
         }
@@ -391,7 +409,7 @@ class NovelReaderViewModel(
             libraryRepository.clearPerBookNovelPreferences(mediaId)
             val (globalPrefs, _) = libraryRepository.getNovelPreferences(null)
             _state.update { it.copy(isPerBookOverride = false, preferences = globalPrefs) }
-            _effects.trySend(NovelReaderEffect.ShowMessage("已恢复全局小说排版设置"))
+            _effects.trySend(NovelReaderEffect.ShowMessage(Res.string.novel_settings_reset))
         }
     }
 }

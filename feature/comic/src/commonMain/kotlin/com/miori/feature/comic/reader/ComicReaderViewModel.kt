@@ -16,6 +16,27 @@ import com.miori.core.model.ChapterCommentsProvider
 import com.miori.core.model.Comment
 import com.miori.feature.comic.local.PageBytesResolver
 import com.miori.feature.comic.local.PageImageExporter
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_chapter_switched
+import com.miori.feature.comic.resources.comic_comments_failed
+import com.miori.feature.comic.resources.comic_empty_chapter
+import com.miori.feature.comic.resources.comic_export_failed
+import com.miori.feature.comic.resources.comic_export_saved_file
+import com.miori.feature.comic.resources.comic_export_saved_path
+import com.miori.feature.comic.resources.comic_export_shared
+import com.miori.feature.comic.resources.comic_export_unavailable
+import com.miori.feature.comic.resources.comic_first_chapter
+import com.miori.feature.comic.resources.comic_first_page
+import com.miori.feature.comic.resources.comic_last_page
+import com.miori.feature.comic.resources.comic_load_failed
+import com.miori.feature.comic.resources.comic_load_pages_failed
+import com.miori.feature.comic.resources.comic_local_comments_unsupported
+import com.miori.feature.comic.resources.comic_missing_media_id
+import com.miori.feature.comic.resources.comic_missing_readable_chapter
+import com.miori.feature.comic.resources.comic_no_next_chapter
+import com.miori.feature.comic.resources.comic_parse_image_failed
+import com.miori.feature.comic.resources.comic_progress_save_failed
+import com.miori.feature.comic.resources.comic_settings_reset
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +46,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 
 @Immutable
 data class ComicReaderState(
@@ -92,7 +115,7 @@ sealed interface ComicReaderAction {
 }
 
 sealed interface ComicReaderEffect {
-    data class ShowMessage(val text: String) : ComicReaderEffect
+    class ShowMessage(val resource: StringResource, vararg val arguments: Any) : ComicReaderEffect
 }
 
 class ComicReaderViewModel(
@@ -135,7 +158,7 @@ class ComicReaderViewModel(
             _state.update { it.copy(isLoading = true, error = null) }
             runCatching {
                 val media = libraryRepository.getMedia(mediaId)
-                    ?: error("漫画记录不存在: $mediaId")
+                    ?: error(getString(Res.string.comic_missing_media_id, mediaId))
                 loadedMedia = media
                 val chapters = libraryRepository.getChapters(mediaId)
                 val targetIndex = chapters.indexOfFirst { it.id == initialChapterId }
@@ -157,10 +180,10 @@ class ComicReaderViewModel(
                 }
 
                 val chapter = chapters.getOrNull(targetIndex)
-                    ?: error("没有可阅读的章节")
+                    ?: error(getString(Res.string.comic_missing_readable_chapter))
                 loadChapterInternal(targetIndex, chapter, jumpToLastPage = false)
             }.onFailure { err ->
-                _state.update { it.copy(isLoading = false, error = err.message ?: "加载失败") }
+                _state.update { it.copy(isLoading = false, error = err.message ?: getString(Res.string.comic_load_failed)) }
             }
         }
     }
@@ -172,7 +195,7 @@ class ComicReaderViewModel(
     ) {
         val generation = ++chapterGeneration
         val media = loadedMedia ?: libraryRepository.getMedia(mediaId)?.also { loadedMedia = it }
-            ?: error("漫画记录不存在: $mediaId")
+            ?: error(getString(Res.string.comic_missing_media_id, mediaId))
 
         _state.update {
             it.copy(
@@ -195,7 +218,7 @@ class ComicReaderViewModel(
                             pages = emptyList(),
                             currentPageIndex = 0,
                             isLoading = false,
-                            error = err.message ?: "章节页面加载失败",
+                            error = err.message ?: getString(Res.string.comic_load_pages_failed),
                         )
                     }
                 }
@@ -210,7 +233,7 @@ class ComicReaderViewModel(
                     pages = emptyList(),
                     currentPageIndex = 0,
                     isLoading = false,
-                    error = "当前章节中没有图片 (${chapter.title})",
+                    error = getString(Res.string.comic_empty_chapter, chapter.title),
                 )
             }
             return
@@ -370,7 +393,10 @@ class ComicReaderViewModel(
         val chapter = _state.value.currentChapter ?: return
         val provider = chapterCommentsProvider ?: return
         if (media.sourceId == "local") {
-            _state.update { it.copy(commentsError = "本地作品不支持章节评论", isLoadingComments = false) }
+            viewModelScope.launch {
+                val message = getString(Res.string.comic_local_comments_unsupported)
+                _state.update { it.copy(commentsError = message, isLoadingComments = false) }
+            }
             return
         }
         viewModelScope.launch {
@@ -389,7 +415,7 @@ class ComicReaderViewModel(
                 _state.update {
                     it.copy(
                         isLoadingComments = false,
-                        commentsError = err.message ?: "章节评论加载失败",
+                        commentsError = err.message ?: getString(Res.string.comic_comments_failed),
                     )
                 }
             }
@@ -403,7 +429,7 @@ class ComicReaderViewModel(
         val exporter = pageImageExporter
         _state.update { it.copy(activePageMenuIndex = null) }
         if (resolver == null || exporter == null) {
-            _effects.trySend(ComicReaderEffect.ShowMessage("当前环境暂未配置页面导出服务"))
+            _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_export_unavailable))
             return
         }
         viewModelScope.launch {
@@ -419,15 +445,19 @@ class ComicReaderViewModel(
                 }
                 if (share) {
                     val shared = exporter.shareImage(bytes, fileName, mime)
-                    if (shared) "已调起系统分享" else "已保存至：$fileName"
+                    if (shared) {
+                        ComicReaderEffect.ShowMessage(Res.string.comic_export_shared)
+                    } else {
+                        ComicReaderEffect.ShowMessage(Res.string.comic_export_saved_file, fileName)
+                    }
                 } else {
                     val path = exporter.saveImage(bytes, fileName, mime)
-                    "已保存图片：$path"
+                    ComicReaderEffect.ShowMessage(Res.string.comic_export_saved_path, path)
                 }
-            }.onSuccess { msg ->
-                _effects.trySend(ComicReaderEffect.ShowMessage(msg))
+            }.onSuccess { message ->
+                _effects.trySend(message)
             }.onFailure { err ->
-                _effects.trySend(ComicReaderEffect.ShowMessage("导出失败：${err.message ?: err}"))
+                _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_export_failed, err.message ?: err))
             }
         }
     }
@@ -511,7 +541,7 @@ class ComicReaderViewModel(
                     onFailure = { err ->
                         slot.copy(
                             isResolving = false,
-                            error = err.message ?: "图片地址解析失败",
+                            error = err.message ?: getString(Res.string.comic_parse_image_failed),
                             attempt = attempt,
                         )
                     },
@@ -550,14 +580,14 @@ class ComicReaderViewModel(
                 if (s.hasNextChapter) {
                     switchChapter(+1, jumpToLastPage = false)
                 } else {
-                    _effects.trySend(ComicReaderEffect.ShowMessage("已经是最后一页"))
+                    _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_last_page))
                 }
             }
             stepDelta < 0 -> {
                 if (s.hasPrevChapter) {
                     switchChapter(-1, jumpToLastPage = true)
                 } else {
-                    _effects.trySend(ComicReaderEffect.ShowMessage("已经是第一页"))
+                    _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_first_page))
                 }
             }
         }
@@ -569,13 +599,13 @@ class ComicReaderViewModel(
         val target = s.chapters.getOrNull(nextIdx)
         if (target == null) {
             _effects.trySend(
-                ComicReaderEffect.ShowMessage(if (delta > 0) "没有下一话了" else "已经是第一话"),
+                ComicReaderEffect.ShowMessage(if (delta > 0) Res.string.comic_no_next_chapter else Res.string.comic_first_chapter),
             )
             return
         }
         viewModelScope.launch {
             loadChapterInternal(nextIdx, target, jumpToLastPage)
-            _effects.trySend(ComicReaderEffect.ShowMessage("已切换到：${target.title}"))
+            _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_chapter_switched, target.title))
         }
     }
 
@@ -589,7 +619,7 @@ class ComicReaderViewModel(
             position = pageIndex,
             extent = totalPages,
             onSaved = { if (deleteAfterSave) onChapterReadAutoCleanup?.invoke(chapterId) },
-            onFailure = { _effects.trySend(ComicReaderEffect.ShowMessage("保存阅读进度失败")) },
+            onFailure = { _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_progress_save_failed)) },
         )
     }
 
@@ -622,7 +652,7 @@ class ComicReaderViewModel(
             libraryRepository.clearPerComicPreferences(mediaId)
             val (globalPrefs, _) = libraryRepository.getReaderPreferences(null)
             _state.update { it.copy(isPerComicOverride = false, preferences = globalPrefs) }
-            _effects.trySend(ComicReaderEffect.ShowMessage("已恢复为全局默认阅读设置"))
+            _effects.trySend(ComicReaderEffect.ShowMessage(Res.string.comic_settings_reset))
         }
     }
 }

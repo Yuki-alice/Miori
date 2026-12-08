@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="detail_chapter_totals">%1$s
+共 %2$s %3$s · 未读 %4$s %5$s</string>
+    <string name="download_empty_image">章节图片为空</string>
+    <string name="download_missing_chapter">找不到关联章节记录</string>
+    <string name="download_missing_media">找不到关联漫画记录</string>
+    <string name="download_no_pages">章节不包含任何可下载页面</string>
+</resources>

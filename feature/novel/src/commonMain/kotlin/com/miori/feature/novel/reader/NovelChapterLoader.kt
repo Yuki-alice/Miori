@@ -13,7 +13,7 @@ import com.miori.core.storage.platformOkioFileSystem
 import com.miori.feature.novel.parser.EpubParser
 import com.miori.feature.novel.parser.TxtChapterSplitter
 import com.miori.feature.novel.parser.decodeTextBytesWithFallback
-import com.miori.feature.novel.parser.normalizeNovelContent
+import com.miori.feature.novel.parser.localizedNovelContentNormalizer
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import okio.FileSystem
@@ -34,6 +34,7 @@ class NovelChapterLoader(
         media: LibraryMediaRecord,
         chapter: ChapterRecord,
     ): NovelContent {
+        val normalize = localizedNovelContentNormalizer()
         val raw = when (chapter.storageType) {
             ChapterStorageType.EPUB -> {
                 val spec = chapter.localPath.orEmpty()
@@ -62,13 +63,13 @@ class NovelChapterLoader(
             ChapterStorageType.REMOTE,
             ChapterStorageType.DIRECTORY,
             ChapterStorageType.ZIP_ARCHIVE -> {
-                downloadRepository.readCompletedChapter(chapter.id) { cache.readNovel(it, ::normalizeNovelContent) }
+                downloadRepository.readCompletedChapter(chapter.id) { cache.readNovel(it, normalize) }
                     ?: recoveryUseCase {
                         pluginManager.getSession(media.sourceId)
                             .getNovelChapter(media.externalId, chapter.externalId)
                     }
             }
         }
-        return normalizeNovelContent(raw)
+        return normalize(raw)
     }
 }

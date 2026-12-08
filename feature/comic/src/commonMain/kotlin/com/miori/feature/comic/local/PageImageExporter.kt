@@ -6,8 +6,11 @@ import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.storage.LocalFileAccessor
 import com.miori.core.storage.PlatformFileContext
 import com.miori.feature.comic.reader.ReaderPageItem
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_export_unresolved_page
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
+import org.jetbrains.compose.resources.getString
 
 /**
  * Resolves raw decoded/transformed image bytes for saving or sharing any comic page
@@ -31,7 +34,7 @@ class PageBytesResolver(
         }
         is ReaderPageItem.RemoteDirect -> resolveRemoteRequest(item.request)
         is ReaderPageItem.RemoteLazy -> {
-            val req = item.resolved ?: error("页面尚未解析完成，无法保存")
+            val req = item.resolved ?: error(getString(Res.string.comic_export_unresolved_page))
             resolveRemoteRequest(req)
         }
     }

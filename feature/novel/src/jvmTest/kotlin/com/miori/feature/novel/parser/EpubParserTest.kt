@@ -5,6 +5,8 @@ import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.model.MediaType
 import com.miori.core.model.NovelBlock
+import com.miori.core.model.NovelContent
+import com.miori.core.model.NovelContentFormat
 import com.miori.core.storage.LocalFileAccessor
 import com.miori.core.storage.PlatformFileContext
 import java.io.File
@@ -19,6 +21,16 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 class EpubParserTest {
+
+    @Test
+    fun `empty novel content preserves the localized fallback for each format`() = runTest {
+        val normalize = localizedNovelContentNormalizer()
+        val emptyText = normalize(NovelContent(format = NovelContentFormat.PLAIN_TEXT))
+        val emptyHtml = normalize(NovelContent(format = NovelContentFormat.HTML))
+
+        assertEquals(listOf(NovelBlock.Paragraph("（本章节暂无正文内容）")), emptyText.blocks)
+        assertEquals(listOf(NovelBlock.Paragraph("（本节无正文内容）")), emptyHtml.blocks)
+    }
 
     @Test
     fun `parses valid epub container opf ncx spine xhtml and inline images`() = runTest {

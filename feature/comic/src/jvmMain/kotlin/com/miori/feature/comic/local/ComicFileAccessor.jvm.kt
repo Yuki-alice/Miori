@@ -3,13 +3,17 @@ package com.miori.feature.comic.local
 import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.storage.PlatformFileContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_import_single_chapter
 import java.io.File
 import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 
 actual class ComicFileAccessor actual constructor(context: PlatformFileContext) {
     actual suspend fun scanRoot(rootUri: String): List<ScannedComic> = withContext(Dispatchers.IO) {
+        val singleChapterTitle = getString(Res.string.comic_import_single_chapter)
         val rootDir = resolveLocalFile(rootUri)
         if (!rootDir.exists() || !rootDir.isDirectory) return@withContext emptyList()
 
@@ -26,13 +30,13 @@ actual class ComicFileAccessor actual constructor(context: PlatformFileContext) 
 
         // Case 1: Root itself directly contains images and no series subdirs/archives -> treat root as a single comic
         if (subDirs.isEmpty() && archives.isEmpty() && directImages.isNotEmpty()) {
-            scanSeriesDirectory(rootDir)?.let { comics.add(it) }
+            scanSeriesDirectory(rootDir, singleChapterTitle)?.let { comics.add(it) }
             return@withContext comics
         }
 
         // Case 2: Direct subdirectories -> each is a comic series
         for (dir in subDirs) {
-            scanSeriesDirectory(dir)?.let { comics.add(it) }
+            scanSeriesDirectory(dir, singleChapterTitle)?.let { comics.add(it) }
         }
 
         // Case 3: Standalone CBZ/ZIP placed directly inside root -> single-chapter comic
@@ -49,7 +53,7 @@ actual class ComicFileAccessor actual constructor(context: PlatformFileContext) 
                         chapters = listOf(
                             ScannedChapter(
                                 externalId = archive.canonicalPath,
-                                title = "全一话",
+                                title = singleChapterTitle,
                                 groupName = null,
                                 chapterNumber = 1.0,
                                 pageCount = pages.size,
@@ -102,7 +106,7 @@ actual class ComicFileAccessor actual constructor(context: PlatformFileContext) 
             }
         }
 
-    private fun scanSeriesDirectory(seriesDir: File): ScannedComic? {
+    private fun scanSeriesDirectory(seriesDir: File, singleChapterTitle: String): ScannedComic? {
         val entries = seriesDir.listFiles()
             ?.filter { !LocalComicRules.isIgnoredName(it.name) }
             ?.sortedWith(compareBy(NaturalOrderComparator) { it.name })
@@ -223,7 +227,7 @@ actual class ComicFileAccessor actual constructor(context: PlatformFileContext) 
             chapters.add(
                 ScannedChapter(
                     externalId = seriesDir.canonicalPath,
-                    title = "全一话",
+                    title = singleChapterTitle,
                     groupName = null,
                     chapterNumber = 1.0,
                     pageCount = directImages.size,

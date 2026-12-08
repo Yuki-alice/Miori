@@ -59,9 +59,36 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppStatusBanner
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.BlurredBar
+import com.miori.core.ui.resources.Res
+import com.miori.core.ui.resources.reader_back
+import com.miori.core.ui.resources.reader_change_chapter_order
+import com.miori.core.ui.resources.reader_chapter_comments
+import com.miori.core.ui.resources.reader_chapter_list
+import com.miori.core.ui.resources.reader_chapter_list_count
+import com.miori.core.ui.resources.reader_chapter_order_ascending
+import com.miori.core.ui.resources.reader_chapter_order_descending
+import com.miori.core.ui.resources.reader_close
+import com.miori.core.ui.resources.reader_comment_image_tag
+import com.miori.core.ui.resources.reader_comment_spoiler
+import com.miori.core.ui.resources.reader_comments_refresh
+import com.miori.core.ui.resources.reader_empty_chapters
+import com.miori.core.ui.resources.reader_empty_chapters_summary
+import com.miori.core.ui.resources.reader_likes_count
+import com.miori.core.ui.resources.reader_no_comments
+import com.miori.core.ui.resources.reader_no_comments_summary
+import com.miori.core.ui.resources.reader_retry
+import com.miori.core.ui.resources.reader_settings
+import com.miori.core.ui.resources.reader_show_current
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.ui.theme.AppTheme
+import com.miori.core.ui.theme.MotionTokens
+import com.miori.core.ui.theme.ReaderChrome
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -84,8 +111,8 @@ fun ReaderScrim(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(MotionTokens.tween()),
+        exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)),
         modifier = modifier.fillMaxSize(),
     ) {
         val interaction = remember { MutableInteractionSource() }
@@ -115,45 +142,65 @@ fun ReaderTopHudBar(
     onOpenComments: () -> Unit,
     onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
-    settingsContentDescription: String = "阅读设置",
+    settingsContentDescription: String = stringResource(Res.string.reader_settings),
     modifier: Modifier = Modifier,
+    chrome: ReaderChrome? = null,
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + slideInVertically { -it },
-        exit = fadeOut() + slideOutVertically { -it },
+        enter = fadeIn(MotionTokens.tween()) + slideInVertically(MotionTokens.tween()) { -it },
+        exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutVertically(MotionTokens.tween()) { -it },
         modifier = modifier,
     ) {
-        BlurredBar(
-            backdrop = backdrop,
-            style = blurStyle,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                SmallTopAppBar(
-                    title = title,
-                    color = hudBarColor,
-                    subtitle = subtitle,
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(imageVector = AppIcons.Back, contentDescription = "返回")
-                        }
-                    },
-                    actions = {
-                        if (isRemoteMedia) {
-                            IconButton(onClick = onOpenComments) {
-                                Icon(imageVector = AppIcons.Messages, contentDescription = "章节评论")
+        val barContent: @Composable () -> Unit = {
+            BlurredBar(
+                backdrop = backdrop,
+                style = blurStyle,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceColor = chrome?.barSurface ?: MiuixTheme.colorScheme.surface,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SmallTopAppBar(
+                        title = title,
+                        color = hudBarColor,
+                        subtitle = subtitle,
+                        navigationIcon = {
+                            IconButton(onClick = onBack) {
+                                Icon(imageVector = AppIcons.Back, contentDescription = stringResource(Res.string.reader_back))
                             }
-                        }
-                        IconButton(onClick = onOpenChapters) {
-                            Icon(imageVector = AppIcons.ListView, contentDescription = "章节目录")
-                        }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(imageVector = AppIcons.Tune, contentDescription = settingsContentDescription)
-                        }
-                    },
-                )
-                HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
+                        },
+                        actions = {
+                            if (isRemoteMedia) {
+                                IconButton(onClick = onOpenComments) {
+                                    Icon(imageVector = AppIcons.Messages, contentDescription = stringResource(Res.string.reader_chapter_comments))
+                                }
+                            }
+                            IconButton(onClick = onOpenChapters) {
+                                Icon(imageVector = AppIcons.ListView, contentDescription = stringResource(Res.string.reader_chapter_list))
+                            }
+                            IconButton(onClick = onOpenSettings) {
+                                Icon(imageVector = AppIcons.Tune, contentDescription = settingsContentDescription)
+                            }
+                        },
+                    )
+                    HorizontalDivider(color = chrome?.divider ?: AppTheme.semantic.dividerSubtle)
+                }
+            }
+        }
+        if (chrome == null) {
+            barContent()
+        } else {
+            val baseColors = MiuixTheme.colorScheme
+            MiuixTheme(
+                colors = baseColors.copy(
+                    background = chrome.barSurface,
+                    surface = chrome.barSurface,
+                    onSurface = chrome.ink,
+                    onSurfaceVariantSummary = chrome.ink.copy(alpha = 0.72f),
+                ),
+                textStyles = MiuixTheme.textStyles,
+            ) {
+                barContent()
             }
         }
     }
@@ -167,24 +214,24 @@ fun ReaderIncognitoPill(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(MotionTokens.tween()),
+        exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)),
         modifier = modifier,
     ) {
         Surface(
             color = MiuixTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(AppRadius.panel),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = AppSpacing.m, vertical = AppSpacing.compact),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = AppIcons.Hide,
                     contentDescription = null,
                     tint = MiuixTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(AppSize.inlineIcon),
                 )
                 Text(
                     text = text,
@@ -203,19 +250,19 @@ fun ReaderToastPill(
 ) {
     AnimatedVisibility(
         visible = message != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(MotionTokens.tween()),
+        exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)),
         modifier = modifier,
     ) {
         Surface(
             color = Color.Black.copy(alpha = 0.82f),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(AppRadius.panel),
         ) {
             Text(
                 text = message.orEmpty(),
                 color = Color.White,
                 style = MiuixTheme.textStyles.body2,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.padding(horizontal = AppSpacing.l, vertical = AppSpacing.s),
             )
         }
     }
@@ -242,7 +289,7 @@ fun ReaderLoadingOverlay(
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 InfiniteProgressIndicator()
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(AppSpacing.m))
                 Text(
                     text = message,
                     color = contentColor,
@@ -264,27 +311,27 @@ fun ReaderErrorCard(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(AppSpacing.xxl),
         contentAlignment = Alignment.Center,
     ) {
-        Card(modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
+        Card(modifier = Modifier.widthIn(max = AppContentWidth.statusCard).fillMaxWidth()) {
             Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(AppSpacing.xl),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
             ) {
                 Text(text = title, style = MiuixTheme.textStyles.title4)
                 Text(text = message, style = MiuixTheme.textStyles.body2)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     TextButton(
-                        text = "返回",
+                        text = stringResource(Res.string.reader_back),
                         onClick = onBack,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
-                        text = "重试",
+                        text = stringResource(Res.string.reader_retry),
                         onClick = onRetry,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         modifier = Modifier.weight(1f),
@@ -309,15 +356,15 @@ fun ReaderAdaptivePanel(
         if (isWide) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn() + slideInHorizontally { it },
-                exit = fadeOut() + slideOutHorizontally { it },
+                enter = fadeIn(MotionTokens.tween()) + slideInHorizontally(MotionTokens.tween()) { it },
+                exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutHorizontally(MotionTokens.tween()) { it },
                 modifier = Modifier.align(Alignment.CenterEnd),
             ) {
                 Surface(
                     color = MiuixTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxHeight()
-                        .widthIn(min = 320.dp, max = 380.dp)
+                        .widthIn(min = 320.dp, max = AppContentWidth.readerSidePanel)
                         .clickable(interactionSource = noRipple, indication = null) {},
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
@@ -336,8 +383,8 @@ fun ReaderAdaptivePanel(
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                    .padding(horizontal = AppSpacing.l, vertical = AppSpacing.inset),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                                 content = content,
                             )
                         }
@@ -347,16 +394,16 @@ fun ReaderAdaptivePanel(
         } else {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn() + slideInVertically { it },
-                exit = fadeOut() + slideOutVertically { it },
+                enter = fadeIn(MotionTokens.tween()) + slideInVertically(MotionTokens.tween()) { it },
+                exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutVertically(MotionTokens.tween()) { it },
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
                 Surface(
                     color = MiuixTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                    shape = RoundedCornerShape(topStart = AppRadius.panel, topEnd = AppRadius.panel),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 640.dp)
+                        .widthIn(max = AppContentWidth.wideCard)
                         .navigationBarsPadding()
                         .clickable(interactionSource = noRipple, indication = null) {},
                 ) {
@@ -364,14 +411,14 @@ fun ReaderAdaptivePanel(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 10.dp, bottom = 2.dp),
+                                .padding(top = AppSpacing.tight, bottom = AppSpacing.xxs),
                             contentAlignment = Alignment.Center,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .width(36.dp)
                                     .height(4.dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .clip(RoundedCornerShape(AppRadius.indicator))
                                     .background(MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.28f)),
                             )
                         }
@@ -382,8 +429,8 @@ fun ReaderAdaptivePanel(
                                 .fillMaxWidth()
                                 .heightIn(max = 520.dp)
                                 .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                .padding(horizontal = AppSpacing.l, vertical = AppSpacing.inset),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                             content = content,
                         )
                     }
@@ -403,7 +450,7 @@ private fun PanelHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.tight),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -428,7 +475,7 @@ private fun PanelHeader(
         Row(verticalAlignment = Alignment.CenterVertically) {
             actions()
             IconButton(onClick = onDismiss) {
-                Icon(imageVector = AppIcons.Close, contentDescription = "关闭")
+                Icon(imageVector = AppIcons.Close, contentDescription = stringResource(Res.string.reader_close))
             }
         }
     }
@@ -448,15 +495,15 @@ fun ReaderSideDrawer(
         val noRipple = remember { MutableInteractionSource() }
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn() + slideInHorizontally { it },
-            exit = fadeOut() + slideOutHorizontally { it },
+            enter = fadeIn(MotionTokens.tween()) + slideInHorizontally(MotionTokens.tween()) { it },
+            exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutHorizontally(MotionTokens.tween()) { it },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
             Surface(
                 color = MiuixTheme.colorScheme.surface,
                 modifier = Modifier
                     .fillMaxHeight()
-                    .widthIn(min = 280.dp, max = 380.dp)
+                    .widthIn(min = 280.dp, max = AppContentWidth.readerSidePanel)
                     .clickable(interactionSource = noRipple, indication = null) {},
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
@@ -493,7 +540,7 @@ fun ReaderChapterDrawer(
     currentIndex: Int,
     onSelect: (ChapterRecord) -> Unit,
     onDismiss: () -> Unit,
-    statusLabel: (chapter: ChapterRecord, isCurrent: Boolean) -> String,
+    statusLabel: @Composable (chapter: ChapterRecord, isCurrent: Boolean) -> String,
 ) {
     var reversed by rememberSaveable { mutableStateOf(false) }
     val indexedChapters = remember(chapters, reversed) {
@@ -515,13 +562,13 @@ fun ReaderChapterDrawer(
 
     ReaderSideDrawer(
         visible = visible,
-        title = "章节目录 (${chapters.size})",
-        subtitle = if (reversed) "倒序排列" else "正序排列",
+        title = stringResource(Res.string.reader_chapter_list_count, chapters.size),
+        subtitle = if (reversed) stringResource(Res.string.reader_chapter_order_descending) else stringResource(Res.string.reader_chapter_order_ascending),
         onDismiss = onDismiss,
         headerActions = {
             if (targetDisplayIndex >= 0) {
                 TextButton(
-                    text = "定位",
+                    text = stringResource(Res.string.reader_show_current),
                     onClick = {
                         scope.launch { listState.animateScrollToItem(targetDisplayIndex) }
                     },
@@ -530,7 +577,7 @@ fun ReaderChapterDrawer(
             IconButton(onClick = { reversed = !reversed }) {
                 Icon(
                     imageVector = AppIcons.Sort,
-                    contentDescription = "切换章节排序",
+                    contentDescription = stringResource(Res.string.reader_change_chapter_order),
                 )
             }
         },
@@ -538,8 +585,8 @@ fun ReaderChapterDrawer(
         if (chapters.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 AppEmptyState(
-                    title = "暂无章节",
-                    description = "未找到可阅读的章节列表。",
+                    title = stringResource(Res.string.reader_empty_chapters),
+                    description = stringResource(Res.string.reader_empty_chapters_summary),
                     icon = AppIcons.ListView,
                 )
             }
@@ -550,8 +597,8 @@ fun ReaderChapterDrawer(
                     .fillMaxSize()
                     .appVerticalScroll(),
                 overscrollEffect = null,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(horizontal = AppSpacing.m, vertical = AppSpacing.tight),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
             ) {
                 items(indexedChapters, key = { (_, ch) -> ch.id }) { (idx, ch) ->
                     val isCurrent = idx == currentIndex
@@ -563,10 +610,10 @@ fun ReaderChapterDrawer(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(AppRadius.chip))
                             .background(bg)
                             .clickable { onSelect(ch) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = AppSpacing.m, vertical = AppSpacing.tight),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -586,7 +633,7 @@ fun ReaderChapterDrawer(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(AppSpacing.s))
                         Text(
                             text = statusLabel(ch, isCurrent),
                             style = MiuixTheme.textStyles.footnote2,
@@ -621,7 +668,7 @@ fun ReaderCommentsDrawer(
         onDismiss = onDismiss,
         headerActions = {
             IconButton(onClick = onRefresh) {
-                Icon(imageVector = AppIcons.Refresh, contentDescription = "刷新评论")
+                Icon(imageVector = AppIcons.Refresh, contentDescription = stringResource(Res.string.reader_comments_refresh))
             }
         },
     ) {
@@ -632,11 +679,11 @@ fun ReaderCommentsDrawer(
                 }
             }
             error != null -> {
-                Box(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Box(modifier = Modifier.fillMaxWidth().padding(AppSpacing.l)) {
                     AppStatusBanner(
                         message = error,
                         isError = true,
-                        actionLabel = "重试",
+                        actionLabel = stringResource(Res.string.reader_retry),
                         onAction = onRefresh,
                     )
                 }
@@ -644,8 +691,8 @@ fun ReaderCommentsDrawer(
             comments.isEmpty() -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     AppEmptyState(
-                        title = "暂无评论",
-                        description = "当前章节还没有读者评论。",
+                        title = stringResource(Res.string.reader_no_comments),
+                        description = stringResource(Res.string.reader_no_comments_summary),
                         icon = AppIcons.Messages,
                     )
                 }
@@ -656,15 +703,15 @@ fun ReaderCommentsDrawer(
                         .fillMaxSize()
                         .appVerticalScroll(),
                     overscrollEffect = null,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = AppSpacing.m, vertical = AppSpacing.tight),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     items(comments, key = { it.id }) { comment ->
                         var revealSpoiler by remember(comment.id) { mutableStateOf(false) }
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(AppSpacing.m),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -677,7 +724,7 @@ fun ReaderCommentsDrawer(
                                     )
                                     comment.likeCount?.let { likes ->
                                         Text(
-                                            text = "赞 $likes",
+                                            text = stringResource(Res.string.reader_likes_count, likes),
                                             style = MiuixTheme.textStyles.footnote2,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         )
@@ -692,13 +739,13 @@ fun ReaderCommentsDrawer(
                                                 style = MiuixTheme.textStyles.body2,
                                             )
                                             is CommentSegment.Spoiler -> Text(
-                                                text = if (revealSpoiler) seg.text else "[点击展开剧透内容]",
+                                                text = if (revealSpoiler) seg.text else stringResource(Res.string.reader_comment_spoiler),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = MiuixTheme.colorScheme.primary,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(RoundedCornerShape(AppRadius.badge))
                                                     .clickable { revealSpoiler = !revealSpoiler }
-                                                    .padding(vertical = 2.dp),
+                                                    .padding(vertical = AppSpacing.xxs),
                                             )
                                             is CommentSegment.Link -> Text(
                                                 text = seg.text.ifBlank { seg.url },
@@ -706,7 +753,7 @@ fun ReaderCommentsDrawer(
                                                 color = MiuixTheme.colorScheme.primary,
                                             )
                                             is CommentSegment.Image -> Text(
-                                                text = "[图片]",
+                                                text = stringResource(Res.string.reader_comment_image_tag),
                                                 style = MiuixTheme.textStyles.footnote2,
                                             )
                                         }

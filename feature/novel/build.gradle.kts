@@ -18,6 +18,9 @@ kotlin {
             }
         }
         minSdk = libs.versions.androidMinSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
     }
 
     jvm()
@@ -45,6 +48,7 @@ kotlin {
             implementation(libs.ksoup)
 
             implementation(libs.jetbrains.lifecycle.viewmodel)
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
         }
@@ -53,4 +57,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.miori.feature.novel.resources"
 }

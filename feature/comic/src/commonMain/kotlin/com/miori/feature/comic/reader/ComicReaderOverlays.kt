@@ -19,8 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.ReaderBackground
 import com.miori.core.database.repository.ReaderScaleType
 import com.miori.core.database.repository.ReadingMode
@@ -31,8 +31,45 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppToggleRow
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.reader.ReaderAdaptivePanel
-import com.miori.core.ui.theme.AppTheme
-import kotlin.math.roundToInt
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.ReaderChrome
+import com.miori.core.ui.theme.localizedLabel
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_next_chapter
+import com.miori.feature.comic.resources.comic_page_actions
+import com.miori.feature.comic.resources.comic_page_cancel
+import com.miori.feature.comic.resources.comic_page_disable_crop
+import com.miori.feature.comic.resources.comic_page_disable_double
+import com.miori.feature.comic.resources.comic_page_enable_crop
+import com.miori.feature.comic.resources.comic_page_enable_double
+import com.miori.feature.comic.resources.comic_page_save
+import com.miori.feature.comic.resources.comic_page_share
+import com.miori.feature.comic.resources.comic_previous_chapter
+import com.miori.feature.comic.resources.comic_reading_mode_rtl_short
+import com.miori.feature.comic.resources.comic_settings
+import com.miori.feature.comic.resources.comic_settings_background
+import com.miori.feature.comic.resources.comic_settings_crop
+import com.miori.feature.comic.resources.comic_settings_crop_summary
+import com.miori.feature.comic.resources.comic_settings_dim
+import com.miori.feature.comic.resources.comic_settings_double_page
+import com.miori.feature.comic.resources.comic_settings_double_page_summary
+import com.miori.feature.comic.resources.comic_settings_layout_group
+import com.miori.feature.comic.resources.comic_settings_local_scope
+import com.miori.feature.comic.resources.comic_settings_local_scope_disabled
+import com.miori.feature.comic.resources.comic_settings_local_scope_enabled
+import com.miori.feature.comic.resources.comic_settings_mode_group
+import com.miori.feature.comic.resources.comic_settings_paging_group
+import com.miori.feature.comic.resources.comic_settings_preload
+import com.miori.feature.comic.resources.comic_settings_preload_count
+import com.miori.feature.comic.resources.comic_settings_reading_mode
+import com.miori.feature.comic.resources.comic_settings_scale
+import com.miori.feature.comic.resources.comic_settings_show_page
+import com.miori.feature.comic.resources.comic_settings_tap_zone
+import com.miori.feature.comic.resources.comic_settings_use_global
+import com.miori.feature.comic.resources.comic_settings_volume_keys
+import com.miori.feature.comic.resources.comic_settings_webtoon_padding
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -47,34 +84,67 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowDialog
+import kotlin.math.roundToInt
 
 @Composable
 internal fun ComicBottomHud(
     state: ComicReaderState,
     backdrop: LayerBackdrop?,
     blurStyle: TopBarBlurStyle,
+    chrome: ReaderChrome,
+    onAction: (ComicReaderAction) -> Unit,
+) {
+    val baseColors = MiuixTheme.colorScheme
+    MiuixTheme(
+        colors = baseColors.copy(
+            background = chrome.barSurface,
+            surface = chrome.barSurface,
+            surfaceContainer = if (chrome.isDark) Color(0xFF1A1D24) else baseColors.surfaceContainer,
+            surfaceContainerHigh = if (chrome.isDark) Color(0xFF23272F) else baseColors.surfaceContainerHigh,
+            onSurface = chrome.ink,
+            onSurfaceVariantSummary = chrome.ink.copy(alpha = 0.72f),
+        ),
+        textStyles = MiuixTheme.textStyles,
+    ) {
+        ComicBottomHudContent(
+            state = state,
+            backdrop = backdrop,
+            blurStyle = blurStyle,
+            chrome = chrome,
+            onAction = onAction,
+        )
+    }
+}
+
+@Composable
+private fun ComicBottomHudContent(
+    state: ComicReaderState,
+    backdrop: LayerBackdrop?,
+    blurStyle: TopBarBlurStyle,
+    chrome: ReaderChrome,
     onAction: (ComicReaderAction) -> Unit,
 ) {
     ContinuousGlassBottomBar(
         backdrop = backdrop,
         style = blurStyle,
+        surfaceColor = chrome.barSurface,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        val hudInk = MiuixTheme.colorScheme.onSurface
+        val hudInk = chrome.ink
         CompositionLocalProvider(LocalContentColor provides hudInk) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = AppTheme.semantic.dividerSubtle)
+                HorizontalDivider(color = chrome.divider)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = AppSpacing.l, vertical = AppSpacing.tight),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         IconButton(
                             onClick = { onAction(ComicReaderAction.PrevChapter) },
@@ -82,7 +152,7 @@ internal fun ComicBottomHud(
                         ) {
                             Icon(
                                 imageVector = AppIcons.ChevronBackward,
-                                contentDescription = "上一话",
+                                contentDescription = stringResource(Res.string.comic_previous_chapter),
                                 tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
                             )
                         }
@@ -123,7 +193,7 @@ internal fun ComicBottomHud(
                             style = MiuixTheme.textStyles.footnote1,
                             fontWeight = FontWeight.Medium,
                             color = hudInk,
-                            modifier = Modifier.widthIn(min = 48.dp),
+                            modifier = Modifier.widthIn(min = AppSize.touchTarget),
                         )
 
                         IconButton(
@@ -132,7 +202,7 @@ internal fun ComicBottomHud(
                         ) {
                             Icon(
                                 imageVector = AppIcons.ChevronForward,
-                                contentDescription = "下一话",
+                                contentDescription = stringResource(Res.string.comic_next_chapter),
                                 tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
                             )
                         }
@@ -140,11 +210,11 @@ internal fun ComicBottomHud(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact),
                     ) {
                         ReadingMode.entries.forEach { mode ->
                             AppFilterChip(
-                                label = if (mode == ReadingMode.RTL) "从右到左" else mode.label,
+                                label = if (mode == ReadingMode.RTL) stringResource(Res.string.comic_reading_mode_rtl_short) else mode.localizedLabel,
                                 selected = state.preferences.readingMode == mode,
                                 onClick = { onAction(ComicReaderAction.UpdateReadingMode(mode)) },
                                 modifier = Modifier.weight(1f),
@@ -168,7 +238,7 @@ internal fun ComicSettingsPanel(
     ReaderAdaptivePanel(
         visible = visible,
         isWide = isWide,
-        title = "阅读器设置",
+        title = stringResource(Res.string.comic_settings),
         onDismiss = { onAction(ComicReaderAction.ToggleSettingsSheet) },
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -176,64 +246,64 @@ internal fun ComicSettingsPanel(
                 SwitchPreference(
                     checked = state.isPerComicOverride,
                     onCheckedChange = { onAction(ComicReaderAction.TogglePerComicScope(it)) },
-                    title = "仅对本作生效",
-                    summary = if (state.isPerComicOverride) "当前为独立配置（覆盖全局）" else "当前沿用全局默认配置",
+                    title = stringResource(Res.string.comic_settings_local_scope),
+                    summary = if (state.isPerComicOverride) stringResource(Res.string.comic_settings_local_scope_enabled) else stringResource(Res.string.comic_settings_local_scope_disabled),
                 )
                 if (state.isPerComicOverride) {
                     TextButton(
-                        text = "重置为全局默认",
+                        text = stringResource(Res.string.comic_settings_use_global),
                         onClick = { onAction(ComicReaderAction.ResetPerComicOverride) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.tight),
                     )
                 }
             }
         }
 
         Column {
-            SmallTitle(text = "阅读模式与画面")
+            SmallTitle(text = stringResource(Res.string.comic_settings_mode_group))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(AppSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 ) {
-                    Text(text = "阅读模式", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.comic_settings_reading_mode), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         ReadingMode.entries.forEach { mode ->
                             AppFilterChip(
-                                label = mode.label,
+                                label = mode.localizedLabel,
                                 selected = state.preferences.readingMode == mode,
                                 onClick = { onAction(ComicReaderAction.UpdateReadingMode(mode)) },
                             )
                         }
                     }
 
-                    Text(text = "图片缩放", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.comic_settings_scale), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         ReaderScaleType.entries.forEach { scale ->
                             AppFilterChip(
-                                label = scale.label,
+                                label = scale.localizedLabel,
                                 selected = state.preferences.scaleType == scale,
                                 onClick = { onAction(ComicReaderAction.UpdateScaleType(scale)) },
                             )
                         }
                     }
 
-                    Text(text = "背景色", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.comic_settings_background), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         ReaderBackground.entries.forEach { bg ->
                             AppFilterChip(
-                                label = bg.label,
+                                label = bg.localizedLabel,
                                 selected = state.preferences.background == bg,
                                 onClick = { onAction(ComicReaderAction.UpdateBackground(bg)) },
                             )
@@ -241,7 +311,7 @@ internal fun ComicSettingsPanel(
                     }
 
                     Text(
-                        text = "暗化遮罩 (${(state.preferences.brightnessDim * 100).roundToInt()}%)",
+                        text = stringResource(Res.string.comic_settings_dim, (state.preferences.brightnessDim * 100).roundToInt()),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
@@ -253,7 +323,7 @@ internal fun ComicSettingsPanel(
 
                     if (state.preferences.readingMode == ReadingMode.WEBTOON) {
                         Text(
-                            text = "条漫两侧留白 (${state.preferences.webtoonPaddingDp} dp)",
+                            text = stringResource(Res.string.comic_settings_webtoon_padding, state.preferences.webtoonPaddingDp),
                             style = MiuixTheme.textStyles.body2,
                             fontWeight = FontWeight.Medium,
                         )
@@ -268,40 +338,40 @@ internal fun ComicSettingsPanel(
         }
 
         Column {
-            SmallTitle(text = "排版与图像处理")
+            SmallTitle(text = stringResource(Res.string.comic_settings_layout_group))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SwitchPreference(
                         checked = state.preferences.doublePageMode,
                         onCheckedChange = { onAction(ComicReaderAction.UpdateDoublePageMode(it)) },
-                        title = "双页拼排",
-                        summary = "适用于横屏、平板或桌面端水平翻页模式，自动识别宽跨页",
+                        title = stringResource(Res.string.comic_settings_double_page),
+                        summary = stringResource(Res.string.comic_settings_double_page_summary),
                     )
                     SwitchPreference(
                         checked = state.preferences.autoCropBorders,
                         onCheckedChange = { onAction(ComicReaderAction.UpdateAutoCropBorders(it)) },
-                        title = "自动切白边",
-                        summary = "自动裁除扫描图四周纯白/纯黑留白边距",
+                        title = stringResource(Res.string.comic_settings_crop),
+                        summary = stringResource(Res.string.comic_settings_crop_summary),
                     )
                 }
             }
         }
 
         Column {
-            SmallTitle(text = "翻页、热区与预加载")
+            SmallTitle(text = stringResource(Res.string.comic_settings_paging_group))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(AppSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 ) {
-                    Text(text = "点击热区", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.comic_settings_tap_zone), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         TapZoneMode.entries.forEach { zone ->
                             AppFilterChip(
-                                label = zone.label,
+                                label = zone.localizedLabel,
                                 selected = state.preferences.tapZoneMode == zone,
                                 onClick = { onAction(ComicReaderAction.UpdateTapZoneMode(zone)) },
                             )
@@ -309,14 +379,14 @@ internal fun ComicSettingsPanel(
                     }
 
                     Text(
-                        text = "前瞻预加载页数 (${state.preferences.preloadPages} 页)",
+                        text = stringResource(Res.string.comic_settings_preload, state.preferences.preloadPages),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                         listOf(1, 2, 3, 5).forEach { count ->
                             AppFilterChip(
-                                label = "${count}页",
+                                label = stringResource(Res.string.comic_settings_preload_count, count),
                                 selected = state.preferences.preloadPages == count,
                                 onClick = { onAction(ComicReaderAction.UpdatePreloadPages(count)) },
                             )
@@ -324,19 +394,19 @@ internal fun ComicSettingsPanel(
                     }
 
                     AppToggleRow(
-                        label = "使用硬件音量键翻页",
+                        label = stringResource(Res.string.comic_settings_volume_keys),
                         checked = state.preferences.volumeKeyPaging,
                         onCheckedChange = { onAction(ComicReaderAction.UpdateVolumeKeyPaging(it)) },
                     )
                     AppToggleRow(
-                        label = "显示右下角页码角标",
+                        label = stringResource(Res.string.comic_settings_show_page),
                         checked = state.preferences.showPageNumber,
                         onCheckedChange = { onAction(ComicReaderAction.UpdateShowPageNumber(it)) },
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.compact))
     }
 }
 
@@ -353,34 +423,34 @@ internal fun ComicPageActionDialog(
 ) {
     WindowDialog(
         show = pageIndex != null,
-        title = "第 ${(pageIndex ?: 0) + 1} 页快捷操作",
+        title = stringResource(Res.string.comic_page_actions, (pageIndex ?: 0) + 1),
         onDismissRequest = onDismiss,
     ) {
         val targetIndex = pageIndex ?: return@WindowDialog
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
             TextButton(
-                text = "保存原图到本地",
+                text = stringResource(Res.string.comic_page_save),
                 onClick = { onSave(targetIndex) },
                 colors = ButtonDefaults.textButtonColorsPrimary(),
                 modifier = Modifier.fillMaxWidth(),
             )
             TextButton(
-                text = "分享当前页",
+                text = stringResource(Res.string.comic_page_share),
                 onClick = { onShare(targetIndex) },
                 modifier = Modifier.fillMaxWidth(),
             )
             TextButton(
-                text = if (doublePageEnabled) "关闭双页拼排" else "开启双页拼排",
+                text = if (doublePageEnabled) stringResource(Res.string.comic_page_disable_double) else stringResource(Res.string.comic_page_enable_double),
                 onClick = onToggleDoublePage,
                 modifier = Modifier.fillMaxWidth(),
             )
             TextButton(
-                text = if (autoCropEnabled) "关闭自动切白边" else "开启自动切白边",
+                text = if (autoCropEnabled) stringResource(Res.string.comic_page_disable_crop) else stringResource(Res.string.comic_page_enable_crop),
                 onClick = onToggleAutoCrop,
                 modifier = Modifier.fillMaxWidth(),
             )
             TextButton(
-                text = "取消",
+                text = stringResource(Res.string.comic_page_cancel),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )

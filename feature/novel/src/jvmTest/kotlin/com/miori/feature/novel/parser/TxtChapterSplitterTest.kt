@@ -1,6 +1,7 @@
 package com.miori.feature.novel.parser
 
 import java.nio.charset.Charset
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -8,7 +9,7 @@ import kotlin.test.assertTrue
 class TxtChapterSplitterTest {
 
     @Test
-    fun `splits Chinese and English chapter headings and decodes UTF8 and GBK`() {
+    fun `splits Chinese and English chapter headings and decodes UTF8 and GBK`() = runTest {
         val raw = """
             作者序：一段引子内容
 
@@ -37,7 +38,7 @@ class TxtChapterSplitterTest {
     }
 
     @Test
-    fun `falls back to clean paragraph chunks when no headings match`() {
+    fun `falls back to clean paragraph chunks when no headings match`() = runTest {
         val para = "这是一段没有任何章节标题的正文内容。"
         val longText = List(40) { para }.joinToString("\n\n")
         val chunks = TxtChapterSplitter.splitChapters(longText, fallbackTitle = "LongNovel", fallbackChunkChars = 250)

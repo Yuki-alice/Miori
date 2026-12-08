@@ -18,6 +18,9 @@ kotlin {
             }
         }
         minSdk = libs.versions.androidMinSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
     }
 
     jvm()
@@ -42,6 +45,7 @@ kotlin {
             implementation(libs.okio)
             implementation(libs.ksoup)
             implementation(libs.jetbrains.lifecycle.viewmodel)
+            implementation(libs.compose.components.resources)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.datetime)
         }
@@ -59,4 +63,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.swing)
         }
     }
+}
+
+compose.resources {
+    packageOfResClass = "com.miori.feature.comic.resources"
 }

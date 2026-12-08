@@ -7,11 +7,15 @@ import com.miori.core.database.repository.ChapterRecord
 import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.model.MediaStatus
 import com.miori.core.storage.PlatformFileContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_import_local_fallback
+import com.miori.feature.comic.resources.comic_import_single_chapter
 import java.io.File
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 
 private data class SafChild(
     val documentId: String,
@@ -26,8 +30,9 @@ actual class ComicFileAccessor actual constructor(
     private val resolver: ContentResolver get() = context.androidContext.contentResolver
 
     actual suspend fun scanRoot(rootUri: String): List<ScannedComic> = withContext(Dispatchers.IO) {
+        val singleChapterTitle = getString(Res.string.comic_import_single_chapter)
         if (!rootUri.startsWith("content://")) {
-            return@withContext scanFileSystemRoot(File(rootUri))
+            return@withContext scanFileSystemRoot(File(rootUri), singleChapterTitle)
         }
         val treeUri = Uri.parse(rootUri)
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
@@ -42,13 +47,13 @@ actual class ComicFileAccessor actual constructor(
         val comics = mutableListOf<ScannedComic>()
 
         if (subDirs.isEmpty() && archives.isEmpty() && directImages.isNotEmpty()) {
-            val rootName = queryDisplayName(treeUri, rootDocId) ?: "Local Comic"
-            scanSafSeriesDirectory(treeUri, rootDocId, rootUri, rootName)?.let { comics.add(it) }
+            val rootName = queryDisplayName(treeUri, rootDocId) ?: getString(Res.string.comic_import_local_fallback)
+            scanSafSeriesDirectory(treeUri, rootDocId, rootUri, rootName, singleChapterTitle)?.let { comics.add(it) }
             return@withContext comics
         }
 
         for (dir in subDirs) {
-            scanSafSeriesDirectory(treeUri, dir.documentId, dir.uri.toString(), dir.name)?.let { comics.add(it) }
+            scanSafSeriesDirectory(treeUri, dir.documentId, dir.uri.toString(), dir.name, singleChapterTitle)?.let { comics.add(it) }
         }
 
         for (archive in archives) {
@@ -63,7 +68,7 @@ actual class ComicFileAccessor actual constructor(
                         chapters = listOf(
                             ScannedChapter(
                                 externalId = archive.uri.toString(),
-                                title = "全一话",
+                                title = singleChapterTitle,
                                 groupName = null,
                                 chapterNumber = 1.0,
                                 pageCount = pages.size,
@@ -115,6 +120,7 @@ actual class ComicFileAccessor actual constructor(
         seriesDocId: String,
         seriesUriString: String,
         seriesName: String,
+        singleChapterTitle: String,
     ): ScannedComic? {
         val entries = listSafChildren(treeUri, seriesDocId)
             .filter { !LocalComicRules.isIgnoredName(it.name) }
@@ -189,7 +195,7 @@ actual class ComicFileAccessor actual constructor(
             chapters.add(
                 ScannedChapter(
                     externalId = seriesUriString,
-                    title = "全一话",
+                    title = singleChapterTitle,
                     groupName = null,
                     chapterNumber = 1.0,
                     pageCount = directImages.size,
@@ -273,7 +279,7 @@ actual class ComicFileAccessor actual constructor(
     }
 
     // Fallback for regular filesystem paths (e.g. app-private files or granted storage paths)
-    private fun scanFileSystemRoot(rootDir: File): List<ScannedComic> {
+    private fun scanFileSystemRoot(rootDir: File, singleChapterTitle: String): List<ScannedComic> {
         if (!rootDir.exists() || !rootDir.isDirectory) return emptyList()
         val children = rootDir.listFiles()
             ?.filter { !LocalComicRules.isIgnoredName(it.name) }
@@ -358,7 +364,7 @@ actual class ComicFileAccessor actual constructor(
                 chapters.add(
                     ScannedChapter(
                         externalId = dir.canonicalPath,
-                        title = "全一话",
+                        title = singleChapterTitle,
                         groupName = null,
                         chapterNumber = 1.0,
                         pageCount = directImages.size,

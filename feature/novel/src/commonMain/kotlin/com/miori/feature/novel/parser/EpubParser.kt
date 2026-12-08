@@ -6,6 +6,11 @@ import com.miori.core.model.ImageRequest
 import com.miori.core.model.NovelBlock
 import com.miori.core.model.NovelContent
 import com.miori.core.model.NovelContentFormat
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_import_fallback_chapter
+import com.miori.feature.novel.resources.novel_import_invalid_epub
+import com.miori.feature.novel.resources.novel_reader_empty_section
+import org.jetbrains.compose.resources.getString
 
 data class ParsedEpubChapter(
     val id: String,
@@ -33,7 +38,7 @@ object EpubParser {
         readEntryBytes: suspend (String) -> ByteArray,
     ): ParsedEpubBook {
         val opfPath = findOpfPath(entries, readEntryBytes)
-            ?: error("无效 EPUB：找不到 OPF 索引文件")
+            ?: error(getString(Res.string.novel_import_invalid_epub))
         val opfXml = decodeTextBytesWithFallback(readEntryBytes(opfPath))
         val opfDoc = Ksoup.parseXml(opfXml)
         val opfDir = parentDir(opfPath)
@@ -122,7 +127,7 @@ object EpubParser {
             val chapterTitle = tocTitles[item.path]
                 ?: item.path.substringAfterLast('/').substringBeforeLast('.')
                     .takeIf { it.isNotBlank() && !it.equals("index", ignoreCase = true) }
-                ?: "第 ${chapters.size + 1} 节"
+                ?: getString(Res.string.novel_import_fallback_chapter, chapters.size + 1)
             chapters.add(
                 ParsedEpubChapter(
                     id = item.id.ifBlank { "spine_$idx" },
@@ -141,10 +146,24 @@ object EpubParser {
         )
     }
 
-    fun parseChapterXhtml(
+    suspend fun parseChapterXhtml(
         archivePath: String,
         chapterEntryPath: String,
         xhtml: String,
+        imageUrl: ((String) -> String?)? = null,
+    ): NovelContent = parseChapterXhtml(
+        archivePath = archivePath,
+        chapterEntryPath = chapterEntryPath,
+        xhtml = xhtml,
+        emptySection = getString(Res.string.novel_reader_empty_section),
+        imageUrl = imageUrl,
+    )
+
+    internal fun parseChapterXhtml(
+        archivePath: String,
+        chapterEntryPath: String,
+        xhtml: String,
+        emptySection: String,
         imageUrl: ((String) -> String?)? = null,
     ): NovelContent {
         val doc = Ksoup.parse(xhtml)
@@ -221,7 +240,7 @@ object EpubParser {
         return NovelContent(
             format = NovelContentFormat.BLOCKS,
             blocks = blocks.ifEmpty {
-                listOf(NovelBlock.Paragraph(body.text().trim().ifBlank { "（本节无正文内容）" }))
+                listOf(NovelBlock.Paragraph(body.text().trim().ifBlank { emptySection }))
             },
         )
     }

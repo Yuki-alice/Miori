@@ -33,7 +33,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import com.github.panpf.zoomimage.CoilZoomAsyncImage
 import com.github.panpf.zoomimage.rememberCoilZoomState
 import com.miori.core.database.repository.NovelReadingMode
@@ -45,8 +44,33 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppToggleRow
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
 import com.miori.core.ui.reader.ReaderAdaptivePanel
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
 import com.miori.core.ui.theme.AppTheme
-import kotlin.math.roundToInt
+import com.miori.core.ui.theme.MotionTokens
+import com.miori.core.ui.theme.localizedLabel
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_illustration_close
+import com.miori.feature.novel.resources.novel_illustration_lightbox
+import com.miori.feature.novel.resources.novel_next_chapter
+import com.miori.feature.novel.resources.novel_previous_chapter
+import com.miori.feature.novel.resources.novel_settings
+import com.miori.feature.novel.resources.novel_settings_font_size
+import com.miori.feature.novel.resources.novel_settings_indent
+import com.miori.feature.novel.resources.novel_settings_line_height
+import com.miori.feature.novel.resources.novel_settings_local_scope
+import com.miori.feature.novel.resources.novel_settings_local_scope_disabled
+import com.miori.feature.novel.resources.novel_settings_local_scope_enabled
+import com.miori.feature.novel.resources.novel_settings_margins
+import com.miori.feature.novel.resources.novel_settings_paragraph_spacing
+import com.miori.feature.novel.resources.novel_settings_reading_group
+import com.miori.feature.novel.resources.novel_settings_reading_mode
+import com.miori.feature.novel.resources.novel_settings_theme
+import com.miori.feature.novel.resources.novel_settings_typography_group
+import com.miori.feature.novel.resources.novel_settings_use_global
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -59,6 +83,7 @@ import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 internal data class NovelThemePalette(
     val background: Color,
@@ -114,13 +139,13 @@ internal fun NovelBottomHud(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = AppSpacing.l, vertical = AppSpacing.tight),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         IconButton(
                             onClick = { onAction(NovelReaderAction.PrevChapter) },
@@ -128,7 +153,7 @@ internal fun NovelBottomHud(
                         ) {
                             Icon(
                                 imageVector = AppIcons.ChevronBackward,
-                                contentDescription = "上一章",
+                                contentDescription = stringResource(Res.string.novel_previous_chapter),
                                 tint = hudInk.copy(alpha = if (state.hasPrevChapter) 1f else 0.38f),
                             )
                         }
@@ -152,7 +177,7 @@ internal fun NovelBottomHud(
                             text = "${(displayRatio * 100).roundToInt()}%",
                             style = MiuixTheme.textStyles.footnote1,
                             color = hudInk,
-                            modifier = Modifier.widthIn(min = 40.dp),
+                            modifier = Modifier.widthIn(min = AppSize.compactControl),
                         )
 
                         IconButton(
@@ -161,7 +186,7 @@ internal fun NovelBottomHud(
                         ) {
                             Icon(
                                 imageVector = AppIcons.ChevronForward,
-                                contentDescription = "下一章",
+                                contentDescription = stringResource(Res.string.novel_next_chapter),
                                 tint = hudInk.copy(alpha = if (state.hasNextChapter) 1f else 0.38f),
                             )
                         }
@@ -169,11 +194,11 @@ internal fun NovelBottomHud(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         NovelReadingMode.entries.forEach { mode ->
                             AppFilterChip(
-                                label = mode.label,
+                                label = mode.localizedLabel,
                                 selected = state.preferences.readingMode == mode,
                                 onClick = { onAction(NovelReaderAction.UpdateReadingMode(mode)) },
                                 modifier = Modifier.weight(1f),
@@ -197,7 +222,7 @@ internal fun NovelSettingsPanel(
     ReaderAdaptivePanel(
         visible = visible,
         isWide = isWide,
-        title = "小说排版与护眼主题",
+        title = stringResource(Res.string.novel_settings),
         onDismiss = { onAction(NovelReaderAction.ToggleSettingsSheet) },
     ) {
         Card(modifier = Modifier.fillMaxWidth()) {
@@ -205,36 +230,36 @@ internal fun NovelSettingsPanel(
                 SwitchPreference(
                     checked = state.isPerBookOverride,
                     onCheckedChange = { onAction(NovelReaderAction.TogglePerBookScope(it)) },
-                    title = "仅对本书生效",
-                    summary = if (state.isPerBookOverride) "当前为本书独立排版" else "当前沿用全局默认设置",
+                    title = stringResource(Res.string.novel_settings_local_scope),
+                    summary = if (state.isPerBookOverride) stringResource(Res.string.novel_settings_local_scope_enabled) else stringResource(Res.string.novel_settings_local_scope_disabled),
                 )
                 if (state.isPerBookOverride) {
                     TextButton(
-                        text = "恢复全局排版默认",
+                        text = stringResource(Res.string.novel_settings_use_global),
                         onClick = { onAction(NovelReaderAction.ResetPerBookOverride) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.tight),
                     )
                 }
             }
         }
 
         Column {
-            SmallTitle(text = "阅读模式与护眼纸张")
+            SmallTitle(text = stringResource(Res.string.novel_settings_reading_group))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(AppSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 ) {
-                    Text(text = "阅读模式", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.novel_settings_reading_mode), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         NovelReadingMode.entries.forEach { mode ->
                             AppFilterChip(
-                                label = mode.label,
+                                label = mode.localizedLabel,
                                 selected = state.preferences.readingMode == mode,
                                 onClick = { onAction(NovelReaderAction.UpdateReadingMode(mode)) },
                                 modifier = Modifier.weight(1f),
@@ -242,28 +267,28 @@ internal fun NovelSettingsPanel(
                         }
                     }
 
-                    Text(text = "护眼纸张与夜间配色", style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
+                    Text(text = stringResource(Res.string.novel_settings_theme), style = MiuixTheme.textStyles.body2, fontWeight = FontWeight.Medium)
                     FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         NovelTheme.entries.forEach { theme ->
                             val pal = theme.palette()
                             val selected = state.preferences.theme == theme
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(AppRadius.chip))
                                     .background(pal.background)
                                     .border(
-                                        width = if (selected) 2.dp else 1.dp,
+                                        width = if (selected) AppStroke.selected else AppStroke.standard,
                                         color = if (selected) MiuixTheme.colorScheme.primary else pal.divider,
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(AppRadius.chip),
                                     )
                                     .clickable { onAction(NovelReaderAction.UpdateTheme(theme)) }
-                                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                                    .padding(horizontal = AppSpacing.inset, vertical = AppSpacing.interItem),
                             ) {
                                 Text(
-                                    text = theme.label,
+                                    text = theme.localizedLabel,
                                     color = pal.text,
                                     style = MiuixTheme.textStyles.footnote1,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
@@ -276,14 +301,14 @@ internal fun NovelSettingsPanel(
         }
 
         Column {
-            SmallTitle(text = "字体、行距与版心")
+            SmallTitle(text = stringResource(Res.string.novel_settings_typography_group))
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(AppSpacing.l),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     Text(
-                        text = "字体大小 (${state.preferences.fontSizeSp} sp)",
+                        text = stringResource(Res.string.novel_settings_font_size, state.preferences.fontSizeSp),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
@@ -295,7 +320,7 @@ internal fun NovelSettingsPanel(
 
                     val lineHeightLabel = "${(state.preferences.lineHeightMultiplier * 10).roundToInt() / 10.0}x"
                     Text(
-                        text = "行距 ($lineHeightLabel)",
+                        text = stringResource(Res.string.novel_settings_line_height, lineHeightLabel),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
@@ -306,7 +331,7 @@ internal fun NovelSettingsPanel(
                     )
 
                     Text(
-                        text = "段间距 (${state.preferences.paragraphSpacingDp} dp)",
+                        text = stringResource(Res.string.novel_settings_paragraph_spacing, state.preferences.paragraphSpacingDp),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
@@ -317,7 +342,7 @@ internal fun NovelSettingsPanel(
                     )
 
                     Text(
-                        text = "左右页边距 (${state.preferences.paddingHorizontalDp} dp)",
+                        text = stringResource(Res.string.novel_settings_margins, state.preferences.paddingHorizontalDp),
                         style = MiuixTheme.textStyles.body2,
                         fontWeight = FontWeight.Medium,
                     )
@@ -328,14 +353,14 @@ internal fun NovelSettingsPanel(
                     )
 
                     AppToggleRow(
-                        label = "段首缩进两字符",
+                        label = stringResource(Res.string.novel_settings_indent),
                         checked = state.preferences.firstLineIndent,
                         onCheckedChange = { onAction(NovelReaderAction.UpdateFirstLineIndent(it)) },
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(AppSpacing.compact))
     }
 }
 
@@ -346,8 +371,8 @@ internal fun NovelIllustrationLightbox(
 ) {
     AnimatedVisibility(
         visible = image != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(MotionTokens.tween()),
+        exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)),
     ) {
         val target = image ?: return@AnimatedVisibility
         val zoomState = rememberCoilZoomState()
@@ -358,7 +383,7 @@ internal fun NovelIllustrationLightbox(
         ) {
             CoilZoomAsyncImage(
                 model = target,
-                contentDescription = "小说插画大图预览",
+                contentDescription = stringResource(Res.string.novel_illustration_lightbox),
                 zoomState = zoomState,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
@@ -369,11 +394,11 @@ internal fun NovelIllustrationLightbox(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(16.dp),
+                    .padding(AppSpacing.l),
             ) {
                 Icon(
                     imageVector = AppIcons.Close,
-                    contentDescription = "关闭插画",
+                    contentDescription = stringResource(Res.string.novel_illustration_close),
                     tint = Color.White,
                 )
             }

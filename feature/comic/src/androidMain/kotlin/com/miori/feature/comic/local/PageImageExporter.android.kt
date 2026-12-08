@@ -6,9 +6,12 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.miori.core.storage.PlatformFileContext
+import com.miori.feature.comic.resources.Res
+import com.miori.feature.comic.resources.comic_export_share_chooser
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.getString
 
 actual class PageImageExporter actual constructor(
     private val context: PlatformFileContext,
@@ -59,7 +62,7 @@ actual class PageImageExporter actual constructor(
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val chooser = Intent.createChooser(shareIntent, "分享页面图片").apply {
+            val chooser = Intent.createChooser(shareIntent, getString(Res.string.comic_export_share_chooser)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.androidContext.startActivity(chooser)

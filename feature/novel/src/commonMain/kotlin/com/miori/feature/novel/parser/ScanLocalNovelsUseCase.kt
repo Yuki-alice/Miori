@@ -7,6 +7,11 @@ import com.miori.core.database.repository.LocalChapterUpsertPayload
 import com.miori.core.database.repository.LocalComicUpsertPayload
 import com.miori.core.model.MediaType
 import com.miori.core.storage.LocalFileAccessor
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_import_empty_text
+import com.miori.feature.novel.resources.novel_import_epub_no_chapters
+import com.miori.feature.novel.resources.novel_import_untitled
+import org.jetbrains.compose.resources.getString
 
 /**
  * Imports local `.epub` and `.txt` novel files into the unified [LibraryRepository]
@@ -22,7 +27,7 @@ class ScanLocalNovelsUseCase(
     ): LibraryMediaRecord {
         val baseName = (displayName?.takeIf { it.isNotBlank() }
             ?: uriOrPath.trimEnd('/', '\\').substringAfterLast('/').substringAfterLast('\\'))
-            .ifBlank { "未命名小说" }
+            .ifBlank { getString(Res.string.novel_import_untitled) }
         val lower = baseName.lowercase()
         val ext = uriOrPath.substringBefore('?').substringAfterLast('.', "").lowercase()
         val isEpub = lower.endsWith(".epub") || ext == "epub"
@@ -35,7 +40,7 @@ class ScanLocalNovelsUseCase(
                 entries = entries,
                 readEntryBytes = { entry -> fileAccessor.readZipEntryBytes(uriOrPath, entry) },
             )
-            require(book.chapters.isNotEmpty()) { "EPUB 文件中未找到可读章节" }
+            require(book.chapters.isNotEmpty()) { getString(Res.string.novel_import_epub_no_chapters) }
             LocalComicUpsertPayload(
                 externalId = "novel:$uriOrPath",
                 mediaType = MediaType.NOVEL,
@@ -61,7 +66,7 @@ class ScanLocalNovelsUseCase(
             val text = decodeTextBytesWithFallback(bytes)
             val bookTitle = baseName.substringBeforeLast('.').ifBlank { baseName }
             val chapters = TxtChapterSplitter.splitChapters(text, fallbackTitle = bookTitle)
-            require(chapters.isNotEmpty()) { "文本小说内容为空" }
+            require(chapters.isNotEmpty()) { getString(Res.string.novel_import_empty_text) }
             LocalComicUpsertPayload(
                 externalId = "novel:$uriOrPath",
                 mediaType = MediaType.NOVEL,

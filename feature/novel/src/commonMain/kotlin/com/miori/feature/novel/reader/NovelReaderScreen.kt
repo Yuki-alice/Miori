@@ -67,6 +67,8 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.NovelBlock
 import com.miori.core.ui.components.ObserveReaderPosition
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
 import com.miori.core.ui.reader.KeepScreenOnEffect
 import com.miori.core.ui.reader.ReaderChapterDrawer
 import com.miori.core.ui.reader.ReaderCommentsDrawer
@@ -77,7 +79,28 @@ import com.miori.core.ui.reader.ReaderToastPill
 import com.miori.core.ui.reader.ReaderTopHudBar
 import com.miori.core.ui.reader.VolumeKeyDirection
 import com.miori.core.ui.reader.VolumeKeyEventBus
-import kotlin.math.roundToInt
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
+import com.miori.core.ui.theme.MotionTokens
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_blank_page
+import com.miori.feature.novel.resources.novel_chapter_continue
+import com.miori.feature.novel.resources.novel_chapter_current
+import com.miori.feature.novel.resources.novel_chapter_read
+import com.miori.feature.novel.resources.novel_chapter_unread
+import com.miori.feature.novel.resources.novel_comments_title
+import com.miori.feature.novel.resources.novel_error_title
+import com.miori.feature.novel.resources.novel_illustration
+import com.miori.feature.novel.resources.novel_illustration_number
+import com.miori.feature.novel.resources.novel_incognito_notice
+import com.miori.feature.novel.resources.novel_incognito_percent
+import com.miori.feature.novel.resources.novel_last_chapter_banner
+import com.miori.feature.novel.resources.novel_loading
+import com.miori.feature.novel.resources.novel_next_chapter
+import com.miori.feature.novel.resources.novel_previous_chapter
+import com.miori.feature.novel.resources.novel_typography_settings
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -86,11 +109,14 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import kotlin.math.roundToInt
 
 @Composable
 fun NovelReaderScreen(
@@ -112,7 +138,7 @@ fun NovelReaderScreen(
     LaunchedEffect(effects) {
         effects.collectLatest { eff ->
             when (eff) {
-                is NovelReaderEffect.ShowMessage -> toastMessage = eff.text
+                is NovelReaderEffect.ShowMessage -> toastMessage = getString(eff.resource, *eff.arguments)
             }
         }
     }
@@ -186,7 +212,7 @@ fun NovelReaderScreen(
                 }
             },
     ) {
-        val isWide = maxWidth >= 720.dp
+        val isWide = rememberBreakpointReached(maxWidth, WindowBreakpoints.ReaderControls)
 
         Box(
             modifier = Modifier
@@ -198,13 +224,13 @@ fun NovelReaderScreen(
                 state.isLoading -> {
                     ReaderLoadingOverlay(
                         isLoading = true,
-                        message = "正在排版小说章节...",
+                        message = stringResource(Res.string.novel_loading),
                         contentColor = palette.text,
                     )
                 }
                 state.error != null -> {
                     ReaderErrorCard(
-                        title = "无法加载章节内容",
+                        title = stringResource(Res.string.novel_error_title),
                         message = state.error,
                         onBack = onBack,
                         onRetry = { onAction(NovelReaderAction.ReloadChapter) },
@@ -237,7 +263,7 @@ fun NovelReaderScreen(
                                     .fillMaxWidth()
                                     .background(palette.background)
                                     .navigationBarsPadding()
-                                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                                    .padding(horizontal = AppSpacing.xl, vertical = AppSpacing.s),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -251,7 +277,7 @@ fun NovelReaderScreen(
                                 )
                                 val pct = (state.progressRatio * 100).roundToInt().coerceIn(0, 100)
                                 Text(
-                                    text = if (state.isIncognito) "$pct% · 无痕" else "$pct%",
+                                    text = if (state.isIncognito) stringResource(Res.string.novel_incognito_percent, pct) else "$pct%",
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = palette.secondaryText,
                                 )
@@ -264,7 +290,7 @@ fun NovelReaderScreen(
 
         ReaderIncognitoPill(
             visible = state.isIncognito && state.showHud,
-            text = "无痕模式：不记录阅读进度",
+            text = stringResource(Res.string.novel_incognito_notice),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -291,14 +317,14 @@ fun NovelReaderScreen(
             onOpenComments = { onAction(NovelReaderAction.ToggleCommentsDrawer) },
             onOpenChapters = { onAction(NovelReaderAction.ToggleChapterDrawer) },
             onOpenSettings = { onAction(NovelReaderAction.ToggleSettingsSheet) },
-            settingsContentDescription = "排版设置",
+            settingsContentDescription = stringResource(Res.string.novel_typography_settings),
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
         AnimatedVisibility(
             visible = state.showHud,
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
+            enter = fadeIn(MotionTokens.tween()) + slideInVertically(MotionTokens.tween()) { it },
+            exit = fadeOut(MotionTokens.tween(MotionTokens.durationShort)) + slideOutVertically(MotionTokens.tween()) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             NovelBottomHud(
@@ -324,17 +350,17 @@ fun NovelReaderScreen(
             onDismiss = { onAction(NovelReaderAction.ToggleChapterDrawer) },
             statusLabel = { ch, isCurrent ->
                 when {
-                    isCurrent -> "当前"
-                    ch.isRead -> "已读"
-                    ch.lastPageRead > 0 -> "续读"
-                    else -> "未读"
+                    isCurrent -> stringResource(Res.string.novel_chapter_current)
+                    ch.isRead -> stringResource(Res.string.novel_chapter_read)
+                    ch.lastPageRead > 0 -> stringResource(Res.string.novel_chapter_continue)
+                    else -> stringResource(Res.string.novel_chapter_unread)
                 }
             },
         )
 
         ReaderCommentsDrawer(
             visible = state.showCommentsDrawer,
-            title = "本章书评",
+            title = stringResource(Res.string.novel_comments_title),
             chapterTitle = state.currentChapter?.title.orEmpty(),
             comments = state.chapterComments,
             isLoading = state.isLoadingComments,
@@ -371,7 +397,7 @@ private fun NovelScrollViewport(
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val density = LocalDensity.current
         val indent = if (prefs.firstLineIndent) "\u3000\u3000" else ""
-        val headingTop = with(density) { 8.dp.roundToPx() }
+        val headingTop = with(density) { AppSpacing.s.roundToPx() }
         val stepPx = with(density) { (maxHeight * 0.8f).toPx() }
         LaunchedEffect(pageTurnFlow, listState, stepPx) {
             pageTurnFlow.collect { dir ->
@@ -415,7 +441,7 @@ private fun NovelScrollViewport(
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .widthIn(max = 820.dp)
+                .widthIn(max = AppContentWidth.settings)
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     detectTapGestures { onAction(NovelReaderAction.ToggleHud) }
@@ -447,7 +473,7 @@ private fun NovelScrollViewport(
                             lineHeight = (size * prefs.lineHeightMultiplier).sp,
                             fontWeight = FontWeight.Bold,
                             color = palette.text,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(top = AppSpacing.s, bottom = AppSpacing.xs),
                             onTextLayout = { textLayouts[index] = NovelTextPosition(it, topPadding = headingTop) },
                         )
                     }
@@ -464,8 +490,8 @@ private fun NovelScrollViewport(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                                .height(1.dp)
+                                .padding(vertical = AppSpacing.s)
+                                .height(AppStroke.standard)
                                 .background(palette.divider),
                         )
                     }
@@ -473,19 +499,19 @@ private fun NovelScrollViewport(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppRadius.chip))
                                 .clickable { onAction(NovelReaderAction.OpenImageLightbox(block.image)) }
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = AppSpacing.xs),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
                         ) {
                             AsyncImage(
                                 model = block.image,
-                                contentDescription = block.caption ?: "小说插画 ${index + 1}",
+                                contentDescription = block.caption ?: stringResource(Res.string.novel_illustration_number, index + 1),
                                 contentScale = ContentScale.FillWidth,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp)),
+                                    .clip(RoundedCornerShape(AppRadius.chip)),
                             )
                             block.caption?.let { cap ->
                                 Text(
@@ -504,9 +530,9 @@ private fun NovelScrollViewport(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(AppRadius.action))
                             .background(palette.divider.copy(alpha = 0.4f))
-                            .padding(14.dp),
+                            .padding(AppSpacing.inset),
                     ) {
                         Text(
                             text = note,
@@ -519,17 +545,17 @@ private fun NovelScrollViewport(
 
             item {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = AppSpacing.m),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     TextButton(
-                        text = "上一章",
+                        text = stringResource(Res.string.novel_previous_chapter),
                         enabled = state.hasPrevChapter,
                         onClick = { onAction(NovelReaderAction.PrevChapter) },
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
-                        text = if (state.hasNextChapter) "下一章" else "已是终章",
+                        text = if (state.hasNextChapter) stringResource(Res.string.novel_next_chapter) else stringResource(Res.string.novel_last_chapter_banner),
                         enabled = state.hasNextChapter,
                         colors = if (state.hasNextChapter) ButtonDefaults.textButtonColorsPrimary() else ButtonDefaults.textButtonColors(),
                         onClick = { onAction(NovelReaderAction.NextChapter) },
@@ -587,17 +613,17 @@ private fun NovelPagedViewport(
         val spacing = (prefs.paragraphSpacingDp / 2).coerceAtLeast(4).dp
         val indent = if (prefs.firstLineIndent) "\u3000\u3000" else ""
         val contentWidthPx = with(density) {
-            (minOf(maxWidth, 780.dp).roundToPx() - 2 * padding.roundToPx()).coerceAtLeast(1)
+            (minOf(maxWidth, AppContentWidth.novelReader).roundToPx() - 2 * padding.roundToPx()).coerceAtLeast(1)
         }
         val footerHeightPx = measurer.measure("1 / 1", style = footerStyle).size.height
         val spacingPx = with(density) { spacing.roundToPx() }
         val pageHeightPx = with(density) {
-            (maxHeight.roundToPx() - 2 * 12.dp.roundToPx() - footerHeightPx - spacingPx).coerceAtLeast(1)
+            (maxHeight.roundToPx() - 2 * AppSpacing.m.roundToPx() - footerHeightPx - spacingPx).coerceAtLeast(1)
         }
         val imageHeight = minOf(180.dp, with(density) { pageHeightPx.toDp() })
         val footerSpace = with(density) { footerHeightPx.toDp() } + spacing
         val imageHeightPx = with(density) { imageHeight.roundToPx() }
-        val dividerHeightPx = with(density) { 1.dp.roundToPx() }
+        val dividerHeightPx = with(density) { AppStroke.standard.roundToPx() }
         val pages = remember(
             state.blocks, measurer, bodyStyle, headingStyle, indent,
             contentWidthPx, pageHeightPx, spacingPx, imageHeightPx, dividerHeightPx,
@@ -669,7 +695,7 @@ private fun NovelPagedViewport(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
-                    .widthIn(max = 780.dp)
+                    .widthIn(max = AppContentWidth.novelReader)
                     .fillMaxSize()
                     .pointerInput(pagerState.currentPage, pages.size, state.hasNextChapter, state.hasPrevChapter) {
                         detectTapGestures { offset ->
@@ -698,10 +724,10 @@ private fun NovelPagedViewport(
                 val page = pages.getOrNull(pageIndex)
                 if (page == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = "（空白页）", color = palette.secondaryText)
+                        Text(text = stringResource(Res.string.novel_blank_page), color = palette.secondaryText)
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().padding(horizontal = padding, vertical = 12.dp)) {
+                    Box(Modifier.fillMaxSize().padding(horizontal = padding, vertical = AppSpacing.m)) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(bottom = footerSpace),
                             verticalArrangement = Arrangement.spacedBy(spacing),
@@ -717,17 +743,17 @@ private fun NovelPagedViewport(
                                         )
                                     }
                                     is NovelPageSegment.DividerSegment -> {
-                                        Box(Modifier.fillMaxWidth().height(1.dp).background(palette.divider))
+                                        Box(Modifier.fillMaxWidth().height(AppStroke.standard).background(palette.divider))
                                     }
                                     is NovelPageSegment.ImageSegment -> {
                                         AsyncImage(
                                             model = segment.block.image,
-                                            contentDescription = segment.block.caption ?: "小说插画",
+                                            contentDescription = segment.block.caption ?: stringResource(Res.string.novel_illustration),
                                             contentScale = ContentScale.Fit,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(imageHeight)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(AppRadius.chip))
                                                 .clickable { onAction(NovelReaderAction.OpenImageLightbox(segment.block.image)) },
                                         )
                                     }

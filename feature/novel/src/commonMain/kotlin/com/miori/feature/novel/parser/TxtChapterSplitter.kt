@@ -1,5 +1,11 @@
 package com.miori.feature.novel.parser
 
+import com.miori.feature.novel.resources.Res
+import com.miori.feature.novel.resources.novel_import_fallback_chapter
+import com.miori.feature.novel.resources.novel_import_prologue
+import com.miori.feature.novel.resources.novel_import_text_full
+import org.jetbrains.compose.resources.getString
+
 data class ParsedTxtChapter(
     val title: String,
     val content: String,
@@ -16,9 +22,9 @@ object TxtChapterSplitter {
         RegexOption.IGNORE_CASE,
     )
 
-    fun splitChapters(
+    suspend fun splitChapters(
         rawText: String,
-        fallbackTitle: String = "全文",
+        fallbackTitle: String? = null,
         fallbackChunkChars: Int = 6_000,
     ): List<ParsedTxtChapter> {
         val normalized = rawText.replace("\r\n", "\n").replace('\r', '\n')
@@ -29,12 +35,12 @@ object TxtChapterSplitter {
         var currentTitle: String? = null
         val buffer = StringBuilder()
 
-        fun flushCurrent() {
+        suspend fun flushCurrent() {
             val body = buffer.toString().trim()
             if (body.isNotEmpty()) {
                 chapters.add(
                     ParsedTxtChapter(
-                        title = currentTitle ?: "序 / 引言",
+                        title = currentTitle ?: getString(Res.string.novel_import_prologue),
                         content = body,
                     ),
                 )
@@ -63,7 +69,7 @@ object TxtChapterSplitter {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         if (paragraphs.isEmpty()) {
-            return listOf(ParsedTxtChapter(title = fallbackTitle, content = normalized.trim()))
+            return listOf(ParsedTxtChapter(title = fallbackTitle ?: getString(Res.string.novel_import_text_full), content = normalized.trim()))
         }
 
         val chunked = mutableListOf<ParsedTxtChapter>()
@@ -71,7 +77,7 @@ object TxtChapterSplitter {
         var chunkIdx = 1
         for (para in paragraphs) {
             if (chunkBuilder.isNotEmpty() && chunkBuilder.length + para.length > fallbackChunkChars) {
-                chunked.add(ParsedTxtChapter(title = "第 $chunkIdx 节", content = chunkBuilder.toString().trim()))
+                chunked.add(ParsedTxtChapter(title = getString(Res.string.novel_import_fallback_chapter, chunkIdx), content = chunkBuilder.toString().trim()))
                 chunkBuilder.clear()
                 chunkIdx++
             }
@@ -79,7 +85,11 @@ object TxtChapterSplitter {
             chunkBuilder.append(para)
         }
         if (chunkBuilder.isNotEmpty()) {
-            val title = if (chunked.isEmpty()) fallbackTitle else "第 $chunkIdx 节"
+            val title = if (chunked.isEmpty()) {
+                fallbackTitle ?: getString(Res.string.novel_import_text_full)
+            } else {
+                getString(Res.string.novel_import_fallback_chapter, chunkIdx)
+            }
             chunked.add(ParsedTxtChapter(title = title, content = chunkBuilder.toString().trim()))
         }
         return chunked
