@@ -44,8 +44,19 @@ import com.miori.shared.history.HistoryScreen
 import com.miori.shared.library.LibraryAction
 import com.miori.shared.library.LibraryEffect
 import com.miori.shared.library.LibraryUiState
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.shell_categories
+import com.miori.shared.resources.shell_downloads
+import com.miori.shared.resources.shell_history
+import com.miori.shared.resources.shell_plugin_repositories
+import com.miori.shared.resources.shell_reading_stats
+import com.miori.shared.resources.shell_search
+import com.miori.shared.resources.shell_settings
+import com.miori.shared.resources.shell_storage
+import com.miori.shared.resources.shell_updates
 import com.miori.shared.settings.SettingsScreen
 import com.miori.shared.settings.SettingsSubPageScreen
+import com.miori.shared.settings.localizedTitle
 import com.miori.shared.stats.ReadingStatsScreen
 import com.miori.shared.stats.ReadingStatsViewModel
 import com.miori.shared.stats.TrackReaderDuration
@@ -54,6 +65,7 @@ import com.miori.shared.updates.UpdatesAction
 import com.miori.shared.updates.UpdatesScreen
 import com.miori.shared.updates.UpdatesUiState
 import kotlinx.coroutines.flow.Flow
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -164,7 +176,7 @@ internal fun ShellDestinationContent(
                     onBrowseHubAction(BrowseHubAction.UpdateGlobalQuery(route.initialQuery))
                 }
             }
-            ShellSubPage("全局搜索", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_search), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 BrowseHubScreen(
                     state = browseHubState,
                     contentPadding = pagePadding,
@@ -191,7 +203,7 @@ internal fun ShellDestinationContent(
                     onBrowseHubAction(BrowseHubAction.SelectTab(BrowseHubTab.SOURCES))
                 }
             }
-            ShellSubPage("插件与仓库", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_plugin_repositories), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 BrowseHubScreen(
                     state = browseHubState,
                     contentPadding = pagePadding,
@@ -215,7 +227,7 @@ internal fun ShellDestinationContent(
         ShellRoute.ReadingStats -> {
             val statsVm: ReadingStatsViewModel = koinViewModel()
             val statsState by statsVm.state.collectAsStateWithLifecycle()
-            ShellSubPage("阅读统计", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_reading_stats), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 ReadingStatsScreen(
                     state = statsState,
                     contentPadding = pagePadding,
@@ -229,7 +241,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.History -> {
-            ShellSubPage("阅读历史", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_history), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 HistoryScreen(
                     history = shellState.history,
                     contentPadding = pagePadding,
@@ -253,7 +265,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Updates -> {
-            ShellSubPage("追更动态", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_updates), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 UpdatesScreen(
                     state = updatesState,
                     contentPadding = pagePadding,
@@ -275,7 +287,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Downloads -> {
-            ShellSubPage("离线下载", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_downloads), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 DownloadsScreen(
                     updatesState = updatesState,
                     cacheSummary = shellState.downloadCacheSummary,
@@ -292,7 +304,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Categories -> {
-            ShellSubPage("分类管理", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_categories), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 CategoriesScreen(
                     libraryState = libraryState,
                     contentPadding = pagePadding,
@@ -303,7 +315,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Storage -> {
-            ShellSubPage("存储管理", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_storage), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 StorageScreen(
                     appSettings = shellState.appSettings,
                     roots = libraryState.roots,
@@ -323,7 +335,7 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Settings -> {
-            ShellSubPage("应用设置", useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(stringResource(Res.string.shell_settings), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 SettingsScreen(
                     appSettings = shellState.appSettings,
                     globalPrefs = shellState.globalReaderPrefs,
@@ -365,7 +377,7 @@ internal fun ShellDestinationContent(
         }
 
         is ShellRoute.SettingsDetail -> {
-            ShellSubPage(route.category.title, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            ShellSubPage(route.category.localizedTitle, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 SettingsSubPageScreen(
                     category = route.category,
                     appSettings = shellState.appSettings,

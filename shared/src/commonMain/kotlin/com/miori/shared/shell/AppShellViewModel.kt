@@ -33,10 +33,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 
-enum class AppDestination(val title: String) {
-    LIBRARY("书架"),
-    EXPLORE("探索"),
-    PROFILE("我的"),
+enum class AppDestination {
+    LIBRARY,
+    EXPLORE,
+    PROFILE,
 }
 
 @Immutable

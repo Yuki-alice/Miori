@@ -7,32 +7,32 @@ import com.miori.core.model.SourceFailure
 import com.miori.core.model.PluginManifest
 import kotlinx.serialization.json.JsonElement
 
-enum class ReadingMode(val label: String) {
-    LTR("从左到右"),
-    RTL("从右到左 (日漫)"),
-    VERTICAL_PAGER("垂直翻页"),
-    WEBTOON("条漫连续"),
+enum class ReadingMode {
+    LTR,
+    RTL,
+    VERTICAL_PAGER,
+    WEBTOON,
 }
 
-enum class ReaderScaleType(val label: String) {
-    FIT_SCREEN("适应屏幕"),
-    FIT_WIDTH("适应宽度"),
-    FIT_HEIGHT("适应高度"),
-    ORIGINAL("原始尺寸"),
+enum class ReaderScaleType {
+    FIT_SCREEN,
+    FIT_WIDTH,
+    FIT_HEIGHT,
+    ORIGINAL,
 }
 
-enum class ReaderBackground(val label: String) {
-    BLACK("纯黑"),
-    DARK_GRAY("深灰"),
-    WHITE("纯白"),
-    SYSTEM("跟随系统"),
+enum class ReaderBackground {
+    BLACK,
+    DARK_GRAY,
+    WHITE,
+    SYSTEM,
 }
 
-enum class TapZoneMode(val label: String) {
-    EDGE("边缘热区"),
-    L_SHAPED("L形热区"),
-    KINDLISH("Kindle模式"),
-    DISABLED("仅中心菜单"),
+enum class TapZoneMode {
+    EDGE,
+    L_SHAPED,
+    KINDLISH,
+    DISABLED,
 }
 
 enum class ChapterStorageType {
@@ -62,16 +62,16 @@ data class ReaderPreferences(
     }
 }
 
-enum class NovelReadingMode(val label: String) {
-    SCROLL("上下滚动"),
-    PAGED("左右分页"),
+enum class NovelReadingMode {
+    SCROLL,
+    PAGED,
 }
 
-enum class NovelTheme(val label: String) {
-    PAPER("宣纸"),
-    SEPIA("护眼"),
-    DARK("暗黑"),
-    AMOLED("纯黑"),
+enum class NovelTheme {
+    PAPER,
+    SEPIA,
+    DARK,
+    AMOLED,
 }
 
 data class NovelPreferences(

@@ -25,7 +25,37 @@ import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LibraryOverviewStats
 import com.miori.core.ui.components.AppIcons
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.profile_cache
+import com.miori.shared.resources.profile_cache_progress
+import com.miori.shared.resources.profile_categories
+import com.miori.shared.resources.profile_content_group
+import com.miori.shared.resources.profile_downloads
+import com.miori.shared.resources.profile_history
+import com.miori.shared.resources.profile_incognito
+import com.miori.shared.resources.profile_incognito_mode
+import com.miori.shared.resources.profile_library_count
+import com.miori.shared.resources.profile_local_reader
+import com.miori.shared.resources.profile_management_group
+import com.miori.shared.resources.profile_other_group
+import com.miori.shared.resources.profile_plugins
+import com.miori.shared.resources.profile_read_chapter_progress
+import com.miori.shared.resources.profile_read_progress
+import com.miori.shared.resources.profile_read_today
+import com.miori.shared.resources.profile_read_total
+import com.miori.shared.resources.profile_reading_stats
+import com.miori.shared.resources.profile_settings
+import com.miori.shared.resources.profile_source_summary
+import com.miori.shared.resources.profile_storage
+import com.miori.shared.resources.profile_updates
+import com.miori.shared.resources.profile_zero_chapters
+import com.miori.shared.resources.reading_duration_hours
+import com.miori.shared.resources.reading_duration_hours_minutes
+import com.miori.shared.resources.reading_duration_minutes
 import com.miori.shared.updates.formatBytes
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
@@ -46,7 +76,7 @@ internal fun ProfileAccountHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(horizontal = AppSpacing.s, vertical = AppSpacing.s),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -59,7 +89,7 @@ internal fun ProfileAccountHeader(
             Icon(
                 imageVector = if (incognitoMode) AppIcons.Hide else AppIcons.BookSelected,
                 contentDescription = null,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(AppSize.smallControl),
                 tint = if (incognitoMode) {
                     MiuixTheme.colorScheme.primary
                 } else {
@@ -67,10 +97,10 @@ internal fun ProfileAccountHeader(
                 },
             )
         }
-        Spacer(modifier = Modifier.width(18.dp))
+        Spacer(modifier = Modifier.width(AppSpacing.roomy))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.close),
         ) {
             Text(
                 text = "Miori",
@@ -81,14 +111,14 @@ internal fun ProfileAccountHeader(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (incognitoMode) "无痕阅读模式" else "本地优先 · 多源阅读",
+                text = if (incognitoMode) stringResource(Res.string.profile_incognito_mode) else stringResource(Res.string.profile_local_reader),
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "$platformName · 已启用 $enabledPluginsCount/$pluginsCount 个图源",
+                text = stringResource(Res.string.profile_source_summary, platformName, enabledPluginsCount, pluginsCount),
                 style = MiuixTheme.textStyles.footnote2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 maxLines = 1,
@@ -111,9 +141,9 @@ internal fun ProfileOverviewCard(
         0f
     }
     val readProgressText = if (overview.totalChapters > 0L) {
-        "${overview.totalReadChapters}/${overview.totalChapters} 话"
+        stringResource(Res.string.profile_read_chapter_progress, overview.totalReadChapters, overview.totalChapters)
     } else {
-        "0 话"
+        stringResource(Res.string.profile_zero_chapters)
     }
     val cacheProgress = if (cacheSummary.completedChapters > 0L) {
         (cacheSummary.completedChapters.toFloat() / maxOf(overview.totalChapters, cacheSummary.completedChapters, 1L).toFloat())
@@ -122,14 +152,14 @@ internal fun ProfileOverviewCard(
         0f
     }
     val cacheProgressText = if (cacheSummary.completedChapters > 0L) {
-        "${cacheSummary.completedChapters} 话 · ${formatBytes(cacheSummary.totalSizeBytes)}"
+        stringResource(Res.string.profile_cache_progress, cacheSummary.completedChapters, formatBytes(cacheSummary.totalSizeBytes))
     } else {
-        "0 话"
+        stringResource(Res.string.profile_zero_chapters)
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(18.dp),
+        insideMargin = PaddingValues(AppSpacing.roomy),
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onClick,
     ) {
@@ -139,30 +169,30 @@ internal fun ProfileOverviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 ProfileStatColumn(
-                    label = "今日阅读",
+                    label = stringResource(Res.string.profile_read_today),
                     value = formatReadingDuration(todaySeconds),
                     modifier = Modifier.weight(1f),
                 )
                 ProfileStatColumn(
-                    label = "累计阅读",
+                    label = stringResource(Res.string.profile_read_total),
                     value = formatReadingDuration(overview.totalReadingSecondsAllTime),
                     modifier = Modifier.weight(1f),
                 )
                 ProfileStatColumn(
-                    label = "书架藏书",
+                    label = stringResource(Res.string.profile_library_count),
                     value = "${overview.totalLibraryMedia}",
                     modifier = Modifier.weight(1f),
                 )
             }
             Spacer(modifier = Modifier.height(22.dp))
             ProfileProgressRow(
-                title = "阅读总进度",
+                title = stringResource(Res.string.profile_read_progress),
                 valueText = readProgressText,
                 progress = readProgress,
             )
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(AppSpacing.roomy))
             ProfileProgressRow(
-                title = "离线缓存",
+                title = stringResource(Res.string.profile_cache),
                 valueText = cacheProgressText,
                 progress = cacheProgress,
             )
@@ -179,7 +209,7 @@ private fun ProfileStatColumn(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
     ) {
         Text(
             text = value,
@@ -203,7 +233,7 @@ private fun ProfileProgressRow(
     valueText: String,
     progress: Float,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.tight)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -235,25 +265,25 @@ internal fun ProfileContentGroup(
     onOpenHistory: () -> Unit,
 ) {
     Column {
-        SmallTitle(text = "内容")
+        SmallTitle(text = stringResource(Res.string.profile_content_group))
         Card(modifier = Modifier.fillMaxWidth()) {
             ArrowPreference(
-                title = "阅读数据统计",
+                title = stringResource(Res.string.profile_reading_stats),
                 startAction = { ProfileMenuIcon(AppIcons.ReadingRecord) },
                 onClick = onOpenReadingStats,
             )
             ArrowPreference(
-                title = "追更动态",
+                title = stringResource(Res.string.profile_updates),
                 startAction = { ProfileMenuIcon(AppIcons.Update) },
                 onClick = onOpenUpdates,
             )
             ArrowPreference(
-                title = "离线下载",
+                title = stringResource(Res.string.profile_downloads),
                 startAction = { ProfileMenuIcon(AppIcons.Download) },
                 onClick = onOpenDownloads,
             )
             ArrowPreference(
-                title = "观看历史",
+                title = stringResource(Res.string.profile_history),
                 startAction = { ProfileMenuIcon(AppIcons.Recent) },
                 onClick = onOpenHistory,
             )
@@ -268,20 +298,20 @@ internal fun ProfileManagementGroup(
     onOpenStorage: () -> Unit,
 ) {
     Column {
-        SmallTitle(text = "扩展与管理")
+        SmallTitle(text = stringResource(Res.string.profile_management_group))
         Card(modifier = Modifier.fillMaxWidth()) {
             ArrowPreference(
-                title = "分类管理",
+                title = stringResource(Res.string.profile_categories),
                 startAction = { ProfileMenuIcon(AppIcons.Tags) },
                 onClick = onOpenCategories,
             )
             ArrowPreference(
-                title = "插件管理",
+                title = stringResource(Res.string.profile_plugins),
                 startAction = { ProfileMenuIcon(AppIcons.Plugin) },
                 onClick = onOpenPlugins,
             )
             ArrowPreference(
-                title = "存储管理",
+                title = stringResource(Res.string.profile_storage),
                 startAction = { ProfileMenuIcon(AppIcons.Storage) },
                 onClick = onOpenStorage,
             )
@@ -296,13 +326,13 @@ internal fun ProfileOtherGroup(
     onOpenSettings: () -> Unit,
 ) {
     Column {
-        SmallTitle(text = "其他")
+        SmallTitle(text = stringResource(Res.string.profile_other_group))
         Card(modifier = Modifier.fillMaxWidth()) {
             if (onToggleIncognito != null) {
                 SwitchPreference(
                     checked = incognitoMode,
                     onCheckedChange = onToggleIncognito,
-                    title = "无痕阅读",
+                    title = stringResource(Res.string.profile_incognito),
                     startAction = {
                         ProfileMenuIcon(
                             icon = AppIcons.Hide,
@@ -316,7 +346,7 @@ internal fun ProfileOtherGroup(
                 )
             }
             ArrowPreference(
-                title = "应用设置",
+                title = stringResource(Res.string.profile_settings),
                 startAction = { ProfileMenuIcon(AppIcons.Settings) },
                 onClick = onOpenSettings,
             )
@@ -334,16 +364,21 @@ internal fun ProfileMenuIcon(
         contentDescription = null,
         tint = tint,
         modifier = Modifier
-            .padding(end = 10.dp)
-            .size(26.dp),
+            .padding(end = AppSpacing.tight)
+            .size(AppSize.emblem),
     )
 }
 
+@Composable
 fun formatReadingDuration(seconds: Long): String {
-    if (seconds <= 0L) return "0m"
+    if (seconds <= 0L) return stringResource(Res.string.reading_duration_minutes, 0)
     val mins = seconds / 60L
-    if (mins < 60L) return "${maxOf(1L, mins)}m"
+    if (mins < 60L) return stringResource(Res.string.reading_duration_minutes, maxOf(1L, mins))
     val hours = mins / 60L
     val remMins = mins % 60L
-    return if (remMins == 0L) "${hours}h" else "${hours}h ${remMins}m"
+    return if (remMins == 0L) {
+        stringResource(Res.string.reading_duration_hours, hours)
+    } else {
+        stringResource(Res.string.reading_duration_hours_minutes, hours, remMins)
+    }
 }

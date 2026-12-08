@@ -18,6 +18,7 @@ import com.miori.shared.MainTabsShell
 import com.miori.shared.library.LibraryUiState
 import kotlinx.coroutines.flow.emptyFlow
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -46,20 +47,20 @@ class ResponsiveNavigationLayoutTest {
             )
             val collapsedTexts = collapsedNodes.flatMap { it.texts() }
             assertTrue(
-                collapsedTexts.any { it == "设置" },
-                "Expected 设置 label in collapsed rail semantics tree, got $collapsedTexts",
+                collapsedTexts.any { it == "应用设置" },
+                "Expected 应用设置 label in collapsed rail semantics tree, got $collapsedTexts",
             )
             val matchingNodesDump = collapsedNodes
-                .filter { node -> node.texts().any { it == "设置" || it == "书架" } }
+                .filter { node -> node.texts().any { it == "应用设置" || it == "书架" } }
                 .joinToString("\n") { node ->
                     "texts=${node.texts()}, descs=${node.descriptions()}, bounds=${node.boundsInRoot}, keys=${node.config.map { it.key.name }}"
                 }
             val settingsNode = assertNotNull(
                 collapsedNodes.firstOrNull { node ->
-                    node.texts().any { it == "设置" } &&
+                    node.texts().any { it == "应用设置" } &&
                         node.config.getOrNull(SemanticsActions.OnClick) != null
                 },
-                "Expected clickable/selectable 设置 item in collapsed rail; matching nodes:\n$matchingNodesDump",
+                "Expected clickable/selectable 应用设置 item in collapsed rail; matching nodes:\n$matchingNodesDump",
             )
             assertTrue(settingsNode.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
             assertTrue(collapsedActions.contains(AppShellAction.OpenSettings))
@@ -85,7 +86,7 @@ class ResponsiveNavigationLayoutTest {
             assertTrue(expandedTexts.any { it == "书架" }, "Expected 书架 in expanded rail")
             assertTrue(expandedTexts.any { it == "探索" }, "Expected 探索 in expanded rail")
             assertTrue(expandedTexts.any { it == "我的" }, "Expected 我的 in expanded rail")
-            assertTrue(expandedTexts.any { it == "设置" }, "Expected 设置 in expanded rail")
+            assertTrue(expandedTexts.any { it == "应用设置" }, "Expected 应用设置 in expanded rail")
         }
     }
 
@@ -168,6 +169,67 @@ class ResponsiveNavigationLayoutTest {
     }
 
     @Test
+    fun `all six styles and window forms expose the same ordered shortcut actions`() {
+        val expected: List<Pair<String, AppShellAction>> = listOf(
+            "阅读历史" to AppShellAction.OpenHistory,
+            "追更动态" to AppShellAction.OpenUpdates,
+            "离线下载" to AppShellAction.OpenDownloads,
+            "插件管理" to AppShellAction.OpenPluginRepos,
+            "应用设置" to AppShellAction.OpenSettings,
+        )
+        for (style in BottomNavStyle.entries) {
+            for (wide in listOf(false, true)) {
+                val actions = mutableListOf<AppShellAction>()
+                val scene = createShellScene(
+                    width = if (wide) 1280 else 390,
+                    height = if (wide) 800 else 844,
+                    useRail = wide,
+                    style = style,
+                    selectedDestination = if (wide) AppDestination.LIBRARY else AppDestination.PROFILE,
+                    onShellAction = { actions += it },
+                )
+                try {
+                    var frame = 0
+                    fun render() {
+                        repeat(30) { scene.render(frame++ * 16_000_000L).close() }
+                    }
+                    render()
+                    val mode = "$style, wide=$wide"
+                    for ((expectedLabel, _) in expected) {
+                        if (!wide) {
+                            val menu = assertNotNull(scene.allNodes().firstOrNull {
+                                "快捷入口" in it.descriptions() && it.config.getOrNull(SemanticsActions.OnClick) != null
+                            }, "Expected profile shortcuts menu for $mode")
+                            assertTrue(menu.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke() == true)
+                            render()
+                        }
+                        val items = expected.map { (label, _) ->
+                            val node = assertNotNull(
+                                scene.allNodes().firstOrNull {
+                                    (label in it.texts() || label in it.descriptions()) &&
+                                        it.config.getOrNull(SemanticsActions.OnClick) != null &&
+                                        (wide || generateSequence(it.parent) { node -> node.parent }.any { ancestor ->
+                                            ancestor.config.getOrNull(SemanticsProperties.TestTag) == "shell-shortcuts-menu"
+                                        })
+                                },
+                                "Expected clickable shortcut $label for $mode",
+                            )
+                            label to node
+                        }
+                        assertEquals(expected.map { it.first }, items.sortedBy { it.second.boundsInRoot.top }.map { it.first }, mode)
+                        val action = items.single { it.first == expectedLabel }.second.config.getOrNull(SemanticsActions.OnClick)
+                        assertTrue(action?.action?.invoke() == true, "$expectedLabel for $mode")
+                        render()
+                    }
+                    assertEquals(expected.map { it.second }, actions, mode)
+                } finally {
+                    scene.close()
+                }
+            }
+        }
+    }
+
+    @Test
     fun `progressive blur enabled shells render cleanly without reentrant backdrop recording`() {
         listOf(
             Triple(1280, 800, BottomNavStyle.FLOATING_LIQUID_GLASS),
@@ -221,6 +283,7 @@ class ResponsiveNavigationLayoutTest {
         style: BottomNavStyle,
         blurStyle: TopBarBlurStyle = TopBarBlurStyle.OFF,
         onShellAction: (AppShellAction) -> Unit = {},
+        selectedDestination: AppDestination = AppDestination.LIBRARY,
     ): ImageComposeScene = ImageComposeScene(
         width = width,
         height = height,
@@ -230,6 +293,7 @@ class ResponsiveNavigationLayoutTest {
             MainTabsShell(
                 useRail = useRail,
                 shellState = AppShellState(
+                    selectedDestination = selectedDestination,
                     appSettings = AppSettings(
                         bottomNavStyle = style,
                         topBarBlurStyle = blurStyle,

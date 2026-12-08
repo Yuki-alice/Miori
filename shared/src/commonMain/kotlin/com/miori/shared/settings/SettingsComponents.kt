@@ -27,7 +27,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.AccentPalette
 import com.miori.core.ui.components.AppIcons
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
+import com.miori.core.ui.theme.localizedLabel
 import com.miori.core.ui.theme.seedColor
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.settings_accent_color
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
@@ -38,8 +46,8 @@ internal fun SettingsCard(content: @Composable () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 12.dp),
+            .padding(horizontal = AppSpacing.m)
+            .padding(bottom = AppSpacing.m),
         content = { content() },
     )
 }
@@ -51,7 +59,7 @@ internal fun SettingsSelectableRow(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowShape = RoundedCornerShape(16.dp)
+    val rowShape = RoundedCornerShape(AppRadius.row)
     val backgroundColor = if (selected) {
         MiuixTheme.colorScheme.tertiaryContainer
     } else {
@@ -77,8 +85,8 @@ internal fun SettingsSelectableRow(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.inset),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
     ) {
         Text(
             text = title,
@@ -106,20 +114,20 @@ internal fun SettingsActionRow(
     summary: String?,
     onClick: () -> Unit,
 ) {
-    val rowShape = RoundedCornerShape(16.dp)
+    val rowShape = RoundedCornerShape(AppRadius.row)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(rowShape)
             .background(Color.Transparent)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.inset),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
         ) {
             Text(
                 text = title,
@@ -143,7 +151,7 @@ internal fun SettingsActionRow(
             imageVector = AppIcons.ChevronForward,
             contentDescription = null,
             tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(AppSize.inlineIcon),
         )
     }
 }
@@ -157,8 +165,8 @@ internal fun AccentPalettePreferenceRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.m),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -166,20 +174,20 @@ internal fun AccentPalettePreferenceRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "主题强调色",
+                text = stringResource(Res.string.settings_accent_color),
                 style = MiuixTheme.textStyles.headline1,
                 fontWeight = FontWeight.Medium,
                 color = MiuixTheme.colorScheme.onSurface,
             )
             Text(
-                text = selected.label,
+                text = selected.localizedLabel,
                 style = MiuixTheme.textStyles.body2,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
         ) {
             AccentPalette.entries.forEach { palette ->
                 val active = palette == selected
@@ -189,26 +197,26 @@ internal fun AccentPalettePreferenceRow(
                 } else {
                     MiuixTheme.colorScheme.surfaceContainerHigh
                 }
-                val shape = RoundedCornerShape(10.dp)
+                val shape = RoundedCornerShape(AppRadius.chip)
                 Row(
                     modifier = Modifier
                         .clip(shape)
                         .background(bg)
                         .then(
                             if (active) {
-                                Modifier.border(1.dp, MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), shape)
+                                Modifier.border(AppStroke.standard, MiuixTheme.colorScheme.primary.copy(alpha = 0.55f), shape)
                             } else {
                                 Modifier
                             },
                         )
                         .clickable { onSelect(palette) }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                        .padding(horizontal = AppSpacing.tight, vertical = AppSpacing.narrow),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(16.dp)
+                            .size(AppSize.inlineIcon)
                             .clip(CircleShape)
                             .then(
                                 if (seed != null) {
@@ -233,7 +241,7 @@ internal fun AccentPalettePreferenceRow(
                         }
                     }
                     Text(
-                        text = palette.label,
+                        text = palette.localizedLabel,
                         style = MiuixTheme.textStyles.footnote1,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                         color = if (active) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurface,

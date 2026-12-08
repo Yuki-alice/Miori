@@ -25,7 +25,7 @@ import com.miori.core.storage.LocalFileAccessor
 import com.miori.core.storage.PlatformFileContext
 import com.miori.core.ui.layout.LocalCoverGridDensity
 import com.miori.core.ui.layout.LocalWindowSizeTier
-import com.miori.core.ui.layout.shouldUseNavigationRail
+import com.miori.core.ui.layout.rememberUseNavigationRail
 import com.miori.core.ui.layout.rememberWindowSizeTier
 import com.miori.core.ui.theme.AppRootTheme
 import com.miori.core.webview.PlatformWebViewContext
@@ -189,7 +189,7 @@ private fun AppRootContent(
                     }
                 },
         ) {
-            val useRail = shouldUseNavigationRail(maxWidth, maxHeight)
+            val useRail = rememberUseNavigationRail(maxWidth, maxHeight)
 
             CompositionLocalProvider(
                 LocalWindowSizeTier provides rememberWindowSizeTier(maxWidth),

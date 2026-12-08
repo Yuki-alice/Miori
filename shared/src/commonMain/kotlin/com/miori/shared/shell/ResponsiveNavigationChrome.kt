@@ -1,5 +1,6 @@
 package com.miori.shared.shell
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -28,16 +29,20 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import com.miori.core.database.repository.BottomNavLabelMode
@@ -46,7 +51,20 @@ import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.effect.BlurredFloatingNavigationBar
 import com.miori.core.ui.effect.ContinuousGlassBottomBar
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
 import com.miori.core.ui.theme.AppTheme
+import com.miori.core.ui.theme.MotionTokens
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_title
+import com.miori.shared.resources.profile_title
+import com.miori.shared.resources.shell_collapse_navigation
+import com.miori.shared.resources.shell_expand_navigation
+import com.miori.shared.resources.shell_explore_title
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.FloatingNavigationBarItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -55,6 +73,8 @@ import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailState
+import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
+import top.yukonga.miuix.kmp.basic.TooltipBox
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.blur
@@ -94,8 +114,8 @@ internal fun StableStatusBarNavigationRail(
                 .consumeWindowInsets(statusBarTop),
             color = Color.Transparent,
             showDivider = false,
-            expandContentDescription = "展开导航栏",
-            collapseContentDescription = "收起导航栏",
+            expandContentDescription = stringResource(Res.string.shell_expand_navigation),
+            collapseContentDescription = stringResource(Res.string.shell_collapse_navigation),
             scrollState = rememberScrollState(),
             content = content,
         )
@@ -112,11 +132,12 @@ internal fun FloatingVerticalNavigationRail(
     destinations: List<AppDestination>,
     selectedIndex: Int,
     onSelectDestination: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
+    shortcuts: List<ShellShortcut>,
+    onShortcut: (AppShellAction) -> Unit,
     backdrop: LayerBackdrop?,
     modifier: Modifier = Modifier,
 ) {
-    val capsuleShape = RoundedCornerShape(32.dp)
+    val capsuleShape = RoundedCornerShape(AppRadius.navigationCapsule)
     val containerColor = MiuixTheme.colorScheme.surfaceContainer
     val isDark = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     val blurActive = backdrop != null
@@ -140,7 +161,7 @@ internal fun FloatingVerticalNavigationRail(
         Modifier
             .clip(capsuleShape)
             .background(containerColor)
-            .border(1.dp, AppTheme.semantic.dividerSubtle, capsuleShape)
+            .border(AppStroke.standard, AppTheme.semantic.dividerSubtle, capsuleShape)
     }
 
     Column(
@@ -148,30 +169,35 @@ internal fun FloatingVerticalNavigationRail(
             .width(FloatingVerticalRailWidth)
             .then(railSurfaceModifier)
             .selectableGroup()
-            .padding(vertical = 10.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = AppSpacing.tight),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
     ) {
         destinations.forEachIndexed { index, dest ->
             val selected = selectedIndex == index
             FloatingVerticalRailButton(
                 icon = dest.icon(selected = selected),
-                contentDescription = dest.title,
+                contentDescription = dest.localizedTitle,
                 selected = selected,
                 onClick = { onSelectDestination(index) },
             )
         }
         HorizontalDivider(
             modifier = Modifier
-                .padding(horizontal = 16.dp, vertical = 2.dp),
+                .padding(horizontal = AppSpacing.l, vertical = AppSpacing.xxs),
             color = AppTheme.semantic.dividerSubtle,
         )
-        FloatingVerticalRailButton(
-            icon = AppIcons.Settings,
-            contentDescription = "应用设置",
-            selected = false,
-            onClick = onOpenSettings,
-        )
+        shortcuts.forEach { shortcut ->
+            TooltipBox(text = shortcut.label, positioning = TooltipAnchorPosition.End) {
+                FloatingVerticalRailButton(
+                    icon = shortcut.icon,
+                    contentDescription = shortcut.label,
+                    selected = false,
+                    onClick = { onShortcut(shortcut.action) },
+                )
+            }
+        }
     }
 }
 
@@ -182,30 +208,27 @@ private fun FloatingVerticalRailButton(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val pillShape = RoundedCornerShape(22.dp)
-    val bgColor = if (selected) {
-        MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-    } else {
-        Color.Transparent
-    }
-    val tint = if (selected) {
-        MiuixTheme.colorScheme.primary
-    } else {
-        MiuixTheme.colorScheme.onSurfaceSecondary
-    }
+    val pillShape = RoundedCornerShape(AppRadius.navigationPill)
+    val selection by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = MotionTokens.tween(),
+        label = "RailSelection",
+    )
+    val primary = MiuixTheme.colorScheme.primary
     Box(
         modifier = Modifier
-            .size(46.dp)
+            .size(AppSize.touchTarget)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(AppSpacing.hairline)
             .clip(pillShape)
-            .background(bgColor)
-            .clickable(onClick = onClick),
+            .background(primary.copy(alpha = 0.14f * selection)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(22.dp),
+            tint = lerp(MiuixTheme.colorScheme.onSurfaceSecondary, primary, selection),
+            modifier = Modifier.size(AppSize.railIcon),
         )
     }
 }
@@ -255,7 +278,7 @@ internal fun CompactBottomNavigationBar(
                                     selected = isSelected,
                                     onClick = { onSelect(index) },
                                     icon = dest.icon(selected = isSelected),
-                                    label = dest.title,
+                                    label = dest.localizedTitle,
                                 )
                             }
                         }
@@ -271,25 +294,26 @@ internal fun CompactBottomNavigationBar(
                             selected = isSelected,
                             onClick = { onSelect(index) },
                             icon = dest.icon(selected = isSelected),
-                            label = dest.title,
+                            label = dest.localizedTitle,
                         )
                     }
                 }
             }
 
             BottomNavStyle.FLOATING_LIQUID_GLASS -> {
-                val navItems = remember(labelMode, selectedIndex, destinations) {
+                val titles = destinations.map { it.localizedTitle }
+                val navItems = remember(labelMode, selectedIndex, destinations, titles) {
                     destinations.mapIndexed { index, dest ->
                         val isSelected = selectedIndex == index
                         val label = when (labelMode) {
-                            BottomNavLabelMode.ICON_AND_TEXT -> dest.title
-                            BottomNavLabelMode.SELECTED_ONLY -> if (isSelected) dest.title else null
+                            BottomNavLabelMode.ICON_AND_TEXT -> titles[index]
+                            BottomNavLabelMode.SELECTED_ONLY -> if (isSelected) titles[index] else null
                             BottomNavLabelMode.ICON_ONLY -> null
                         }
                         GlassNavigationItem(
                             icon = dest.icon(selected = isSelected),
                             label = label,
-                            contentDescription = dest.title,
+                            contentDescription = titles[index],
                         )
                     }
                 }
@@ -305,9 +329,9 @@ internal fun CompactBottomNavigationBar(
                                 .union(WindowInsets.navigationBars)
                                 .only(WindowInsetsSides.Horizontal),
                         )
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = AppSpacing.l)
                         .layout { measurable, constraints ->
-                            val bottom = maxOf(24.dp.roundToPx(), bottomInsets.getBottom(this) + 8.dp.roundToPx())
+                            val bottom = maxOf(AppSpacing.xxl.roundToPx(), bottomInsets.getBottom(this) + AppSpacing.s.roundToPx())
                                 .coerceAtMost(constraints.maxHeight)
                             val placeable = measurable.measure(constraints.offset(vertical = -bottom))
                             layout(placeable.width, placeable.height + bottom) {
@@ -322,7 +346,7 @@ internal fun CompactBottomNavigationBar(
                         onSelect = onSelect,
                         backdrop = if (blurStyle != TopBarBlurStyle.OFF) backdrop else null,
                         defaultWindowInsetsPadding = false,
-                        modifier = Modifier.widthIn(max = 264.dp),
+                        modifier = Modifier.widthIn(max = AppContentWidth.compactNavigation),
                     )
                 }
             }
@@ -335,3 +359,12 @@ internal fun AppDestination.icon(selected: Boolean): ImageVector = when (this) {
     AppDestination.EXPLORE -> if (selected) AppIcons.CompassSelected else AppIcons.Compass
     AppDestination.PROFILE -> if (selected) AppIcons.ProfileSelected else AppIcons.Profile
 }
+
+internal val AppDestination.localizedTitle: String
+    @Composable get() = stringResource(
+        when (this) {
+            AppDestination.LIBRARY -> Res.string.library_title
+            AppDestination.EXPLORE -> Res.string.shell_explore_title
+            AppDestination.PROFILE -> Res.string.profile_title
+        },
+    )

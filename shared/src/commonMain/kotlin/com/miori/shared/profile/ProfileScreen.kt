@@ -13,13 +13,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LibraryOverviewStats
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.profile_settings
+import com.miori.shared.resources.profile_settings_summary
+import com.miori.shared.resources.profile_title
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -45,7 +53,7 @@ fun ProfileScreen(
     backdrop: LayerBackdrop? = null,
     blurStyle: TopBarBlurStyle = TopBarBlurStyle.GAUSSIAN,
     enabledPluginsCount: Int = pluginsCount,
-    appearanceSummary: String = "主题、导航栏、阅读器与隐私",
+    appearanceSummary: String = stringResource(Res.string.profile_settings_summary),
     onToggleIncognito: ((Boolean) -> Unit)? = null,
     onOpenReadingStats: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -55,6 +63,7 @@ fun ProfileScreen(
     onOpenPlugins: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenSettings: () -> Unit,
+    shortcutMenu: (@Composable () -> Unit)? = null,
 ) {
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topBarState)
@@ -62,16 +71,17 @@ fun ProfileScreen(
     Scaffold(
         topBar = {
             AdaptiveTopAppBar(
-                title = "我的",
+                title = stringResource(Res.string.profile_title),
                 useCompactBar = useCompactBar,
                 backdrop = backdrop,
                 blurStyle = blurStyle,
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    shortcutMenu?.invoke()
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = AppIcons.Settings,
-                            contentDescription = "应用设置",
+                            contentDescription = stringResource(Res.string.profile_settings),
                         )
                     }
                 },
@@ -90,13 +100,13 @@ fun ProfileScreen(
                 .background(MiuixTheme.colorScheme.surface),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val isWide = maxWidth >= 840.dp
+            val isWide = rememberBreakpointReached(maxWidth, WindowBreakpoints.TwoPane)
             if (isWide) {
                 Row(
                     modifier = Modifier
-                        .widthIn(max = 1120.dp)
+                        .widthIn(max = AppContentWidth.wideProfile)
                         .fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                 ) {
                     LazyColumn(
                         modifier = Modifier
@@ -105,12 +115,12 @@ fun ProfileScreen(
                             .appVerticalScroll(),
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
-                            start = 12.dp,
-                            end = 0.dp,
-                            top = combinedTop + 18.dp,
-                            bottom = combinedBottom + 28.dp,
+                            start = AppSpacing.m,
+                            end = AppSpacing.none,
+                            top = combinedTop + AppSpacing.roomy,
+                            bottom = combinedBottom + AppSpacing.section,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                     ) {
                         item(key = "account-header") {
                             ProfileAccountHeader(
@@ -137,12 +147,12 @@ fun ProfileScreen(
                             .appVerticalScroll(scrollBehavior),
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
-                            start = 0.dp,
-                            end = 12.dp,
-                            top = combinedTop + 18.dp,
-                            bottom = combinedBottom + 28.dp,
+                            start = AppSpacing.none,
+                            end = AppSpacing.m,
+                            top = combinedTop + AppSpacing.roomy,
+                            bottom = combinedBottom + AppSpacing.section,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                     ) {
                         item(key = "content-group") {
                             ProfileContentGroup(
@@ -172,16 +182,16 @@ fun ProfileScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .widthIn(max = 760.dp)
+                        .widthIn(max = AppContentWidth.profile)
                         .appVerticalScroll(scrollBehavior),
                     overscrollEffect = null,
                     contentPadding = PaddingValues(
-                        start = 12.dp,
-                        end = 12.dp,
-                        top = combinedTop + 18.dp,
-                        bottom = combinedBottom + 28.dp,
+                        start = AppSpacing.m,
+                        end = AppSpacing.m,
+                        top = combinedTop + AppSpacing.roomy,
+                        bottom = combinedBottom + AppSpacing.section,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.inset),
                 ) {
                     item(key = "account-header") {
                         ProfileAccountHeader(

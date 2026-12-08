@@ -23,8 +23,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.AppThemeMode
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.settings_theme_dark
+import com.miori.shared.resources.settings_theme_light
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
@@ -50,7 +55,7 @@ internal fun ThemeModeSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
         ) {
             ThemeModePreview(
                 dark = false,
@@ -90,8 +95,8 @@ private fun ThemeModePreview(
             role = Role.RadioButton
             selected = isSelected
         },
-        cornerRadius = 26.dp,
-        insideMargin = PaddingValues(vertical = 6.dp),
+        cornerRadius = AppRadius.themeTile,
+        insideMargin = PaddingValues(vertical = AppSpacing.compact),
         colors = CardDefaults.defaultColors(color = Color.Transparent),
         onClick = onClick,
     ) {
@@ -99,19 +104,19 @@ private fun ThemeModePreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .squircleBorder(
-                    width = 3.dp,
+                    width = AppSpacing.subtle,
                     color = if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                    cornerRadius = 26.dp,
+                    cornerRadius = AppRadius.themeTile,
                 )
-                .padding(6.dp),
+                .padding(AppSpacing.compact),
         ) {
             ThemeModeIllustration(dark = dark, wide = wide)
         }
         Text(
-            text = if (dark) "深色" else "浅色",
+            text = if (dark) stringResource(Res.string.settings_theme_dark) else stringResource(Res.string.settings_theme_light),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp),
+                .padding(top = AppSpacing.s),
             color = if (isSelected) {
                 MiuixTheme.colorScheme.primary
             } else {
@@ -134,7 +139,7 @@ private fun ThemeModeIllustration(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(if (wide) 2f else 1f)
-            .squircleClip(20.dp),
+            .squircleClip(AppRadius.panel),
     ) {
         drawRect(
             brush = Brush.verticalGradient(listOf(Color(0xFF406EFF), Color(0xFF55B9FA))),

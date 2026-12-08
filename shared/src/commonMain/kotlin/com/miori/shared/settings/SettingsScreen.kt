@@ -32,12 +32,34 @@ import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.settings_about_description
+import com.miori.shared.resources.settings_about_title
+import com.miori.shared.resources.settings_appearance_description
+import com.miori.shared.resources.settings_appearance_title
+import com.miori.shared.resources.settings_comic_reader_description
+import com.miori.shared.resources.settings_comic_reader_title
+import com.miori.shared.resources.settings_library_data_group
+import com.miori.shared.resources.settings_novel_reader_description
+import com.miori.shared.resources.settings_novel_reader_title
+import com.miori.shared.resources.settings_other_group
+import com.miori.shared.resources.settings_personalization_group
+import com.miori.shared.resources.settings_privacy_description
+import com.miori.shared.resources.settings_privacy_title
+import com.miori.shared.resources.settings_reading_group
+import com.miori.shared.resources.settings_storage_description
+import com.miori.shared.resources.settings_storage_title
+import com.miori.shared.resources.settings_updates_cache_description
+import com.miori.shared.resources.settings_updates_cache_title
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.VerticalDivider
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-
-private val SettingsTwoPaneBreakpoint = 840.dp
 
 @Composable
 fun SettingsScreen(
@@ -68,12 +90,12 @@ fun SettingsScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val isTwoPane = maxWidth >= SettingsTwoPaneBreakpoint
+        val isTwoPane = rememberBreakpointReached(maxWidth, WindowBreakpoints.TwoPane)
         if (isTwoPane) {
-            val leftWidth = if (maxWidth >= 1040.dp) 360.dp else 320.dp
+            val leftWidth = if (rememberBreakpointReached(maxWidth, WindowBreakpoints.WideSettingsDirectory)) 360.dp else 320.dp
             Row(
                 modifier = Modifier
-                    .widthIn(max = 1240.dp)
+                    .widthIn(max = AppContentWidth.wideSettings)
                     .fillMaxSize(),
             ) {
                 SettingsDirectoryPane(
@@ -128,7 +150,7 @@ fun SettingsScreen(
                 onOpenStorage = onOpenStorage,
                 scrollBehavior = scrollBehavior,
                 modifier = Modifier
-                    .widthIn(max = 820.dp)
+                    .widthIn(max = AppContentWidth.settings)
                     .fillMaxSize(),
             )
         }
@@ -149,18 +171,18 @@ private fun SettingsDirectoryPane(
         modifier = modifier.appVerticalScroll(scrollBehavior),
         overscrollEffect = null,
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + 8.dp,
-            bottom = contentPadding.calculateBottomPadding() + 28.dp,
+            top = contentPadding.calculateTopPadding() + AppSpacing.s,
+            bottom = contentPadding.calculateBottomPadding() + AppSpacing.section,
         ),
     ) {
         item(key = "personalization-title") {
-            SmallTitle(text = "个性化")
+            SmallTitle(text = stringResource(Res.string.settings_personalization_group))
         }
         item(key = "personalization-card") {
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
-                    title = "外观与导航",
-                    summary = "主题模式、强调色、模糊与导航样式",
+                    title = stringResource(Res.string.settings_appearance_title),
+                    summary = stringResource(Res.string.settings_appearance_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.APPEARANCE,
                     onClick = { onSelectCategory(SettingsCategory.APPEARANCE) },
@@ -169,20 +191,20 @@ private fun SettingsDirectoryPane(
         }
 
         item(key = "reading-title") {
-            SmallTitle(text = "阅读体验")
+            SmallTitle(text = stringResource(Res.string.settings_reading_group))
         }
         item(key = "reading-card") {
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
-                    title = "漫画阅读设置",
-                    summary = "阅读方向、背景色与点击翻页区域",
+                    title = stringResource(Res.string.settings_comic_reader_title),
+                    summary = stringResource(Res.string.settings_comic_reader_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.COMIC_READER,
                     onClick = { onSelectCategory(SettingsCategory.COMIC_READER) },
                 )
                 SettingsDirectoryItem(
-                    title = "小说阅读设置",
-                    summary = "翻页方式、主题配色与字号行距",
+                    title = stringResource(Res.string.settings_novel_reader_title),
+                    summary = stringResource(Res.string.settings_novel_reader_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.NOVEL_READER,
                     onClick = { onSelectCategory(SettingsCategory.NOVEL_READER) },
@@ -191,13 +213,13 @@ private fun SettingsDirectoryPane(
         }
 
         item(key = "library-data-title") {
-            SmallTitle(text = "书架与数据")
+            SmallTitle(text = stringResource(Res.string.settings_library_data_group))
         }
         item(key = "library-data-card") {
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
-                    title = "追更与缓存",
-                    summary = "新章节自动缓存与网络限制策略",
+                    title = stringResource(Res.string.settings_updates_cache_title),
+                    summary = stringResource(Res.string.settings_updates_cache_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.UPDATES_CACHE,
                     onClick = { onSelectCategory(SettingsCategory.UPDATES_CACHE) },
@@ -205,21 +227,21 @@ private fun SettingsDirectoryPane(
                 if (onOpenStorage != null) {
                     if (twoPane) {
                         SettingsActionRow(
-                            title = "存储与缓存管理",
-                            summary = "本地书源目录与离线缓存管理",
+                            title = stringResource(Res.string.settings_storage_title),
+                            summary = stringResource(Res.string.settings_storage_description),
                             onClick = onOpenStorage,
                         )
                     } else {
                         ArrowPreference(
-                            title = "存储与缓存管理",
-                            summary = "本地书源目录与离线缓存管理",
+                            title = stringResource(Res.string.settings_storage_title),
+                            summary = stringResource(Res.string.settings_storage_description),
                             onClick = onOpenStorage,
                         )
                     }
                 }
                 SettingsDirectoryItem(
-                    title = "隐私与内容",
-                    summary = "无痕阅读与成人内容显示控制",
+                    title = stringResource(Res.string.settings_privacy_title),
+                    summary = stringResource(Res.string.settings_privacy_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.PRIVACY,
                     onClick = { onSelectCategory(SettingsCategory.PRIVACY) },
@@ -228,13 +250,13 @@ private fun SettingsDirectoryPane(
         }
 
         item(key = "other-title") {
-            SmallTitle(text = "其他")
+            SmallTitle(text = stringResource(Res.string.settings_other_group))
         }
         item(key = "other-card") {
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
-                    title = "关于 Miori",
-                    summary = "版本信息、架构与运行环境",
+                    title = stringResource(Res.string.settings_about_title),
+                    summary = stringResource(Res.string.settings_about_description),
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.ABOUT,
                     onClick = { onSelectCategory(SettingsCategory.ABOUT) },
@@ -253,9 +275,9 @@ private fun SettingsDirectoryGroup(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp)
-                .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = AppSpacing.m)
+                .padding(bottom = AppSpacing.s),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
         ) {
             content()
         }

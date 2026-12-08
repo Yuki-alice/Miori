@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
@@ -33,18 +34,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.BottomNavStyle
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.effect.rememberBarBackdrop
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
 import com.miori.core.ui.navigation.LandscapeNavigationChrome
 import com.miori.core.ui.navigation.LocalLandscapeNavigationChrome
 import com.miori.core.ui.navigation.SelectionCoordinator
 import com.miori.core.ui.navigation.rememberSelectionCoordinator
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.localizedLabel
+import com.miori.core.ui.theme.rememberContentFade
 import com.miori.feature.browse.explore.ExploreAction
 import com.miori.feature.browse.explore.ExploreScreen
 import com.miori.feature.browse.explore.ExploreUiState
@@ -53,18 +58,28 @@ import com.miori.shared.library.LibraryEffect
 import com.miori.shared.library.LibraryScreen
 import com.miori.shared.library.LibraryUiState
 import com.miori.shared.profile.ProfileScreen
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.settings_appearance_summary
+import com.miori.shared.resources.shell_back
+import com.miori.shared.resources.shell_collapse_navigation
+import com.miori.shared.resources.shell_expand_navigation
 import com.miori.shared.shell.AppDestination
 import com.miori.shared.shell.AppShellAction
 import com.miori.shared.shell.AppShellState
 import com.miori.shared.shell.CompactBottomNavigationBar
 import com.miori.shared.shell.FloatingVerticalNavigationRail
 import com.miori.shared.shell.FloatingVerticalRailInset
+import com.miori.shared.shell.ShellShortcut
+import com.miori.shared.shell.ShellShortcutsMenu
 import com.miori.shared.shell.StableStatusBarNavigationRail
+import com.miori.shared.shell.SyncRailExpansion
 import com.miori.shared.shell.icon
+import com.miori.shared.shell.localizedTitle
+import com.miori.shared.shell.rememberShellShortcuts
 import kotlinx.coroutines.flow.Flow
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
@@ -80,14 +95,6 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationRail
 import top.yukonga.miuix.kmp.glass.GlassNavigationRailDefaults
 import top.yukonga.miuix.kmp.glass.rememberGlassNavigationRailState
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-private val RailAutoExpandBreakpoint = 1200.dp
-
-private data class RailShortcut(
-    val label: String,
-    val icon: ImageVector,
-    val action: AppShellAction,
-)
 
 /**
  * Unified L1 3-tab shell hoisting ONE [PagerState], ONE [SelectionCoordinator], and a
@@ -124,6 +131,8 @@ internal fun MainTabsShell(
         }
     }
 
+    val shortcuts = rememberShellShortcuts()
+    val latestShortcuts by rememberUpdatedState(shortcuts)
     val settings = shellState.appSettings
     val blurStyle = settings.topBarBlurStyle
     val shellBackdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
@@ -140,15 +149,18 @@ internal fun MainTabsShell(
 
     val stablePager = remember {
         movableContentOf<PaddingValues, Boolean> { pagePadding, compactTopBar ->
+            val contentAlpha = rememberContentFade(coordinator.jumpCount)
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .consumeWindowInsets(pagePadding),
+                    .consumeWindowInsets(pagePadding)
+                    .graphicsLayer { alpha = contentAlpha.value },
                 overscrollEffect = null,
             ) { pageIndex ->
                 L1DestinationPage(
                     destination = destinations[pageIndex],
+                    shortcuts = latestShortcuts,
                     shellState = latestShellState,
                     libraryState = latestLibraryState,
                     libraryEffects = latestLibraryEffects,
@@ -168,7 +180,7 @@ internal fun MainTabsShell(
     var userPrefersExpandedRail by rememberSaveable { mutableStateOf(true) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val shouldAutoExpandRail = useRail && maxWidth >= RailAutoExpandBreakpoint
+        val shouldAutoExpandRail = rememberBreakpointReached(maxWidth, WindowBreakpoints.RailExpansion)
         val selectedIndex = coordinator.selectedIndex
 
         if (useRail) {
@@ -183,8 +195,9 @@ internal fun MainTabsShell(
                         sharedBackdrop = shellBackdrop,
                         blurStyle = blurStyle,
                         onSelectDestination = coordinator::select,
+                        shortcuts = shortcuts,
                         onShellAction = onShellAction,
-                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                        pagerContent = { stablePager(PaddingValues(AppSpacing.none), true) },
                     )
                 }
 
@@ -194,8 +207,9 @@ internal fun MainTabsShell(
                         selectedIndex = selectedIndex,
                         sharedBackdrop = shellBackdrop,
                         onSelectDestination = coordinator::select,
-                        onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
-                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                        shortcuts = shortcuts,
+                        onShellAction = onShellAction,
+                        pagerContent = { stablePager(PaddingValues(AppSpacing.none), true) },
                     )
                 }
 
@@ -207,8 +221,9 @@ internal fun MainTabsShell(
                         userPrefersExpandedRail = userPrefersExpandedRail,
                         onUserPrefersExpandedChange = { userPrefersExpandedRail = it },
                         onSelectDestination = coordinator::select,
-                        onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
-                        pagerContent = { stablePager(PaddingValues(0.dp), true) },
+                        shortcuts = shortcuts,
+                        onShellAction = onShellAction,
+                        pagerContent = { stablePager(PaddingValues(AppSpacing.none), true) },
                     )
                 }
             }
@@ -253,40 +268,29 @@ private fun WideGlassRailLayout(
     sharedBackdrop: LayerBackdrop?,
     blurStyle: TopBarBlurStyle,
     onSelectDestination: (Int) -> Unit,
+    shortcuts: List<ShellShortcut>,
     onShellAction: (AppShellAction) -> Unit,
     pagerContent: @Composable () -> Unit,
 ) {
     val railState = rememberGlassNavigationRailState(
         initialExpanded = shouldAutoExpandRail && userPrefersExpandedRail,
     )
-    LaunchedEffect(shouldAutoExpandRail) {
-        if (!shouldAutoExpandRail) {
-            railState.expanded = false
-        } else if (userPrefersExpandedRail) {
-            railState.expanded = true
-        }
-    }
-    LaunchedEffect(railState.expanded, shouldAutoExpandRail) {
-        if (shouldAutoExpandRail) {
-            onUserPrefersExpandedChange(railState.expanded)
-        }
-    }
+    SyncRailExpansion(
+        railState = railState,
+        autoExpand = shouldAutoExpandRail,
+        userPrefersExpanded = userPrefersExpandedRail,
+        onUserPrefersExpandedChange = onUserPrefersExpandedChange,
+        isRailExpanded = { railState.expanded },
+        setRailExpanded = { railState.expanded = it },
+    )
 
-    val shortcuts = remember {
-        listOf(
-            RailShortcut("阅读历史", AppIcons.Recent, AppShellAction.OpenHistory),
-            RailShortcut("追更动态", AppIcons.Update, AppShellAction.OpenUpdates),
-            RailShortcut("离线下载", AppIcons.Download, AppShellAction.OpenDownloads),
-            RailShortcut("插件管理", AppIcons.Plugin, AppShellAction.OpenPluginRepos),
-            RailShortcut("应用设置", AppIcons.Settings, AppShellAction.OpenSettings),
-        )
-    }
-    val primaryItems = remember(destinations, selectedIndex) {
+    val titles = destinations.map { it.localizedTitle }
+    val primaryItems = remember(destinations, selectedIndex, titles) {
         destinations.mapIndexed { idx, dest ->
             GlassNavigationItem(
                 icon = dest.icon(selected = selectedIndex == idx),
-                label = dest.title,
-                contentDescription = dest.title,
+                label = titles[idx],
+                contentDescription = titles[idx],
             )
         }
     }
@@ -307,8 +311,8 @@ private fun WideGlassRailLayout(
         LandscapeNavigationChrome(
             railStartInset = expandedOffset,
             centerObstructionStart = {
-                if (!railState.expanded && railState.collapsedWidth > 0.dp) {
-                    (railState.collapsedStart - expandedOffset()).coerceAtLeast(0.dp)
+                if (!railState.expanded && railState.collapsedWidth > AppSpacing.none) {
+                    (railState.collapsedStart - expandedOffset()).coerceAtLeast(AppSpacing.none)
                 } else {
                     Dp.Unspecified
                 }
@@ -344,8 +348,8 @@ private fun WideGlassRailLayout(
                 },
                 backdrop = activeBackdrop,
                 state = railState,
-                expandContentDescription = "展开导航栏",
-                collapseContentDescription = "收起导航栏",
+                expandContentDescription = stringResource(Res.string.shell_expand_navigation),
+                collapseContentDescription = stringResource(Res.string.shell_collapse_navigation),
             )
         }
     }
@@ -357,7 +361,8 @@ private fun WideFloatingCapsuleRailLayout(
     selectedIndex: Int,
     sharedBackdrop: LayerBackdrop?,
     onSelectDestination: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
+    shortcuts: List<ShellShortcut>,
+    onShellAction: (AppShellAction) -> Unit,
     pagerContent: @Composable () -> Unit,
 ) {
     val startSafeInsets = WindowInsets.displayCutout
@@ -379,14 +384,15 @@ private fun WideFloatingCapsuleRailLayout(
         Box(
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .windowInsetsPadding(startSafeInsets)
-                .padding(start = 12.dp),
+                .windowInsetsPadding(startSafeInsets.union(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)))
+                .padding(start = AppSpacing.m),
         ) {
             FloatingVerticalNavigationRail(
                 destinations = destinations,
                 selectedIndex = selectedIndex,
                 onSelectDestination = onSelectDestination,
-                onOpenSettings = onOpenSettings,
+                shortcuts = shortcuts,
+                onShortcut = onShellAction,
                 backdrop = sharedBackdrop,
             )
         }
@@ -401,7 +407,8 @@ private fun WideDockedRailLayout(
     userPrefersExpandedRail: Boolean,
     onUserPrefersExpandedChange: (Boolean) -> Unit,
     onSelectDestination: (Int) -> Unit,
-    onOpenSettings: () -> Unit,
+    shortcuts: List<ShellShortcut>,
+    onShellAction: (AppShellAction) -> Unit,
     pagerContent: @Composable () -> Unit,
 ) {
     val railState = rememberNavigationRailState(
@@ -411,18 +418,14 @@ private fun WideDockedRailLayout(
             NavigationRailValue.Collapsed
         },
     )
-    LaunchedEffect(shouldAutoExpandRail) {
-        if (!shouldAutoExpandRail) {
-            railState.collapse()
-        } else if (userPrefersExpandedRail) {
-            railState.expand()
-        }
-    }
-    LaunchedEffect(railState.currentValue, shouldAutoExpandRail) {
-        if (shouldAutoExpandRail) {
-            onUserPrefersExpandedChange(railState.isExpanded)
-        }
-    }
+    SyncRailExpansion(
+        railState = railState,
+        autoExpand = shouldAutoExpandRail,
+        userPrefersExpanded = userPrefersExpandedRail,
+        onUserPrefersExpandedChange = onUserPrefersExpandedChange,
+        isRailExpanded = { railState.isExpanded },
+        setRailExpanded = { expanded -> if (expanded) railState.expand() else railState.collapse() },
+    )
 
     val startConsumedInsets = WindowInsets.displayCutout
         .only(WindowInsetsSides.Start)
@@ -436,16 +439,18 @@ private fun WideDockedRailLayout(
                     selected = isSelected,
                     onClick = { onSelectDestination(index) },
                     icon = dest.icon(selected = isSelected),
-                    label = dest.title,
+                    label = dest.localizedTitle,
                 )
             }
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            NavigationRailItem(
-                selected = false,
-                onClick = onOpenSettings,
-                icon = AppIcons.Settings,
-                label = "设置",
-            )
+            HorizontalDivider(modifier = Modifier.padding(horizontal = AppSpacing.l, vertical = AppSpacing.s))
+            shortcuts.forEach { shortcut ->
+                NavigationRailItem(
+                    selected = false,
+                    onClick = { onShellAction(shortcut.action) },
+                    icon = shortcut.icon,
+                    label = shortcut.label,
+                )
+            }
         }
 
         Box(
@@ -463,6 +468,7 @@ private fun WideDockedRailLayout(
 @Composable
 private fun L1DestinationPage(
     destination: AppDestination,
+    shortcuts: List<ShellShortcut>,
     shellState: AppShellState,
     libraryState: LibraryUiState,
     libraryEffects: Flow<LibraryEffect>,
@@ -532,7 +538,11 @@ private fun L1DestinationPage(
                 backdrop = pageBackdrop,
                 blurStyle = blurStyle,
                 enabledPluginsCount = shellState.installedPlugins.count { it.enabled },
-                appearanceSummary = "${shellState.appSettings.themeMode.label} · ${shellState.appSettings.bottomNavStyle.label}",
+                appearanceSummary = stringResource(
+                    Res.string.settings_appearance_summary,
+                    shellState.appSettings.themeMode.localizedLabel,
+                    shellState.appSettings.bottomNavStyle.localizedLabel,
+                ),
                 onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
                 onOpenReadingStats = { onShellAction(AppShellAction.OpenReadingStats) },
                 onOpenHistory = { onShellAction(AppShellAction.OpenHistory) },
@@ -542,6 +552,9 @@ private fun L1DestinationPage(
                 onOpenPlugins = { onShellAction(AppShellAction.OpenPluginRepos) },
                 onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
                 onOpenSettings = { onShellAction(AppShellAction.OpenSettings) },
+                shortcutMenu = if (useCompactBar) null else {
+                    { ShellShortcutsMenu(shortcuts = shortcuts, onShortcut = onShellAction) }
+                },
             )
         }
     }
@@ -567,7 +580,7 @@ internal fun FullScreenSubPage(
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(imageVector = AppIcons.Back, contentDescription = "返回")
+                        Icon(imageVector = AppIcons.Back, contentDescription = stringResource(Res.string.shell_back))
                     }
                 },
             )
