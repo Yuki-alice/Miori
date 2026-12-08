@@ -146,8 +146,6 @@ fun ProfileScreen(
                     ) {
                         item(key = "content-group") {
                             ProfileContentGroup(
-                                historyCount = historyCount,
-                                cacheSummary = cacheSummary,
                                 onOpenReadingStats = onOpenReadingStats,
                                 onOpenUpdates = onOpenUpdates,
                                 onOpenDownloads = onOpenDownloads,
@@ -156,11 +154,6 @@ fun ProfileScreen(
                         }
                         item(key = "management-group") {
                             ProfileManagementGroup(
-                                categoriesCount = categoriesCount,
-                                pluginsCount = pluginsCount,
-                                enabledPluginsCount = enabledPluginsCount,
-                                rootsCount = rootsCount,
-                                cacheSummary = cacheSummary,
                                 onOpenCategories = onOpenCategories,
                                 onOpenPlugins = onOpenPlugins,
                                 onOpenStorage = onOpenStorage,
@@ -169,7 +162,6 @@ fun ProfileScreen(
                         item(key = "other-group") {
                             ProfileOtherGroup(
                                 incognitoMode = incognitoMode,
-                                appearanceSummary = appearanceSummary,
                                 onToggleIncognito = onToggleIncognito,
                                 onOpenSettings = onOpenSettings,
                             )
@@ -209,8 +201,6 @@ fun ProfileScreen(
                     }
                     item(key = "content-group") {
                         ProfileContentGroup(
-                            historyCount = historyCount,
-                            cacheSummary = cacheSummary,
                             onOpenReadingStats = onOpenReadingStats,
                             onOpenUpdates = onOpenUpdates,
                             onOpenDownloads = onOpenDownloads,
@@ -219,11 +209,6 @@ fun ProfileScreen(
                     }
                     item(key = "management-group") {
                         ProfileManagementGroup(
-                            categoriesCount = categoriesCount,
-                            pluginsCount = pluginsCount,
-                            enabledPluginsCount = enabledPluginsCount,
-                            rootsCount = rootsCount,
-                            cacheSummary = cacheSummary,
                             onOpenCategories = onOpenCategories,
                             onOpenPlugins = onOpenPlugins,
                             onOpenStorage = onOpenStorage,
@@ -232,7 +217,6 @@ fun ProfileScreen(
                     item(key = "other-group") {
                         ProfileOtherGroup(
                             incognitoMode = incognitoMode,
-                            appearanceSummary = appearanceSummary,
                             onToggleIncognito = onToggleIncognito,
                             onOpenSettings = onOpenSettings,
                         )

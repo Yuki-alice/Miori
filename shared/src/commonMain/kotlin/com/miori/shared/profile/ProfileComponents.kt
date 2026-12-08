@@ -229,8 +229,6 @@ private fun ProfileProgressRow(
 
 @Composable
 internal fun ProfileContentGroup(
-    historyCount: Int,
-    cacheSummary: DownloadCacheSummary,
     onOpenReadingStats: () -> Unit,
     onOpenUpdates: () -> Unit,
     onOpenDownloads: () -> Unit,
@@ -251,17 +249,11 @@ internal fun ProfileContentGroup(
             )
             ArrowPreference(
                 title = "离线下载",
-                summary = if (cacheSummary.completedChapters > 0) {
-                    "${cacheSummary.completedChapters} 话已缓存 · ${formatBytes(cacheSummary.totalSizeBytes)}"
-                } else {
-                    null
-                },
                 startAction = { ProfileMenuIcon(AppIcons.Download) },
                 onClick = onOpenDownloads,
             )
             ArrowPreference(
                 title = "观看历史",
-                summary = if (historyCount > 0) "$historyCount 条最近记录" else null,
                 startAction = { ProfileMenuIcon(AppIcons.Recent) },
                 onClick = onOpenHistory,
             )
@@ -271,11 +263,6 @@ internal fun ProfileContentGroup(
 
 @Composable
 internal fun ProfileManagementGroup(
-    categoriesCount: Int,
-    pluginsCount: Int,
-    enabledPluginsCount: Int,
-    rootsCount: Int,
-    cacheSummary: DownloadCacheSummary,
     onOpenCategories: () -> Unit,
     onOpenPlugins: () -> Unit,
     onOpenStorage: () -> Unit,
@@ -285,23 +272,16 @@ internal fun ProfileManagementGroup(
         Card(modifier = Modifier.fillMaxWidth()) {
             ArrowPreference(
                 title = "分类管理",
-                summary = if (categoriesCount > 0) "$categoriesCount 个自定义分类" else null,
                 startAction = { ProfileMenuIcon(AppIcons.Tags) },
                 onClick = onOpenCategories,
             )
             ArrowPreference(
                 title = "插件管理",
-                summary = if (pluginsCount > 0) {
-                    "已安装 $pluginsCount 个图源（$enabledPluginsCount 个启用）"
-                } else {
-                    null
-                },
                 startAction = { ProfileMenuIcon(AppIcons.Plugin) },
                 onClick = onOpenPlugins,
             )
             ArrowPreference(
                 title = "存储管理",
-                summary = "$rootsCount 个本地目录 · ${formatBytes(cacheSummary.totalSizeBytes)} 离线缓存",
                 startAction = { ProfileMenuIcon(AppIcons.Storage) },
                 onClick = onOpenStorage,
             )
@@ -312,7 +292,6 @@ internal fun ProfileManagementGroup(
 @Composable
 internal fun ProfileOtherGroup(
     incognitoMode: Boolean,
-    appearanceSummary: String,
     onToggleIncognito: ((Boolean) -> Unit)?,
     onOpenSettings: () -> Unit,
 ) {
@@ -324,11 +303,6 @@ internal fun ProfileOtherGroup(
                     checked = incognitoMode,
                     onCheckedChange = onToggleIncognito,
                     title = "无痕阅读",
-                    summary = if (incognitoMode) {
-                        "已开启：暂停记录历史、进度与时长"
-                    } else {
-                        "正常记录本地阅读历史与统计"
-                    },
                     startAction = {
                         ProfileMenuIcon(
                             icon = AppIcons.Hide,
@@ -343,7 +317,6 @@ internal fun ProfileOtherGroup(
             }
             ArrowPreference(
                 title = "应用设置",
-                summary = appearanceSummary,
                 startAction = { ProfileMenuIcon(AppIcons.Settings) },
                 onClick = onOpenSettings,
             )

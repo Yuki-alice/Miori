@@ -32,7 +32,6 @@ import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.ui.components.appVerticalScroll
-import com.miori.shared.updates.formatBytes
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.VerticalDivider
@@ -78,11 +77,6 @@ fun SettingsScreen(
                     .fillMaxSize(),
             ) {
                 SettingsDirectoryPane(
-                    appSettings = appSettings,
-                    globalPrefs = globalPrefs,
-                    globalNovelPrefs = globalNovelPrefs,
-                    downloadCacheSummary = downloadCacheSummary,
-                    platformName = platformName,
                     contentPadding = contentPadding,
                     twoPane = true,
                     selectedCategory = selectedCategory,
@@ -127,11 +121,6 @@ fun SettingsScreen(
             }
         } else {
             SettingsDirectoryPane(
-                appSettings = appSettings,
-                globalPrefs = globalPrefs,
-                globalNovelPrefs = globalNovelPrefs,
-                downloadCacheSummary = downloadCacheSummary,
-                platformName = platformName,
                 contentPadding = contentPadding,
                 twoPane = false,
                 selectedCategory = null,
@@ -148,11 +137,6 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsDirectoryPane(
-    appSettings: AppSettings,
-    globalPrefs: ReaderPreferences,
-    globalNovelPrefs: NovelPreferences,
-    downloadCacheSummary: DownloadCacheSummary,
-    platformName: String,
     contentPadding: PaddingValues,
     twoPane: Boolean,
     selectedCategory: SettingsCategory?,
@@ -161,22 +145,6 @@ private fun SettingsDirectoryPane(
     scrollBehavior: ScrollBehavior?,
     modifier: Modifier = Modifier,
 ) {
-    val updatesSummary = when {
-        appSettings.autoDownloadOnUpdate && appSettings.autoDownloadWifiOnly -> "自动缓存新章节 · 仅 Wi-Fi"
-        appSettings.autoDownloadOnUpdate -> "自动缓存新章节 · 全部网络"
-        else -> "手动按需缓存"
-    }
-    val storageSummary = if (downloadCacheSummary.completedChapters > 0L) {
-        "${downloadCacheSummary.completedChapters} 话已缓存 · ${formatBytes(downloadCacheSummary.totalSizeBytes)}"
-    } else {
-        "管理本地书源目录与缓存清理"
-    }
-    val privacySummary = buildString {
-        append(if (appSettings.incognitoMode) "无痕阅读开启" else "正常记录历史")
-        append(" · ")
-        append(if (appSettings.showNsfw) "显示 18+ 图源" else "隐藏 18+ 图源")
-    }
-
     LazyColumn(
         modifier = modifier.appVerticalScroll(scrollBehavior),
         overscrollEffect = null,
@@ -192,7 +160,7 @@ private fun SettingsDirectoryPane(
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "外观与导航",
-                    summary = "${appSettings.themeMode.label} · ${appSettings.accentPalette.label} · ${appSettings.bottomNavStyle.label}",
+                    summary = "主题模式、强调色、模糊与导航样式",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.APPEARANCE,
                     onClick = { onSelectCategory(SettingsCategory.APPEARANCE) },
@@ -207,14 +175,14 @@ private fun SettingsDirectoryPane(
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "漫画阅读设置",
-                    summary = "${globalPrefs.readingMode.label} · ${globalPrefs.background.label}",
+                    summary = "阅读方向、背景色与点击翻页区域",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.COMIC_READER,
                     onClick = { onSelectCategory(SettingsCategory.COMIC_READER) },
                 )
                 SettingsDirectoryItem(
                     title = "小说阅读设置",
-                    summary = "${globalNovelPrefs.readingMode.label} · ${globalNovelPrefs.fontSizeSp} sp",
+                    summary = "翻页方式、主题配色与字号行距",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.NOVEL_READER,
                     onClick = { onSelectCategory(SettingsCategory.NOVEL_READER) },
@@ -229,7 +197,7 @@ private fun SettingsDirectoryPane(
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "追更与缓存",
-                    summary = updatesSummary,
+                    summary = "新章节自动缓存与网络限制策略",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.UPDATES_CACHE,
                     onClick = { onSelectCategory(SettingsCategory.UPDATES_CACHE) },
@@ -238,20 +206,20 @@ private fun SettingsDirectoryPane(
                     if (twoPane) {
                         SettingsActionRow(
                             title = "存储与缓存管理",
-                            summary = storageSummary,
+                            summary = "本地书源目录与离线缓存管理",
                             onClick = onOpenStorage,
                         )
                     } else {
                         ArrowPreference(
                             title = "存储与缓存管理",
-                            summary = storageSummary,
+                            summary = "本地书源目录与离线缓存管理",
                             onClick = onOpenStorage,
                         )
                     }
                 }
                 SettingsDirectoryItem(
                     title = "隐私与内容",
-                    summary = privacySummary,
+                    summary = "无痕阅读与成人内容显示控制",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.PRIVACY,
                     onClick = { onSelectCategory(SettingsCategory.PRIVACY) },
@@ -266,7 +234,7 @@ private fun SettingsDirectoryPane(
             SettingsDirectoryGroup(twoPane = twoPane) {
                 SettingsDirectoryItem(
                     title = "关于 Miori",
-                    summary = "跨平台离线与多源阅读器 · $platformName",
+                    summary = "版本信息、架构与运行环境",
                     twoPane = twoPane,
                     selected = selectedCategory == SettingsCategory.ABOUT,
                     onClick = { onSelectCategory(SettingsCategory.ABOUT) },

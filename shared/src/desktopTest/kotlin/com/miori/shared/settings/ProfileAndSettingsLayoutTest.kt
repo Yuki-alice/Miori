@@ -25,6 +25,7 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -75,7 +76,14 @@ class ProfileAndSettingsLayoutTest {
             assertTrue(texts.any { it == "书架藏书" })
             assertTrue(texts.any { it == "阅读总进度" })
             assertTrue(texts.any { it == "离线缓存" })
-            assertTrue(texts.any { it.contains("已安装 4 个图源（3 个启用）") })
+            assertTrue(texts.any { it == "离线下载" })
+            assertTrue(texts.any { it == "观看历史" })
+            assertTrue(texts.any { it == "插件管理" })
+            assertTrue(texts.any { it == "存储管理" })
+            assertFalse(texts.any { it.contains("已安装 4 个图源") })
+            assertFalse(texts.any { it.contains("条最近记录") })
+            assertFalse(texts.any { it.contains("个自定义分类") })
+            assertFalse(texts.any { it.contains("正常记录本地阅读历史") })
 
             val scroll = assertNotNull(
                 nodes.firstNotNullOfOrNull { it.config.getOrNull(SemanticsActions.ScrollToIndex)?.action },
@@ -161,6 +169,9 @@ class ProfileAndSettingsLayoutTest {
             listOf("个性化", "阅读体验", "书架与数据", "其他").forEach { section ->
                 assertTrue(texts.any { it == section }, "Expected settings section $section")
             }
+            assertTrue(texts.any { it == "主题模式、强调色、模糊与导航样式" })
+            assertTrue(texts.any { it == "阅读方向、背景色与点击翻页区域" })
+            assertTrue(texts.any { it == "版本信息、架构与运行环境" })
 
             val appearanceRow = assertNotNull(
                 nodes.firstOrNull { node ->
