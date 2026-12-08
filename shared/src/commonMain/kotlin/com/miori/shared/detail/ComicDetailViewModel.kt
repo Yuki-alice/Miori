@@ -12,21 +12,44 @@ import com.miori.core.database.repository.LibraryMediaRecord
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.MediaReadingRecordSummary
 import com.miori.core.database.repository.ReadingStatsRepository
-import com.miori.core.model.PluginException
-import com.miori.core.model.SourceFailure
-import com.miori.core.model.toSourceFailure
-import com.miori.core.ui.components.message
 import com.miori.core.model.Comment
 import com.miori.core.model.MediaItem
 import com.miori.core.model.MediaType
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PluginCapability
+import com.miori.core.model.PluginException
 import com.miori.core.model.PostCommentRequest
+import com.miori.core.model.SourceFailure
 import com.miori.core.model.TagSearchRoute
+import com.miori.core.model.toSourceFailure
+import com.miori.core.ui.components.resolveMessage
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import com.miori.shared.download.ChapterCbzExporter
 import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.detail_added_library
+import com.miori.shared.resources.detail_added_library_category
+import com.miori.shared.resources.detail_all_download_queued
+import com.miori.shared.resources.detail_chapter_cache_removed
+import com.miori.shared.resources.detail_comment_action_failed
+import com.miori.shared.resources.detail_comment_post_failed
+import com.miori.shared.resources.detail_comment_posted
+import com.miori.shared.resources.detail_comments_load_failed
+import com.miori.shared.resources.detail_download_all_cached
+import com.miori.shared.resources.detail_download_no_next_unread
+import com.miori.shared.resources.detail_download_no_unread
+import com.miori.shared.resources.detail_download_queued
+import com.miori.shared.resources.detail_export_failed
+import com.miori.shared.resources.detail_export_requires_cache
+import com.miori.shared.resources.detail_exported_cbz
+import com.miori.shared.resources.detail_marked_previous_read
+import com.miori.shared.resources.detail_marked_read
+import com.miori.shared.resources.detail_marked_unread
+import com.miori.shared.resources.detail_next_unread_download_queued
+import com.miori.shared.resources.detail_removed_library
+import com.miori.shared.resources.detail_selected_download_queued
+import com.miori.shared.resources.detail_unread_download_queued
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -43,12 +66,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import okio.Path.Companion.toPath
+import org.jetbrains.compose.resources.StringResource
 
-enum class DetailSectionTab(val title: String) {
-    INTRO("介绍"),
-    CHAPTERS("章节"),
-    COMMENTS("评论"),
+enum class DetailSectionTab {
+    INTRO,
+    CHAPTERS,
+    COMMENTS,
 }
+
+// Preserve the source grouping key independently of its display label.
+internal const val DEFAULT_CHAPTER_GROUP = "正篇"
 
 enum class ChapterViewMode {
     GRID,
@@ -132,7 +159,7 @@ sealed interface ComicDetailEffect {
         val filters: Map<String, JsonElement>,
     ) : ComicDetailEffect
 
-    data class ShowMessage(val text: String) : ComicDetailEffect
+    class ShowMessage(val resource: StringResource, vararg val arguments: Any) : ComicDetailEffect
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -215,12 +242,12 @@ class ComicDetailViewModel(
         control,
     ) { dbSnap, readingRecord, ctrl ->
         val chapters = dbSnap.chapters
-        val groups = chapters.map { it.groupName ?: "正篇" }.distinct()
+        val groups = chapters.map { it.groupName ?: DEFAULT_CHAPTER_GROUP }.distinct()
         val activeGroup = ctrl.selectedGroup?.takeIf { it in groups } ?: groups.firstOrNull()
         val groupFiltered = if (groups.size <= 1 || activeGroup == null) {
             chapters
         } else {
-            chapters.filter { (it.groupName ?: "正篇") == activeGroup }
+            chapters.filter { (it.groupName ?: DEFAULT_CHAPTER_GROUP) == activeGroup }
         }
         val displayed = if (ctrl.sortDescending) groupFiltered.reversed() else groupFiltered
         val resumeTarget = chapters.firstOrNull { it.id == dbSnap.lastReadChapterId }
@@ -354,7 +381,8 @@ class ComicDetailViewModel(
                     libraryRepository.setChaptersRead(ids, action.isRead)
                     _effects.trySend(
                         ComicDetailEffect.ShowMessage(
-                            if (action.isRead) "已将 ${ids.size} 话标为已读" else "已将 ${ids.size} 话标为未读",
+                            if (action.isRead) Res.string.detail_marked_read else Res.string.detail_marked_unread,
+                            ids.size,
                         ),
                     )
                 }
@@ -368,7 +396,7 @@ class ComicDetailViewModel(
                 control.update { it.clearChapterSelection() }
                 viewModelScope.launch {
                     libraryRepository.setChaptersRead(previousIds, true)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已将此前共 ${previousIds.size} 话标为已读"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_marked_previous_read, previousIds.size))
                 }
             }
             ComicDetailAction.DownloadSelectedChapters -> {
@@ -378,7 +406,7 @@ class ComicDetailViewModel(
                 if (ids.isEmpty()) return
                 viewModelScope.launch {
                     downloadManager.enqueueChapters(m.id, ids)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已将所选 ${ids.size} 话加入下载队列"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_selected_download_queued, ids.size))
                 }
             }
             is ComicDetailAction.ExportChapterCbz -> exportChapterCbz(action.chapter)
@@ -408,7 +436,7 @@ class ComicDetailViewModel(
                     val next = !m.inLibrary
                     libraryRepository.setInLibrary(m.id, next)
                     _effects.trySend(
-                        ComicDetailEffect.ShowMessage(if (next) "已加入本地书架" else "已从书架移除"),
+                        ComicDetailEffect.ShowMessage(if (next) Res.string.detail_added_library else Res.string.detail_removed_library),
                     )
                 }
             }
@@ -428,7 +456,7 @@ class ComicDetailViewModel(
                     libraryRepository.setMediaCategories(m.id, nextSet)
                     if (adding && !m.inLibrary) {
                         libraryRepository.setInLibrary(m.id, true)
-                        _effects.trySend(ComicDetailEffect.ShowMessage("已加入书架并添加到分类"))
+                        _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_added_library_category))
                     }
                 }
             }
@@ -441,7 +469,7 @@ class ComicDetailViewModel(
                         libraryRepository.setMediaCategories(m.id, nextSet)
                         if (!m.inLibrary) {
                             libraryRepository.setInLibrary(m.id, true)
-                            _effects.trySend(ComicDetailEffect.ShowMessage("已加入书架并添加到分类"))
+                            _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_added_library_category))
                         }
                     }
                 }
@@ -450,7 +478,7 @@ class ComicDetailViewModel(
                 val m = state.value.media ?: return
                 viewModelScope.launch {
                     downloadManager.enqueueChapter(m.id, action.chapterId)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已加入离线下载队列"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_download_queued))
                 }
             }
             ComicDetailAction.DownloadAllUnread -> {
@@ -458,12 +486,12 @@ class ComicDetailViewModel(
                 if (m.sourceId == "local") return
                 val unreadIds = state.value.allChapters.filter { !it.isRead }.map { it.id }
                 if (unreadIds.isEmpty()) {
-                    _effects.trySend(ComicDetailEffect.ShowMessage("没有未读章节需要缓存"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_download_no_unread))
                     return
                 }
                 viewModelScope.launch {
                     downloadManager.enqueueChapters(m.id, unreadIds)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已将 ${unreadIds.size} 个未读章节加入下载队列"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_unread_download_queued, unreadIds.size))
                 }
             }
             is ComicDetailAction.DownloadNextUnread -> {
@@ -476,12 +504,12 @@ class ComicDetailViewModel(
                     .take(action.count.coerceAtLeast(1))
                     .map { it.id }
                 if (nextIds.isEmpty()) {
-                    _effects.trySend(ComicDetailEffect.ShowMessage("没有可下载的后续未读章节"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_download_no_next_unread))
                     return
                 }
                 viewModelScope.launch {
                     downloadManager.enqueueChapters(m.id, nextIds)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已将后续 ${nextIds.size} 章加入下载队列"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_next_unread_download_queued, nextIds.size))
                 }
             }
             ComicDetailAction.DownloadAllChapters -> {
@@ -493,12 +521,12 @@ class ComicDetailViewModel(
                     .filter { downloads[it.id]?.status != DownloadStatus.COMPLETED }
                     .map { it.id }
                 if (pendingIds.isEmpty()) {
-                    _effects.trySend(ComicDetailEffect.ShowMessage("所有章节已完成缓存"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_download_all_cached))
                     return
                 }
                 viewModelScope.launch {
                     downloadManager.enqueueChapters(m.id, pendingIds)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已将全部 ${pendingIds.size} 章加入下载队列"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_all_download_queued, pendingIds.size))
                 }
             }
             is ComicDetailAction.CancelChapterDownload -> {
@@ -507,7 +535,7 @@ class ComicDetailViewModel(
             is ComicDetailAction.DeleteChapterDownload -> {
                 viewModelScope.launch {
                     downloadManager.deleteDownloadedChapter(action.chapterId)
-                    _effects.trySend(ComicDetailEffect.ShowMessage("已清理章节缓存"))
+                    _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_chapter_cache_removed))
                 }
             }
             is ComicDetailAction.ClickTag -> {
@@ -546,7 +574,7 @@ class ComicDetailViewModel(
         val dl = state.value.downloadsByChapterId[chapter.id]
         val localDir = dl?.localDir?.takeIf { dl.status == DownloadStatus.COMPLETED }
         if (localDir.isNullOrBlank()) {
-            _effects.trySend(ComicDetailEffect.ShowMessage("请先完成章节离线缓存后再导出 CBZ"))
+            _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_export_requires_cache))
             return
         }
         viewModelScope.launch {
@@ -556,9 +584,9 @@ class ComicDetailViewModel(
                     suggestedFileName = "${media.title}_${chapter.title}",
                 )
             }.onSuccess { outPath ->
-                _effects.trySend(ComicDetailEffect.ShowMessage("已导出 CBZ：$outPath"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_exported_cbz, outPath))
             }.onFailure { err ->
-                _effects.trySend(ComicDetailEffect.ShowMessage("导出 CBZ 失败：${err.message ?: err}"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_export_failed, err.message ?: err))
             }
         }
     }
@@ -585,7 +613,7 @@ class ComicDetailViewModel(
             if (err is CancellationException) throw err
             val failure = err.toSourceFailure()
             control.update {
-                it.copy(isRefreshing = false, error = failure.message((err as? PluginException)?.retryAfterMs), failure = failure)
+                it.copy(isRefreshing = false, error = failure.resolveMessage((err as? PluginException)?.retryAfterMs), failure = failure)
             }
         }
     }
@@ -619,7 +647,7 @@ class ComicDetailViewModel(
                 }
             }.onFailure { err ->
                 control.update { it.copy(isLoadingComments = false) }
-                _effects.trySend(ComicDetailEffect.ShowMessage("加载评论失败：${err.message}"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_comments_load_failed, err.message.toString()))
             }
         }
     }
@@ -653,10 +681,10 @@ class ComicDetailViewModel(
                 if (created == null) {
                     loadComments(reset = true)
                 }
-                _effects.trySend(ComicDetailEffect.ShowMessage("评论已发布"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_comment_posted))
             }.onFailure { err ->
                 control.update { it.copy(isPostingComment = false) }
-                _effects.trySend(ComicDetailEffect.ShowMessage("发表评论失败：${err.message}"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_comment_post_failed, err.message.toString()))
             }
         }
     }
@@ -686,7 +714,7 @@ class ComicDetailViewModel(
                     current.copy(comments = updated)
                 }
             }.onFailure { err ->
-                _effects.trySend(ComicDetailEffect.ShowMessage("操作失败：${err.message}"))
+                _effects.trySend(ComicDetailEffect.ShowMessage(Res.string.detail_comment_action_failed, err.message.toString()))
             }
         }
     }

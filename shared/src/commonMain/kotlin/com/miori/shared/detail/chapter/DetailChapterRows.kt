@@ -1,9 +1,8 @@
-package com.miori.shared.detail
+package com.miori.shared.detail.chapter
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -39,77 +37,51 @@ import com.miori.core.database.repository.ChapterStorageType
 import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.model.MediaType
 import com.miori.core.ui.components.AppIcons
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppStroke
+import com.miori.shared.detail.ComicDetailAction
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.chapter_actions_description
+import com.miori.shared.resources.chapter_archive_pages
+import com.miori.shared.resources.chapter_cached
+import com.miori.shared.resources.chapter_cancel_download
+import com.miori.shared.resources.chapter_delete_cache
+import com.miori.shared.resources.chapter_download
+import com.miori.shared.resources.chapter_download_failed
+import com.miori.shared.resources.chapter_download_paused
+import com.miori.shared.resources.chapter_download_queued
+import com.miori.shared.resources.chapter_downloading
+import com.miori.shared.resources.chapter_epub
+import com.miori.shared.resources.chapter_export_cbz
+import com.miori.shared.resources.chapter_local
+import com.miori.shared.resources.chapter_mark_read
+import com.miori.shared.resources.chapter_mark_unread
+import com.miori.shared.resources.chapter_metadata_join
+import com.miori.shared.resources.chapter_not_cached
+import com.miori.shared.resources.chapter_pages
+import com.miori.shared.resources.chapter_partially_read
+import com.miori.shared.resources.chapter_read
+import com.miori.shared.resources.chapter_read_to_page
+import com.miori.shared.resources.chapter_remote
+import com.miori.shared.resources.chapter_remote_novel
+import com.miori.shared.resources.chapter_retry_download
+import com.miori.shared.resources.chapter_selected
+import com.miori.shared.resources.chapter_txt
+import com.miori.shared.resources.detail_multiselect_chapters
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
-import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-internal fun ChapterGroupHeader(
-    count: Int,
-    sortDescending: Boolean,
-    viewMode: ChapterViewMode,
-    onToggleSort: () -> Unit,
-    onToggleViewMode: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = "章节 ($count)",
-            style = MiuixTheme.textStyles.title4,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.weight(1f),
-        )
-        if (count > 0) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onToggleSort)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = AppIcons.Sort,
-                    contentDescription = null,
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = if (sortDescending) "倒序" else "正序",
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            IconButton(
-                onClick = onToggleViewMode,
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(
-                    imageVector = if (viewMode == ChapterViewMode.GRID) AppIcons.ListView else AppIcons.GridView,
-                    contentDescription = if (viewMode == ChapterViewMode.GRID) "切换为列表视图" else "切换为宫格视图",
-                    tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
 
 @Composable
 internal fun ChapterGridRow(
@@ -124,8 +96,8 @@ internal fun ChapterGridRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(bottom = AppSpacing.s),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
     ) {
         for (slot in 0 until columns) {
             val chapter = chapters.getOrNull(slot)
@@ -157,7 +129,7 @@ private fun ChapterGridTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(AppRadius.chip)
     val bgColor = when {
         selected -> MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
         else -> MiuixTheme.colorScheme.surfaceContainer
@@ -171,16 +143,16 @@ private fun ChapterGridTile(
 
     Box(
         modifier = modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = AppSize.touchTarget)
             .clip(shape)
             .background(bgColor)
-            .border(width = if (selected) 1.2.dp else 0.5.dp, color = borderColor, shape = shape)
+            .border(width = if (selected) 1.2.dp else AppStroke.subtle, color = borderColor, shape = shape)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "多选章节",
+                onLongClickLabel = stringResource(Res.string.detail_multiselect_chapters),
             )
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = AppSpacing.tight, vertical = AppSpacing.tight),
     ) {
         Text(
             text = chapter.title,
@@ -191,17 +163,17 @@ private fun ChapterGridTile(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(end = if (status != null || isMultiSelectActive) 14.dp else 0.dp),
+                .padding(end = if (status != null || isMultiSelectActive) AppSpacing.inset else AppSpacing.none),
         )
         when {
             isMultiSelectActive && selected -> {
                 Icon(
                     imageVector = AppIcons.Ok,
-                    contentDescription = "已选中",
+                    contentDescription = stringResource(Res.string.chapter_selected),
                     tint = MiuixTheme.colorScheme.primary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(13.dp),
+                        .size(AppSize.checkIcon),
                 )
             }
             status == DownloadStatus.DOWNLOADING -> {
@@ -210,7 +182,7 @@ private fun ChapterGridTile(
                 }
                 CircularProgressIndicator(
                     progress = progress,
-                    size = 12.dp,
+                    size = AppSize.badgeIcon,
                     strokeWidth = 1.6.dp,
                     modifier = Modifier.align(Alignment.TopEnd),
                 )
@@ -219,7 +191,7 @@ private fun ChapterGridTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(6.dp)
+                        .size(AppSize.statusDot)
                         .clip(CircleShape)
                         .background(MiuixTheme.colorScheme.primary),
                 )
@@ -228,7 +200,7 @@ private fun ChapterGridTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(6.dp)
+                        .size(AppSize.statusDot)
                         .clip(CircleShape)
                         .background(MiuixTheme.colorScheme.error),
                 )
@@ -253,22 +225,22 @@ internal fun ChapterListItem(
     onAction: (ComicDetailAction) -> Unit,
 ) {
     val shape = when {
-        firstInGroup && lastInGroup -> RoundedCornerShape(16.dp)
-        firstInGroup -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
-        lastInGroup -> RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
-        else -> RoundedCornerShape(0.dp)
+        firstInGroup && lastInGroup -> RoundedCornerShape(AppRadius.row)
+        firstInGroup -> RoundedCornerShape(topStart = AppRadius.row, topEnd = AppRadius.row)
+        lastInGroup -> RoundedCornerShape(bottomStart = AppRadius.row, bottomEnd = AppRadius.row)
+        else -> RoundedCornerShape(AppRadius.square)
     }
     val textColor = MiuixTheme.colorScheme.onSurface.copy(alpha = if (chapter.isRead && !selected) 0.56f else 1f)
 
-    Card(modifier = Modifier.fillMaxWidth().clip(shape), cornerRadius = 0.dp, insideMargin = PaddingValues(0.dp)) {
+    Card(modifier = Modifier.fillMaxWidth().clip(shape), cornerRadius = AppRadius.square, insideMargin = PaddingValues(AppSpacing.none)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 60.dp)
+                .heightIn(min = AppSize.chapterRow)
                 .background(if (selected) MiuixTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "多选章节")
-                .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = stringResource(Res.string.detail_multiselect_chapters))
+                .padding(start = AppSpacing.l, end = AppSpacing.s, top = AppSpacing.s, bottom = AppSpacing.s),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (isMultiSelectActive) {
@@ -279,7 +251,7 @@ internal fun ChapterListItem(
             }
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.subtle),
             ) {
                 Text(
                     text = chapter.title,
@@ -299,32 +271,34 @@ internal fun ChapterListItem(
                 ChapterActionMenu(mediaType, chapter, download, isRemote, onAction)
             }
         }
-        if (!lastInGroup) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+        if (!lastInGroup) HorizontalDivider(modifier = Modifier.padding(horizontal = AppSpacing.l))
     }
 }
 
-private fun chapterMetadata(chapter: ChapterRecord, mediaType: MediaType, cached: Boolean): String = buildString {
-    when (chapter.storageType) {
-        ChapterStorageType.EPUB -> append("EPUB 章节")
-        ChapterStorageType.TXT -> append("TXT 分章")
-        ChapterStorageType.ZIP_ARCHIVE -> append("${chapter.pageCount} 页 · CBZ/ZIP")
-        ChapterStorageType.DIRECTORY -> append("${chapter.pageCount} 页")
+@Composable
+private fun chapterMetadata(chapter: ChapterRecord, mediaType: MediaType, cached: Boolean): String {
+    val mediaSummary = when (chapter.storageType) {
+        ChapterStorageType.EPUB -> stringResource(Res.string.chapter_epub)
+        ChapterStorageType.TXT -> stringResource(Res.string.chapter_txt)
+        ChapterStorageType.ZIP_ARCHIVE -> stringResource(Res.string.chapter_archive_pages, chapter.pageCount)
+        ChapterStorageType.DIRECTORY -> stringResource(Res.string.chapter_pages, chapter.pageCount)
         ChapterStorageType.REMOTE -> {
-            append(
-                when {
-                    mediaType == MediaType.NOVEL -> "在线小说"
-                    chapter.pageCount > 0 -> "${chapter.pageCount} 页"
-                    else -> "在线章节"
-                },
-            )
-            append(if (cached) " · 已缓存" else " · 未缓存")
+            val remoteSummary = when {
+                mediaType == MediaType.NOVEL -> stringResource(Res.string.chapter_remote_novel)
+                chapter.pageCount > 0 -> stringResource(Res.string.chapter_pages, chapter.pageCount)
+                else -> stringResource(Res.string.chapter_remote)
+            }
+            val cacheStatus = stringResource(if (cached) Res.string.chapter_cached else Res.string.chapter_not_cached)
+            stringResource(Res.string.chapter_metadata_join, remoteSummary, cacheStatus)
         }
     }
-    if (chapter.isRead) {
-        append(" · 已读")
-    } else if (chapter.lastPageRead > 0) {
-        append(if (mediaType == MediaType.COMIC) " · 读至第 ${chapter.lastPageRead + 1} 页" else " · 已阅读部分")
+    val readingStatus = when {
+        chapter.isRead -> stringResource(Res.string.chapter_read)
+        chapter.lastPageRead <= 0 -> return mediaSummary
+        mediaType == MediaType.COMIC -> stringResource(Res.string.chapter_read_to_page, chapter.lastPageRead + 1)
+        else -> stringResource(Res.string.chapter_partially_read)
     }
+    return stringResource(Res.string.chapter_metadata_join, mediaSummary, readingStatus)
 }
 
 @Composable
@@ -345,33 +319,34 @@ private fun ChapterActionMenu(
         else -> if (isRemote) AppIcons.Download else AppIcons.More
     }
     val description = when (status) {
-        DownloadStatus.QUEUED -> "等待下载"
-        DownloadStatus.DOWNLOADING -> "正在下载"
-        DownloadStatus.PAUSED -> "下载已暂停"
-        DownloadStatus.COMPLETED -> "已缓存"
-        DownloadStatus.FAILED -> "下载失败"
-        null -> if (isRemote) "未缓存" else "本地章节"
+        DownloadStatus.QUEUED -> stringResource(Res.string.chapter_download_queued)
+        DownloadStatus.DOWNLOADING -> stringResource(Res.string.chapter_downloading)
+        DownloadStatus.PAUSED -> stringResource(Res.string.chapter_download_paused)
+        DownloadStatus.COMPLETED -> stringResource(Res.string.chapter_cached)
+        DownloadStatus.FAILED -> stringResource(Res.string.chapter_download_failed)
+        null -> if (isRemote) stringResource(Res.string.chapter_not_cached) else stringResource(Res.string.chapter_local)
     }
 
+    val actionDescription = stringResource(Res.string.chapter_actions_description, description)
     Box {
         IconButton(
             onClick = { showMenu = true },
-            modifier = Modifier.size(48.dp).semantics { contentDescription = "章节操作 · $description" },
+            modifier = Modifier.size(AppSize.touchTarget).semantics { contentDescription = actionDescription },
         ) {
             Box(
-                modifier = Modifier.size(34.dp).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.size(AppSize.progressButton).clip(CircleShape).background(MiuixTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center,
             ) {
                 if (status == DownloadStatus.DOWNLOADING) {
                     val progress = download.totalPages.takeIf { it > 0 }?.let {
                         (download.downloadedPages.toFloat() / it).coerceIn(0f, 1f)
                     }
-                    CircularProgressIndicator(progress = progress, size = 22.dp, strokeWidth = 2.dp)
+                    CircularProgressIndicator(progress = progress, size = AppSize.railIcon, strokeWidth = AppStroke.selected)
                 } else {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(AppSize.smallIcon),
                         tint = when (status) {
                             DownloadStatus.COMPLETED -> MiuixTheme.colorScheme.primary
                             DownloadStatus.FAILED -> MiuixTheme.colorScheme.error
@@ -394,82 +369,23 @@ private fun ChapterActionMenu(
                 when (status) {
                     DownloadStatus.COMPLETED -> {
                         if (mediaType == MediaType.COMIC) {
-                            ArrowPreference(title = "导出 CBZ", onClick = { dispatch(ComicDetailAction.ExportChapterCbz(chapter)) })
+                            ArrowPreference(title = stringResource(Res.string.chapter_export_cbz), onClick = { dispatch(ComicDetailAction.ExportChapterCbz(chapter)) })
                         }
-                        ArrowPreference(title = "删除缓存", onClick = { dispatch(ComicDetailAction.DeleteChapterDownload(chapter.id)) })
+                        ArrowPreference(title = stringResource(Res.string.chapter_delete_cache), onClick = { dispatch(ComicDetailAction.DeleteChapterDownload(chapter.id)) })
                     }
                     DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.PAUSED ->
-                        ArrowPreference(title = "取消下载", onClick = { dispatch(ComicDetailAction.CancelChapterDownload(chapter.id)) })
+                        ArrowPreference(title = stringResource(Res.string.chapter_cancel_download), onClick = { dispatch(ComicDetailAction.CancelChapterDownload(chapter.id)) })
                     DownloadStatus.FAILED, null ->
                         ArrowPreference(
-                            title = if (status == DownloadStatus.FAILED) "重试下载" else "缓存章节",
+                            title = if (status == DownloadStatus.FAILED) stringResource(Res.string.chapter_retry_download) else stringResource(Res.string.chapter_download),
                             onClick = { dispatch(ComicDetailAction.DownloadChapter(chapter.id)) },
                         )
                 }
             }
             ArrowPreference(
-                title = if (chapter.isRead) "标为未读" else "标为已读",
+                title = if (chapter.isRead) stringResource(Res.string.chapter_mark_unread) else stringResource(Res.string.chapter_mark_read),
                 onClick = { dispatch(ComicDetailAction.ToggleChapterRead(chapter)) },
             )
-        }
-    }
-}
-
-@Composable
-internal fun MultiSelectActionBar(
-    isRemote: Boolean,
-    hasSelection: Boolean,
-    onMarkRead: () -> Unit,
-    onMarkUnread: () -> Unit,
-    onMarkPreviousRead: () -> Unit,
-    onDownload: () -> Unit,
-) {
-    FloatingToolbar(
-        modifier = Modifier.padding(horizontal = 12.dp),
-        outSidePadding = PaddingValues(0.dp),
-        showDivider = false,
-    ) {
-        val buttonPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp)
-        val textStyle = MiuixTheme.textStyles.body2
-        Row(
-            modifier = Modifier.widthIn(max = 448.dp).fillMaxWidth().padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            TextButton(
-                text = "标已读",
-                enabled = hasSelection,
-                onClick = onMarkRead,
-                colors = ButtonDefaults.textButtonColorsPrimary(),
-                modifier = Modifier.weight(1f),
-                insideMargin = buttonPadding,
-                textStyle = textStyle,
-            )
-            TextButton(
-                text = "标未读",
-                enabled = hasSelection,
-                onClick = onMarkUnread,
-                modifier = Modifier.weight(1f),
-                insideMargin = buttonPadding,
-                textStyle = textStyle,
-            )
-            TextButton(
-                text = "此前已读",
-                enabled = hasSelection,
-                onClick = onMarkPreviousRead,
-                modifier = Modifier.weight(1f),
-                insideMargin = buttonPadding,
-                textStyle = textStyle,
-            )
-            if (isRemote) {
-                TextButton(
-                    text = "缓存",
-                    enabled = hasSelection,
-                    onClick = onDownload,
-                    modifier = Modifier.weight(1f),
-                    insideMargin = buttonPadding,
-                    textStyle = textStyle,
-                )
-            }
         }
     }
 }
