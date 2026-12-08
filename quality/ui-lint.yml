@@ -1,0 +1,13 @@
+app-ui:
+  active: true
+  LiteralUiDimensions:
+    active: true
+    severity: Warning
+    excludes:
+      - '**/theme/AppTokens.kt'
+      - '**/layout/AdaptiveLayout.kt'
+  HardcodedUiText:
+    active: true
+    severity: Warning
+    excludes:
+      - '**/preview/**'

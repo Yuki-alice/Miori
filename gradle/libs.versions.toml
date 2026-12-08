@@ -11,6 +11,7 @@ androidBuildTools = "37.0.0"
 
 # UI & Navigation
 miuix = "0.9.5-rc05"
+detekt = "2.0.0-alpha.7"
 androidxActivity = "1.13.0"
 androidxTestRunner = "1.7.0"
 jetbrainsLifecycle = "2.11.0"
@@ -34,6 +35,9 @@ cryptography = "0.6.0"
 filekit = "0.17.1"
 
 [libraries]
+detekt-api = { module = "dev.detekt:detekt-api", version.ref = "detekt" }
+detekt-cli = { module = "dev.detekt:detekt-cli", version.ref = "detekt" }
+
 # Kotlinx
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 kotlinx-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
