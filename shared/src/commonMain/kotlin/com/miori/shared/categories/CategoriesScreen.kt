@@ -21,14 +21,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.CategoryRecord
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.shared.library.LibraryAction
 import com.miori.shared.library.LibraryUiState
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.categories_empty
+import com.miori.shared.resources.categories_empty_summary
+import com.miori.shared.resources.categories_item_count
+import com.miori.shared.resources.library_cancel
+import com.miori.shared.resources.library_category_name
+import com.miori.shared.resources.library_delete_category
+import com.miori.shared.resources.library_new_category
+import com.miori.shared.resources.library_new_category_name
+import com.miori.shared.resources.library_rename_category
+import com.miori.shared.resources.library_save_category
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -62,39 +75,39 @@ fun CategoriesScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
+        val listColumns = ResponsiveGridMatrix.rememberListColumns(maxWidth)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(listColumns),
             modifier = Modifier
-                .widthIn(max = 960.dp)
+                .widthIn(max = AppContentWidth.list)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.tight,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "create-bar") {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.inset)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextField(
                             value = newCategoryName,
                             onValueChange = { newCategoryName = it },
-                            label = "输入新分类名称",
+                            label = stringResource(Res.string.library_new_category_name),
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            text = "新建",
+                            text = stringResource(Res.string.library_new_category),
                             enabled = newCategoryName.isNotBlank(),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                             onClick = {
@@ -112,8 +125,8 @@ fun CategoriesScreen(
             if (libraryState.categories.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                     AppEmptyState(
-                        title = "暂无自定义分类",
-                        description = "在上方新建分类后，可在书架顶部横向切换，或在作品详情页分配所属分组。",
+                        title = stringResource(Res.string.categories_empty),
+                        description = stringResource(Res.string.categories_empty_summary),
                         icon = AppIcons.Tags,
                     )
                 }
@@ -157,22 +170,22 @@ private fun CategoryManageCard(
     onCancelEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.inset)) {
         if (isEditing) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                 TextField(
                     value = editingDraft,
                     onValueChange = onDraftChanged,
-                    label = "分类名称",
+                    label = stringResource(Res.string.library_category_name),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s, Alignment.End),
                 ) {
-                    TextButton(text = "取消", onClick = onCancelEdit)
+                    TextButton(text = stringResource(Res.string.library_cancel), onClick = onCancelEdit)
                     TextButton(
-                        text = "保存",
+                        text = stringResource(Res.string.library_save_category),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                         onClick = onSaveEdit,
                     )
@@ -193,14 +206,14 @@ private fun CategoryManageCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "$itemCount 部作品",
+                        text = stringResource(Res.string.categories_item_count, itemCount),
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(text = "重命名", onClick = onStartEdit)
-                    TextButton(text = "删除", onClick = onDelete)
+                Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
+                    TextButton(text = stringResource(Res.string.library_rename_category), onClick = onStartEdit)
+                    TextButton(text = stringResource(Res.string.library_delete_category), onClick = onDelete)
                 }
             }
         }

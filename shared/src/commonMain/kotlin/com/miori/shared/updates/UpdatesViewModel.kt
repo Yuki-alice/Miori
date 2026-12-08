@@ -10,6 +10,10 @@ import com.miori.core.database.repository.DownloadStatus
 import com.miori.core.database.repository.LibraryRepository
 import com.miori.core.database.repository.UpdateTimelineRecord
 import com.miori.shared.download.ChapterDownloadManager
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.updates_checked
+import com.miori.shared.resources.updates_checked_with_failures
+import com.miori.shared.resources.updates_no_online_works
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,11 +21,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
-enum class UpdateFilter(val label: String) {
-    ALL("全部"),
-    UNREAD("仅未读"),
-    DOWNLOADED("已缓存"),
+enum class UpdateFilter {
+    ALL,
+    UNREAD,
+    DOWNLOADED,
 }
 
 @Immutable
@@ -162,15 +167,15 @@ class UpdatesViewModel(
             val summary = checkLibraryUpdatesUseCase.execute(categoryId = categoryId) { prog ->
                 control.update { it.copy(progress = prog) }
             }
-            val msg = buildString {
-                if (summary.checkedCount == 0) {
-                    append("书架中暂无在线漫画可检查更新")
-                } else {
-                    append("已检查 ${summary.checkedCount} 部作品，发现 ${summary.newChaptersCount} 个新章节")
-                    if (summary.failures.isNotEmpty()) {
-                        append("（${summary.failures.size} 部检查失败）")
-                    }
-                }
+            val msg = when {
+                summary.checkedCount == 0 -> getString(Res.string.updates_no_online_works)
+                summary.failures.isEmpty() -> getString(Res.string.updates_checked, summary.checkedCount, summary.newChaptersCount)
+                else -> getString(
+                    Res.string.updates_checked_with_failures,
+                    summary.checkedCount,
+                    summary.newChaptersCount,
+                    summary.failures.size,
+                )
             }
             control.update {
                 it.copy(

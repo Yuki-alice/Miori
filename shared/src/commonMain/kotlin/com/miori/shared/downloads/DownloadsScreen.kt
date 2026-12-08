@@ -36,20 +36,49 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.miori.core.model.MediaType
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.DownloadStatus
+import com.miori.core.model.MediaType
 import com.miori.core.model.SourceFailure
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.components.message
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
-import com.miori.core.ui.layout.WindowSizeTier
+import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.detail_retry
+import com.miori.shared.resources.detail_sign_in_again
+import com.miori.shared.resources.downloads_cache_summary
+import com.miori.shared.resources.downloads_cancel
+import com.miori.shared.resources.downloads_clear
+import com.miori.shared.resources.downloads_completed_empty
+import com.miori.shared.resources.downloads_completed_tab
+import com.miori.shared.resources.downloads_delete
+import com.miori.shared.resources.downloads_empty_summary
+import com.miori.shared.resources.downloads_item_unit
+import com.miori.shared.resources.downloads_page_unit
+import com.miori.shared.resources.downloads_queue_count
+import com.miori.shared.resources.downloads_queue_empty
+import com.miori.shared.resources.downloads_queue_idle
+import com.miori.shared.resources.downloads_queue_pause
+import com.miori.shared.resources.downloads_queue_paused
+import com.miori.shared.resources.downloads_queue_resume
+import com.miori.shared.resources.downloads_queue_tab
+import com.miori.shared.resources.downloads_remove
+import com.miori.shared.resources.downloads_task_downloading
+import com.miori.shared.resources.downloads_task_failed
+import com.miori.shared.resources.downloads_task_paused
+import com.miori.shared.resources.downloads_task_progress
+import com.miori.shared.resources.downloads_task_queued
 import com.miori.shared.updates.UpdatesAction
 import com.miori.shared.updates.UpdatesUiState
 import com.miori.shared.updates.formatBytes
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -58,9 +87,9 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-internal enum class DownloadTab(val label: String) {
-    QUEUE("正在下载"),
-    COMPLETED("已下载"),
+internal enum class DownloadTab {
+    QUEUE,
+    COMPLETED,
 }
 
 @Composable
@@ -114,26 +143,22 @@ internal fun DownloadsContent(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = when (WindowSizeTier.fromWidth(maxWidth)) {
-            WindowSizeTier.COMPACT -> 1
-            WindowSizeTier.MEDIUM -> 2
-            WindowSizeTier.EXPANDED -> 3
-        }
+        val listColumns = ResponsiveGridMatrix.rememberListColumns(maxWidth)
 
         Column(
             modifier = Modifier
-                .widthIn(max = 1080.dp)
+                .widthIn(max = AppContentWidth.activityList)
                 .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = contentPadding.calculateTopPadding() + 10.dp),
+                .padding(start = AppSpacing.l, end = AppSpacing.l, top = contentPadding.calculateTopPadding() + AppSpacing.tight),
         ) {
             AdaptiveTabRow(
                 tabs = listOf(
-                    "${DownloadTab.QUEUE.label} (${queueTasks.size})",
-                    "${DownloadTab.COMPLETED.label} (${completedTasks.size})",
+                    stringResource(Res.string.downloads_queue_tab, queueTasks.size),
+                    stringResource(Res.string.downloads_completed_tab, completedTasks.size),
                 ),
                 selectedTabIndex = selectedTab.ordinal,
                 onTabSelected = { onSelectTab(DownloadTab.entries[it]) },
-                contentPadding = 0.dp,
+                contentPadding = AppSpacing.none,
             )
 
             LazyVerticalGrid(
@@ -141,9 +166,9 @@ internal fun DownloadsContent(
                 state = if (isQueueTab) queueGridState else completedGridState,
                 modifier = Modifier.weight(1f).fillMaxWidth().appVerticalScroll(scrollBehavior),
                 overscrollEffect = null,
-                contentPadding = PaddingValues(top = 12.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = AppSpacing.m, bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
             ) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "downloads-summary") {
                     DownloadSummary(
@@ -159,8 +184,8 @@ internal fun DownloadsContent(
                 if (visibleTasks.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }, key = "downloads-empty") {
                         AppEmptyState(
-                            title = if (isQueueTab) "当前没有下载任务" else "暂无已下载章节",
-                            description = if (isQueueTab) "在作品详情页或追更动态中缓存章节后，可在这里查看进度。" else "",
+                            title = if (isQueueTab) stringResource(Res.string.downloads_queue_empty) else stringResource(Res.string.downloads_completed_empty),
+                            description = if (isQueueTab) stringResource(Res.string.downloads_empty_summary) else "",
                             icon = AppIcons.Download,
                         )
                     }
@@ -192,7 +217,7 @@ private fun DownloadSummary(
     onToggleQueue: () -> Unit,
     onClearAll: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.l)) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val minInlineWidth = with(LocalDensity.current) { 480.sp.toDp() }
             val hasActions = queueCount > 0 || canClear
@@ -201,24 +226,24 @@ private fun DownloadSummary(
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 maxItemsInEachRow = if (keepActionsInline) 2 else 1,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.l),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.subtle),
                 ) {
                     Text(
-                        text = "已缓存 ${cacheSummary.completedChapters} 章 · ${formatBytes(cacheSummary.totalSizeBytes)}",
+                        text = stringResource(Res.string.downloads_cache_summary, cacheSummary.completedChapters, formatBytes(cacheSummary.totalSizeBytes)),
                         style = MiuixTheme.textStyles.headline2,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = when {
-                            queueCount == 0 -> "当前下载队列空闲"
-                            isPaused -> "队列已暂停 · $queueCount 项任务"
-                            else -> "当前队列 $queueCount 项任务"
+                            queueCount == 0 -> stringResource(Res.string.downloads_queue_idle)
+                            isPaused -> stringResource(Res.string.downloads_queue_paused, queueCount)
+                            else -> stringResource(Res.string.downloads_queue_count, queueCount)
                         },
                         style = MiuixTheme.textStyles.footnote1,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -228,18 +253,18 @@ private fun DownloadSummary(
                 if (hasActions) {
                     FlowRow(
                         modifier = if (keepActionsInline) Modifier else Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                     ) {
                         if (queueCount > 0) {
                             TextButton(
-                                text = if (isPaused) "继续队列" else "暂停队列",
+                                text = if (isPaused) stringResource(Res.string.downloads_queue_resume) else stringResource(Res.string.downloads_queue_pause),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 onClick = onToggleQueue,
                             )
                         }
                         if (canClear) {
-                            TextButton(text = "清空全部", onClick = onClearAll)
+                            TextButton(text = stringResource(Res.string.downloads_clear), onClick = onClearAll)
                         }
                     }
                 }
@@ -259,24 +284,28 @@ private fun DownloadTaskCard(
 ) {
     val pageCount = task.totalPages.coerceAtLeast(0)
     val pagesDownloaded = task.downloadedPages.coerceIn(0, pageCount)
-    val progressUnit = if (task.mediaType == MediaType.NOVEL) "项" else "页"
-    val progressLabel = if (pageCount > 0) " · $pagesDownloaded/$pageCount $progressUnit" else ""
-    val statusLabel = when (task.status) {
-        DownloadStatus.QUEUED -> "等待中"
-        DownloadStatus.DOWNLOADING -> "下载中$progressLabel"
-        DownloadStatus.PAUSED -> "已暂停$progressLabel"
-        DownloadStatus.FAILED -> "下载失败"
+    val progressUnit = if (task.mediaType == MediaType.NOVEL) stringResource(Res.string.downloads_item_unit) else stringResource(Res.string.downloads_page_unit)
+    val status = when (task.status) {
+        DownloadStatus.QUEUED -> stringResource(Res.string.downloads_task_queued)
+        DownloadStatus.DOWNLOADING -> stringResource(Res.string.downloads_task_downloading)
+        DownloadStatus.PAUSED -> stringResource(Res.string.downloads_task_paused)
+        DownloadStatus.FAILED -> stringResource(Res.string.downloads_task_failed)
         DownloadStatus.COMPLETED -> formatBytes(task.sizeBytes)
+    }
+    val statusLabel = if (pageCount > 0 && (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PAUSED)) {
+        stringResource(Res.string.downloads_task_progress, status, pagesDownloaded, pageCount, progressUnit)
+    } else {
+        status
     }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(14.dp),
+        insideMargin = PaddingValues(AppSpacing.inset),
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onOpenDetail,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
+            Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.subtle)) {
                 Text(
                     text = task.mediaTitle.ifBlank { task.mediaId },
                     style = MiuixTheme.textStyles.footnote1,
@@ -310,14 +339,14 @@ private fun DownloadTaskCard(
                         .fillMaxWidth()
                         .height(4.dp)
                         .progressSemantics(progress)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(RoundedCornerShape(AppRadius.indicator))
                         .background(MiuixTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(progress)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(AppRadius.indicator))
                             .background(MiuixTheme.colorScheme.primary),
                     )
                 }
@@ -325,7 +354,7 @@ private fun DownloadTaskCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -340,20 +369,20 @@ private fun DownloadTaskCard(
                 )
                 when (task.status) {
                     DownloadStatus.FAILED -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                             TextButton(
-                                text = if (onSignIn != null) "重新登录" else "重试",
+                                text = if (onSignIn != null) stringResource(Res.string.detail_sign_in_again) else stringResource(Res.string.detail_retry),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 onClick = onSignIn ?: onRetry,
                             )
-                            TextButton(text = "移除", onClick = onDelete)
+                            TextButton(text = stringResource(Res.string.downloads_remove), onClick = onDelete)
                         }
                     }
                     DownloadStatus.COMPLETED -> {
-                        TextButton(text = "删除", onClick = onDelete)
+                        TextButton(text = stringResource(Res.string.downloads_delete), onClick = onDelete)
                     }
                     else -> {
-                        TextButton(text = "取消", onClick = onCancel)
+                        TextButton(text = stringResource(Res.string.downloads_cancel), onClick = onCancel)
                     }
                 }
             }

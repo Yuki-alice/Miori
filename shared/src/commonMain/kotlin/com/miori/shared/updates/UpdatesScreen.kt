@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,11 +50,52 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.components.message
 import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.comic.local.LocalComicPageSource
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.detail_retry
+import com.miori.shared.resources.detail_sign_in_again
+import com.miori.shared.resources.downloads_cancel
+import com.miori.shared.resources.downloads_delete
+import com.miori.shared.resources.downloads_item_unit
+import com.miori.shared.resources.downloads_page_unit
+import com.miori.shared.resources.downloads_queue_pause
+import com.miori.shared.resources.library_all
+import com.miori.shared.resources.storage_bytes
+import com.miori.shared.resources.storage_kilobytes
+import com.miori.shared.resources.storage_megabytes
+import com.miori.shared.resources.updates_all_categories
+import com.miori.shared.resources.updates_cached
+import com.miori.shared.resources.updates_check_library
+import com.miori.shared.resources.updates_checking
+import com.miori.shared.resources.updates_checking_work
+import com.miori.shared.resources.updates_clear_cache
+import com.miori.shared.resources.updates_close_notice
+import com.miori.shared.resources.updates_complete
+import com.miori.shared.resources.updates_download
+import com.miori.shared.resources.updates_download_sheet_title
+import com.miori.shared.resources.updates_downloading
+import com.miori.shared.resources.updates_earlier
+import com.miori.shared.resources.updates_empty
+import com.miori.shared.resources.updates_empty_summary
+import com.miori.shared.resources.updates_filter_unread
+import com.miori.shared.resources.updates_pause
+import com.miori.shared.resources.updates_paused
+import com.miori.shared.resources.updates_queue_button
+import com.miori.shared.resources.updates_queue_button_count
+import com.miori.shared.resources.updates_queue_empty
+import com.miori.shared.resources.updates_queued
+import com.miori.shared.resources.updates_resume_queue
+import com.miori.shared.resources.updates_today
+import com.miori.shared.resources.updates_waiting
+import com.miori.shared.resources.updates_yesterday
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
@@ -77,7 +119,10 @@ fun UpdatesScreen(
     onSignIn: ((ChapterDownloadRecord) -> Unit)? = null,
     scrollBehavior: ScrollBehavior? = null,
 ) {
-    val grouped = remember(state.entries) {
+    val olderLabel = stringResource(Res.string.updates_earlier)
+    val todayLabel = stringResource(Res.string.updates_today)
+    val yesterdayLabel = stringResource(Res.string.updates_yesterday)
+    val grouped = remember(state.entries, olderLabel, todayLabel, yesterdayLabel) {
         val tz = TimeZone.currentSystemDefault()
         val today = Clock.System.now().toLocalDateTime(tz).date
         val yesterday = today.minus(1, DateTimeUnit.DAY)
@@ -88,12 +133,12 @@ fun UpdatesScreen(
                 else -> 0L
             }
             if (ts <= 0L) {
-                "更早"
+                olderLabel
             } else {
                 val date = Instant.fromEpochMilliseconds(ts).toLocalDateTime(tz).date
                 when (date) {
-                    today -> "今天"
-                    yesterday -> "昨天"
+                    today -> todayLabel
+                    yesterday -> yesterdayLabel
                     else -> date.toString()
                 }
             }
@@ -104,49 +149,52 @@ fun UpdatesScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
+        val listColumns = ResponsiveGridMatrix.rememberListColumns(maxWidth)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(listColumns),
             modifier = Modifier
-                .widthIn(max = 1080.dp)
+                .widthIn(max = AppContentWidth.activityList)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.tight,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "updates-header") {
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(AppSpacing.inset),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             TextButton(
                                 text = if (state.progress.isRunning) {
-                                    "检查中 (${state.progress.completed}/${state.progress.total})..."
+                                    stringResource(Res.string.updates_checking, state.progress.completed, state.progress.total)
                                 } else {
-                                    "检查书架更新"
+                                    stringResource(Res.string.updates_check_library)
                                 },
                                 enabled = !state.progress.isRunning,
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                 onClick = { onAction(UpdatesAction.CheckUpdates()) },
                                 modifier = Modifier.weight(1.3f),
                             )
-                            val qBadge = if (state.activeDownloadCount > 0) " (${state.activeDownloadCount})" else ""
                             TextButton(
-                                text = "下载队列$qBadge",
+                                text = if (state.activeDownloadCount > 0) {
+                                    stringResource(Res.string.updates_queue_button_count, state.activeDownloadCount)
+                                } else {
+                                    stringResource(Res.string.updates_queue_button)
+                                },
                                 onClick = { onAction(UpdatesAction.SetQueueSheetVisible(true)) },
                                 modifier = Modifier.weight(1f),
                             )
@@ -154,12 +202,12 @@ fun UpdatesScreen(
 
                         if (state.progress.isRunning) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 InfiniteProgressIndicator()
                                 Text(
-                                    text = "正在检查：${state.progress.currentTitle.orEmpty()} · 新增 ${state.progress.newChaptersCount} 话",
+                                    text = stringResource(Res.string.updates_checking_work, state.progress.currentTitle.orEmpty(), state.progress.newChaptersCount),
                                     style = MiuixTheme.textStyles.footnote1,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -180,16 +228,16 @@ fun UpdatesScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
-                                    text = "关闭",
+                                    text = stringResource(Res.string.updates_close_notice),
                                     onClick = { onAction(UpdatesAction.DismissSummary) },
                                 )
                             }
                         }
 
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                             items(UpdateFilter.entries) { f ->
                                 AppFilterChip(
-                                    label = f.label,
+                                    label = f.localizedLabel,
                                     selected = state.selectedFilter == f,
                                     onClick = { onAction(UpdatesAction.SelectFilter(f)) },
                                 )
@@ -197,10 +245,10 @@ fun UpdatesScreen(
                         }
 
                         if (state.categories.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                                 item {
                                     AppFilterChip(
-                                        label = "全部分类",
+                                        label = stringResource(Res.string.updates_all_categories),
                                         selected = state.selectedCategoryId == null,
                                         onClick = { onAction(UpdatesAction.SelectCategory(null)) },
                                     )
@@ -221,8 +269,8 @@ fun UpdatesScreen(
             if (grouped.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "updates-empty") {
                     AppEmptyState(
-                        title = "暂无追更动态",
-                        description = "将在线作品加入书架后，点击「检查书架更新」即可查看最新章节汇总。",
+                        title = stringResource(Res.string.updates_empty),
+                        description = stringResource(Res.string.updates_empty_summary),
                         icon = AppIcons.Update,
                     )
                 }
@@ -232,7 +280,7 @@ fun UpdatesScreen(
                         Text(
                             text = "$dateLabel (${list.size})",
                             style = MiuixTheme.textStyles.title4,
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = AppSpacing.xs, vertical = AppSpacing.xxs),
                         )
                     }
                     gridItems(list, key = { it.chapterId }) { entry ->
@@ -276,22 +324,22 @@ private fun UpdateTimelineCard(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (entry.isRead) 0.6f else 1f)
-            .clickable(onClick = onRead),
+            .clickable(role = Role.Button, onClick = onRead),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(AppSpacing.m),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             Box(
                 modifier = Modifier
                     .width(52.dp)
                     .aspectRatio(0.72f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(AppRadius.thumbnail))
                     .background(MiuixTheme.colorScheme.surfaceVariant)
-                    .clickable(onClick = onOpenDetail),
+                    .clickable(role = Role.Button, onClick = onOpenDetail),
                 contentAlignment = Alignment.Center,
             ) {
                 val coverModel: Any? = entry.mediaCoverRequest
@@ -312,7 +360,7 @@ private fun UpdateTimelineCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.subtle),
             ) {
                 Text(
                     text = entry.mediaTitle,
@@ -333,17 +381,17 @@ private fun UpdateTimelineCard(
                 )
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(AppSpacing.xs))
             when (entry.downloadStatus) {
-                null -> TextButton(text = "缓存", onClick = onDownload)
-                DownloadStatus.QUEUED -> TextButton(text = "排队", onClick = onCancel)
+                null -> TextButton(text = stringResource(Res.string.updates_download), onClick = onDownload)
+                DownloadStatus.QUEUED -> TextButton(text = stringResource(Res.string.updates_queued), onClick = onCancel)
                 DownloadStatus.DOWNLOADING -> TextButton(
                     text = "${entry.downloadedPages}/${entry.totalDownloadPages.coerceAtLeast(1)}",
                     onClick = onCancel,
                 )
-                DownloadStatus.PAUSED -> TextButton(text = "暂停", onClick = onCancel)
-                DownloadStatus.COMPLETED -> TextButton(text = "已缓存", onClick = onDeleteCache)
-                DownloadStatus.FAILED -> TextButton(text = "重试", onClick = onDownload)
+                DownloadStatus.PAUSED -> TextButton(text = stringResource(Res.string.updates_pause), onClick = onCancel)
+                DownloadStatus.COMPLETED -> TextButton(text = stringResource(Res.string.updates_cached), onClick = onDeleteCache)
+                DownloadStatus.FAILED -> TextButton(text = stringResource(Res.string.detail_retry), onClick = onDownload)
             }
         }
     }
@@ -363,25 +411,25 @@ private fun DownloadQueueModal(
 ) {
     AppBottomSheet(
         show = show,
-        title = "离线下载队列 (${downloads.size})",
+        title = stringResource(Res.string.updates_download_sheet_title, downloads.size),
         onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 TextButton(
-                    text = if (isPaused) "恢复队列" else "暂停队列",
+                    text = if (isPaused) stringResource(Res.string.updates_resume_queue) else stringResource(Res.string.downloads_queue_pause),
                     onClick = onTogglePause,
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    text = "清空全部缓存",
+                    text = stringResource(Res.string.updates_clear_cache),
                     enabled = downloads.isNotEmpty(),
                     onClick = onClearAll,
                     modifier = Modifier.weight(1f),
@@ -390,7 +438,7 @@ private fun DownloadQueueModal(
 
             if (downloads.isEmpty()) {
                 Text(
-                    text = "当前下载队列为空。",
+                    text = stringResource(Res.string.updates_queue_empty),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -399,15 +447,15 @@ private fun DownloadQueueModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 420.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     items(downloads, key = { it.chapterId }) { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppRadius.chip))
                                 .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.tight),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -420,13 +468,13 @@ private fun DownloadQueueModal(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 val statusText = when (item.status) {
-                                    DownloadStatus.QUEUED -> "等待下载..."
+                                    DownloadStatus.QUEUED -> stringResource(Res.string.updates_waiting)
                                     DownloadStatus.DOWNLOADING -> {
-                                        val unit = if (item.mediaType == MediaType.NOVEL) "项" else "页"
-                                        "下载中 ${item.downloadedPages}/${item.totalPages.coerceAtLeast(1)} $unit"
+                                        val unit = if (item.mediaType == MediaType.NOVEL) stringResource(Res.string.downloads_item_unit) else stringResource(Res.string.downloads_page_unit)
+                                        stringResource(Res.string.updates_downloading, item.downloadedPages, item.totalPages.coerceAtLeast(1), unit)
                                     }
-                                    DownloadStatus.PAUSED -> "已暂停"
-                                    DownloadStatus.COMPLETED -> "已完成 · ${formatBytes(item.sizeBytes)}"
+                                    DownloadStatus.PAUSED -> stringResource(Res.string.updates_paused)
+                                    DownloadStatus.COMPLETED -> stringResource(Res.string.updates_complete, formatBytes(item.sizeBytes))
                                     DownloadStatus.FAILED -> (item.failure ?: SourceFailure.UNEXPECTED).message()
                                 }
                                 Text(
@@ -439,18 +487,18 @@ private fun DownloadQueueModal(
                                     },
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 if (item.status == DownloadStatus.FAILED) {
                                     val signIn = onSignIn.takeIf { item.failure == SourceFailure.SIGN_IN_REQUIRED }
                                     TextButton(
-                                        text = if (signIn != null) "重新登录" else "重试",
+                                        text = if (signIn != null) stringResource(Res.string.detail_sign_in_again) else stringResource(Res.string.detail_retry),
                                         onClick = {
                                             if (signIn != null) signIn(item) else onRetry(item.mediaId, item.chapterId)
                                         },
                                     )
                                 }
                                 TextButton(
-                                    text = if (item.status == DownloadStatus.COMPLETED) "删除" else "取消",
+                                    text = if (item.status == DownloadStatus.COMPLETED) stringResource(Res.string.downloads_delete) else stringResource(Res.string.downloads_cancel),
                                     onClick = { onCancelOrDelete(item.chapterId) },
                                 )
                             }
@@ -462,8 +510,18 @@ private fun DownloadQueueModal(
     }
 }
 
+@Composable
 internal fun formatBytes(bytes: Long): String = when {
-    bytes < 1024L -> "${bytes} B"
-    bytes < 1024L * 1024L -> "${(bytes * 10L / 1024L) / 10.0} KB"
-    else -> "${(bytes * 10L / (1024L * 1024L)) / 10.0} MB"
+    bytes < 1024L -> stringResource(Res.string.storage_bytes, bytes)
+    bytes < 1024L * 1024L -> stringResource(Res.string.storage_kilobytes, (bytes * 10L / 1024L) / 10.0)
+    else -> stringResource(Res.string.storage_megabytes, (bytes * 10L / (1024L * 1024L)) / 10.0)
 }
+
+private val UpdateFilter.localizedLabel: String
+    @Composable get() = stringResource(
+        when (this) {
+            UpdateFilter.ALL -> Res.string.library_all
+            UpdateFilter.UNREAD -> Res.string.updates_filter_unread
+            UpdateFilter.DOWNLOADED -> Res.string.updates_cached
+        },
+    )

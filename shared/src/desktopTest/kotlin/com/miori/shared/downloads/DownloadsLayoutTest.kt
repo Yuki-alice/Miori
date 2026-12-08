@@ -15,8 +15,11 @@ import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.ChapterDownloadRecord
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.DownloadStatus
+import com.miori.core.database.repository.HistoryRecord
+import com.miori.core.model.MediaType
 import com.miori.core.model.SourceFailure
 import com.miori.core.ui.theme.AppRootTheme
+import com.miori.shared.history.HistoryScreen
 import com.miori.shared.updates.UpdatesAction
 import com.miori.shared.updates.UpdatesUiState
 import kotlin.test.Test
@@ -38,7 +41,7 @@ class DownloadsLayoutTest {
     }
 
     @Test
-    fun mediumShowsTwoCardsPerRowOnBothTabs() = withDownloads(width = 600) { scene ->
+    fun mediumShowsTwoCardsPerRowOnBothTabs() = withDownloads(width = 640) { scene ->
         assertTwoColumns(scene.findText("等待下载一"), scene.findText("等待下载二"))
 
         scene.clickText("已下载 (3)")
@@ -46,12 +49,56 @@ class DownloadsLayoutTest {
     }
 
     @Test
-    fun expandedShowsThreeCardsPerRowOnBothTabs() = withDownloads(width = 1025) { scene ->
+    fun expandedShowsThreeCardsPerRowOnBothTabs() = withDownloads(width = 1080) { scene ->
         val queue = listOf("等待下载一", "等待下载二", longChapterTitle).map { scene.findText(it) }
         assertOneRow(queue)
 
         scene.clickText("已下载 (3)")
         assertOneRow(listOf("已缓存一", "已缓存二", "已缓存三").map { scene.findText(it) })
+    }
+
+    @Test
+    fun downloadsAndHistoryShareListColumnBreakpoints() {
+        val titles = listOf("历史作品一", "历史作品二", "历史作品三")
+        val history = titles.map { title ->
+            HistoryRecord(
+                mediaId = title,
+                chapterId = "1",
+                mediaTitle = title,
+                mediaCoverUri = null,
+                mediaType = MediaType.COMIC,
+                sourceId = "local",
+                chapterTitle = "第一话",
+                chapterGroup = null,
+                lastPage = 1,
+                totalPages = 20,
+                readAt = 0L,
+            )
+        }
+        for ((width, expectedColumns) in listOf(620 to 1, 1050 to 2)) {
+            val historyScene = ImageComposeScene(width = width, height = 800, density = Density(1f)) {
+                AppRootTheme(themeMode = AppThemeMode.LIGHT) {
+                    HistoryScreen(
+                        history = history,
+                        contentPadding = PaddingValues(0.dp),
+                        onResumeChapter = { _, _, _ -> },
+                        onOpenDetail = {},
+                        onRemoveItem = {},
+                        onClearAll = {},
+                    )
+                }
+            }
+            try {
+                historyScene.renderFrames()
+                assertEquals(expectedColumns, historyScene.firstRowColumns(titles), "History at $width dp")
+                withDownloads(width) { downloadsScene ->
+                    val downloadTitles = listOf("等待下载一", "等待下载二", longChapterTitle)
+                    assertEquals(expectedColumns, downloadsScene.firstRowColumns(downloadTitles), "Downloads at $width dp")
+                }
+            } finally {
+                historyScene.close()
+            }
+        }
     }
 
     @Test
@@ -161,6 +208,12 @@ class DownloadsLayoutTest {
 
     private fun ImageComposeScene.findText(label: String): SemanticsNode =
         assertNotNull(nodes(merged = false).firstOrNull { it.hasText(label) }, "Missing text: $label")
+
+    private fun ImageComposeScene.firstRowColumns(titles: List<String>): Int {
+        val cards = titles.map { findText(it).boundsInRoot }
+        val top = cards.first().top
+        return cards.count { kotlin.math.abs(it.top - top) <= 1f }
+    }
 
     private fun SemanticsNode.hasText(label: String): Boolean =
         config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true

@@ -21,10 +21,10 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 
-enum class StatsPeriod(val label: String, val spanDays: Int) {
-    DAY("今日", 1),
-    WEEK("近 7 天", 7),
-    MONTH("近 30 天", 30),
+enum class StatsPeriod(val spanDays: Int) {
+    DAY(1),
+    WEEK(7),
+    MONTH(30),
 }
 
 @Immutable

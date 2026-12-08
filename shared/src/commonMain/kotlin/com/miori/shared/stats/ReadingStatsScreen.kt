@@ -37,8 +37,32 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCoverImage
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
+import com.miori.core.ui.layout.WindowBreakpoints
+import com.miori.core.ui.layout.rememberBreakpointReached
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.comic.local.LocalComicPageSource
 import com.miori.shared.profile.formatReadingDuration
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.stats_active_days
+import com.miori.shared.resources.stats_active_days_count
+import com.miori.shared.resources.stats_day_distribution
+import com.miori.shared.resources.stats_favorite_genres
+import com.miori.shared.resources.stats_genre_work_count
+import com.miori.shared.resources.stats_no_duration
+import com.miori.shared.resources.stats_peak
+import com.miori.shared.resources.stats_period_books
+import com.miori.shared.resources.stats_period_duration
+import com.miori.shared.resources.stats_period_empty
+import com.miori.shared.resources.stats_period_empty_summary
+import com.miori.shared.resources.stats_period_month
+import com.miori.shared.resources.stats_period_overview
+import com.miori.shared.resources.stats_period_today
+import com.miori.shared.resources.stats_period_week
+import com.miori.shared.resources.stats_read_chapters
+import com.miori.shared.resources.stats_total_duration
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -62,48 +86,48 @@ fun ReadingStatsScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = if (maxWidth >= 820.dp) 2 else 1
+        val listColumns = if (rememberBreakpointReached(maxWidth, WindowBreakpoints.ReadingStatsColumns)) 2 else 1
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(listColumns),
             modifier = Modifier
-                .widthIn(max = 960.dp)
+                .widthIn(max = AppContentWidth.list)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.tight,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "period-tabs") {
                 val periods = StatsPeriod.entries
                 AdaptiveTabRow(
-                    tabs = periods.map { it.label },
+                    tabs = periods.map { it.localizedLabel },
                     selectedTabIndex = periods.indexOf(state.selectedPeriod).coerceAtLeast(0),
                     onTabSelected = { idx -> onAction(ReadingStatsAction.SelectPeriod(periods[idx])) },
-                    contentPadding = 0.dp,
+                    contentPadding = AppSpacing.none,
                 )
             }
 
             item(span = { GridItemSpan(maxLineSpan) }, key = "period-summary") {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.l)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.inset)) {
                         Text(
-                            text = "${state.selectedPeriod.label}阅读概览",
+                            text = stringResource(Res.string.stats_period_overview, state.selectedPeriod.localizedLabel),
                             style = MiuixTheme.textStyles.headline2,
                             fontWeight = FontWeight.SemiBold,
                         )
                         ReadingMetrics(
                             metrics = listOf(
-                                "${state.selectedPeriod.label}时长" to formatReadingDuration(state.periodStats.totalSeconds),
-                                "活跃天数" to "${state.periodStats.activeDays} 天",
-                                "累计总时长" to formatReadingDuration(state.overview.totalReadingSecondsAllTime),
-                                "已读章节" to "${state.overview.totalReadChapters}/${state.overview.totalChapters}",
+                                stringResource(Res.string.stats_period_duration, state.selectedPeriod.localizedLabel) to formatReadingDuration(state.periodStats.totalSeconds),
+                                stringResource(Res.string.stats_active_days) to stringResource(Res.string.stats_active_days_count, state.periodStats.activeDays),
+                                stringResource(Res.string.stats_total_duration) to formatReadingDuration(state.overview.totalReadingSecondsAllTime),
+                                stringResource(Res.string.stats_read_chapters) to "${state.overview.totalReadChapters}/${state.overview.totalChapters}",
                             ),
                         )
                     }
@@ -118,10 +142,10 @@ fun ReadingStatsScreen(
 
             if (state.overview.topTags.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "top-tags") {
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.l)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                             Text(
-                                text = "藏书题材偏好",
+                                text = stringResource(Res.string.stats_favorite_genres),
                                 style = MiuixTheme.textStyles.headline2,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -130,7 +154,7 @@ fun ReadingStatsScreen(
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                 ) {
                                     Text(
                                         text = tag,
@@ -143,19 +167,19 @@ fun ReadingStatsScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(7.dp)
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(RoundedCornerShape(AppRadius.chart))
                                             .background(MiuixTheme.colorScheme.surfaceVariant),
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxHeight()
                                                 .fillMaxWidth((count.toFloat() / maxTagCount.toFloat()).coerceIn(0.06f, 1f))
-                                                .clip(RoundedCornerShape(4.dp))
+                                                .clip(RoundedCornerShape(AppRadius.chart))
                                                 .background(MiuixTheme.colorScheme.primary),
                                         )
                                     }
                                     Text(
-                                        text = "$count 部",
+                                        text = stringResource(Res.string.stats_genre_work_count, count),
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -168,15 +192,15 @@ fun ReadingStatsScreen(
 
             item(span = { GridItemSpan(maxLineSpan) }, key = "breakdown-title") {
                 SmallTitle(
-                    text = "${state.selectedPeriod.label}阅读书目明细 (${state.periodStats.mediaBreakdown.size})",
+                    text = stringResource(Res.string.stats_period_books, state.selectedPeriod.localizedLabel, state.periodStats.mediaBreakdown.size),
                 )
             }
 
             if (state.periodStats.mediaBreakdown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty-breakdown") {
                     AppEmptyState(
-                        title = "${state.selectedPeriod.label}暂无阅读记录",
-                        description = "在漫画或小说阅读器内停留并翻页后，将自动统计每日与单本阅读时长。",
+                        title = stringResource(Res.string.stats_period_empty, state.selectedPeriod.localizedLabel),
+                        description = stringResource(Res.string.stats_period_empty_summary),
                         icon = AppIcons.ReadingRecord,
                     )
                 }
@@ -203,20 +227,20 @@ private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
     val labelInterval = if (bars.size > 10) 5 else 1
     val barHeight = 112.dp
 
-    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.l)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "每日阅读分布",
+                    text = stringResource(Res.string.stats_day_distribution),
                     style = MiuixTheme.textStyles.headline2,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "峰值 ${formatReadingDuration(peakSeconds)}",
+                    text = stringResource(Res.string.stats_peak, formatReadingDuration(peakSeconds)),
                     style = MiuixTheme.textStyles.footnote1,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -225,12 +249,12 @@ private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
             Box {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (bars.size > 14) 3.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (bars.size > 14) AppSpacing.subtle else AppSpacing.s),
                 ) {
                     bars.forEachIndexed { index, bar ->
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                         ) {
                             Box(
                                 modifier = Modifier.fillMaxWidth().height(barHeight),
@@ -246,7 +270,7 @@ private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(height)
-                                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 2.dp, bottomEnd = 2.dp))
+                                        .clip(RoundedCornerShape(topStart = AppRadius.chart, topEnd = AppRadius.chart, bottomStart = AppRadius.indicator, bottomEnd = AppRadius.indicator))
                                         .background(
                                             if (hasReading) MiuixTheme.colorScheme.primary
                                             else MiuixTheme.colorScheme.outline,
@@ -278,7 +302,7 @@ private fun DailyReadingChartCard(bars: List<DailyChartBar>) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "该周期暂无阅读时长",
+                            text = stringResource(Res.string.stats_no_duration),
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -307,24 +331,24 @@ private fun MediaBreakdownCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(12.dp),
+        insideMargin = PaddingValues(AppSpacing.m),
         pressFeedbackType = PressFeedbackType.Sink,
         onClick = onClick,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             MediaCoverImage(
                 coverModel = coverModel,
                 contentDescription = stat.title,
                 modifier = Modifier.width(48.dp),
-                cornerRadius = 8.dp,
+                cornerRadius = AppRadius.thumbnail,
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -339,7 +363,7 @@ private fun MediaBreakdownCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(AppSpacing.s))
                     Text(
                         text = formatReadingDuration(stat.durationSeconds),
                         style = MiuixTheme.textStyles.footnote1,
@@ -351,14 +375,14 @@ private fun MediaBreakdownCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
+                        .clip(RoundedCornerShape(AppRadius.progress))
                         .background(MiuixTheme.colorScheme.surfaceVariant),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(progress)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(RoundedCornerShape(AppRadius.progress))
                             .background(MiuixTheme.colorScheme.primary),
                     )
                 }
@@ -366,3 +390,12 @@ private fun MediaBreakdownCard(
         }
     }
 }
+
+private val StatsPeriod.localizedLabel: String
+    @Composable get() = stringResource(
+        when (this) {
+            StatsPeriod.DAY -> Res.string.stats_period_today
+            StatsPeriod.WEEK -> Res.string.stats_period_week
+            StatsPeriod.MONTH -> Res.string.stats_period_month
+        },
+    )

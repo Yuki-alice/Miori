@@ -30,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.LocalRootRecord
@@ -41,13 +40,36 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.AppModalDialog
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.shared.library.LibraryAction
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.library_cancel
+import com.miori.shared.resources.library_import_confirm
+import com.miori.shared.resources.library_import_manual
+import com.miori.shared.resources.library_path_example
+import com.miori.shared.resources.library_path_summary
+import com.miori.shared.resources.storage_auto_delete
+import com.miori.shared.resources.storage_auto_delete_summary
+import com.miori.shared.resources.storage_cache_count
+import com.miori.shared.resources.storage_cache_size
+import com.miori.shared.resources.storage_clear
+import com.miori.shared.resources.storage_comic_directory
+import com.miori.shared.resources.storage_empty
+import com.miori.shared.resources.storage_empty_summary
+import com.miori.shared.resources.storage_limit
+import com.miori.shared.resources.storage_manual_path
+import com.miori.shared.resources.storage_novel_file
+import com.miori.shared.resources.storage_remove
+import com.miori.shared.resources.storage_root_count
+import com.miori.shared.resources.storage_unlimited
 import com.miori.shared.updates.formatBytes
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberDirectoryPickerLauncher
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.path
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -92,27 +114,27 @@ fun StorageScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
+        val listColumns = ResponsiveGridMatrix.rememberListColumns(maxWidth)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(listColumns),
             modifier = Modifier
-                .widthIn(max = 960.dp)
+                .widthIn(max = AppContentWidth.list)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.tight,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "cache-card") {
-                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.l)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.tight)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -120,33 +142,33 @@ fun StorageScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "离线缓存占用 ${formatBytes(cacheSummary.totalSizeBytes)}",
+                                    text = stringResource(Res.string.storage_cache_size, formatBytes(cacheSummary.totalSizeBytes)),
                                     style = MiuixTheme.textStyles.headline2,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Text(
-                                    text = "共缓存 ${cacheSummary.completedChapters} 话",
+                                    text = stringResource(Res.string.storage_cache_count, cacheSummary.completedChapters),
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
                             TextButton(
-                                text = "清空缓存",
+                                text = stringResource(Res.string.storage_clear),
                                 enabled = cacheSummary.completedChapters > 0 || cacheSummary.totalSizeBytes > 0L,
                                 onClick = onClearCache,
                             )
                         }
 
                         Text(
-                            text = "离线缓存容量上限",
+                            text = stringResource(Res.string.storage_limit),
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                         ) {
-                            listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to "不限制").forEach { (mb, label) ->
+                            listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB", 5120 to "5 GB", 0 to stringResource(Res.string.storage_unlimited)).forEach { (mb, label) ->
                                 AppFilterChip(
                                     label = label,
                                     selected = appSettings.cacheLimitMb == mb,
@@ -163,8 +185,8 @@ fun StorageScreen(
                     SwitchPreference(
                         checked = appSettings.autoDeleteReadCache,
                         onCheckedChange = onToggleAutoDeleteReadCache,
-                        title = "读完后自动清理缓存",
-                        summary = "章节标记为已读后自动删除已下载文件",
+                        title = stringResource(Res.string.storage_auto_delete),
+                        summary = stringResource(Res.string.storage_auto_delete_summary),
                     )
                 }
             }
@@ -175,12 +197,12 @@ fun StorageScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallTitle(text = "本地目录与书籍导入 (${roots.size})")
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(text = "漫画目录", onClick = { directoryLauncher.launch() })
-                        TextButton(text = "小说文件", onClick = { novelFileLauncher.launch() })
+                    SmallTitle(text = stringResource(Res.string.storage_root_count, roots.size))
+                    Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact)) {
+                        TextButton(text = stringResource(Res.string.storage_comic_directory), onClick = { directoryLauncher.launch() })
+                        TextButton(text = stringResource(Res.string.storage_novel_file), onClick = { novelFileLauncher.launch() })
                         TextButton(
-                            text = "手动路径",
+                            text = stringResource(Res.string.storage_manual_path),
                             onClick = {
                                 pathDraft = ""
                                 showPathModal = true
@@ -193,14 +215,14 @@ fun StorageScreen(
             if (roots.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "roots-empty") {
                     AppEmptyState(
-                        title = "暂未添加本地目录",
-                        description = "通过上方按钮添加本地漫画文件夹或导入 EPUB/TXT 小说。",
+                        title = stringResource(Res.string.storage_empty),
+                        description = stringResource(Res.string.storage_empty_summary),
                         icon = AppIcons.Storage,
                     )
                 }
             } else {
                 items(items = roots, key = { it.id }) { root ->
-                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(14.dp)) {
+                    Card(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(AppSpacing.inset)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -208,7 +230,7 @@ fun StorageScreen(
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
                             ) {
                                 Text(
                                     text = root.displayName,
@@ -226,7 +248,7 @@ fun StorageScreen(
                                 )
                             }
                             TextButton(
-                                text = "移除",
+                                text = stringResource(Res.string.storage_remove),
                                 onClick = { onLibraryAction(LibraryAction.DeleteRoot(root.id)) },
                             )
                         }
@@ -238,21 +260,21 @@ fun StorageScreen(
 
     AppModalDialog(
         show = showPathModal,
-        title = "手动输入路径",
-        summary = "输入本地漫画目录或 .epub / .txt 文件路径",
+        title = stringResource(Res.string.library_import_manual),
+        summary = stringResource(Res.string.library_path_summary),
         onDismissRequest = { showPathModal = false },
         onDismissFinished = { pathDraft = "" },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             TextField(
                 value = pathDraft,
                 onValueChange = { pathDraft = it },
-                label = "例如 E:\\Comics 或 /sdcard/Books/demo.epub",
+                label = stringResource(Res.string.library_path_example),
                 modifier = Modifier.fillMaxWidth(),
             )
             AppDialogActionRow(
-                cancelText = "取消",
-                confirmText = "导入",
+                cancelText = stringResource(Res.string.library_cancel),
+                confirmText = stringResource(Res.string.library_import_confirm),
                 onCancel = { showPathModal = false },
                 onConfirm = {
                     val path = pathDraft.trim()

@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.HistoryRecord
 import com.miori.core.model.MediaType
 import com.miori.core.ui.components.AppEmptyState
@@ -26,7 +25,20 @@ import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.MediaCoverImage
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.comic.local.toCoilCoverModel
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.history_clear
+import com.miori.shared.resources.history_continue
+import com.miori.shared.resources.history_empty
+import com.miori.shared.resources.history_empty_summary
+import com.miori.shared.resources.history_last_page
+import com.miori.shared.resources.history_recent_count
+import com.miori.shared.resources.history_remove
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -49,23 +61,23 @@ fun HistoryScreen(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        val listColumns = ResponsiveGridMatrix.calculateListColumns(maxWidth.value)
+        val listColumns = ResponsiveGridMatrix.rememberListColumns(maxWidth)
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(listColumns),
             modifier = Modifier
-                .widthIn(max = 1080.dp)
+                .widthIn(max = AppContentWidth.activityList)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 10.dp,
-                bottom = contentPadding.calculateBottomPadding() + 24.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.tight,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xxl,
             ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
         ) {
             if (history.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "history-header") {
@@ -75,11 +87,11 @@ fun HistoryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "最近阅读 (${history.size})",
+                            text = stringResource(Res.string.history_recent_count, history.size),
                             style = MiuixTheme.textStyles.title4,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        TextButton(text = "清空记录", onClick = onClearAll)
+                        TextButton(text = stringResource(Res.string.history_clear), onClick = onClearAll)
                     }
                 }
             }
@@ -87,8 +99,8 @@ fun HistoryScreen(
             if (history.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "history-empty") {
                     AppEmptyState(
-                        title = "暂无阅读历史",
-                        description = "打开任意漫画或小说并翻页后，阅读进度与历史记录会自动保存在本地。",
+                        title = stringResource(Res.string.history_empty),
+                        description = stringResource(Res.string.history_empty_summary),
                         icon = AppIcons.Recent,
                     )
                 }
@@ -96,24 +108,24 @@ fun HistoryScreen(
                 items(items = history, key = { it.mediaId }) { record ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        insideMargin = PaddingValues(12.dp),
+                        insideMargin = PaddingValues(AppSpacing.m),
                         pressFeedbackType = PressFeedbackType.Sink,
                         onClick = { onOpenDetail(record.mediaId) },
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
                         ) {
                             MediaCoverImage(
                                 coverModel = record.toCoilCoverModel(),
                                 contentDescription = record.mediaTitle,
-                                modifier = Modifier.width(54.dp),
-                                cornerRadius = 8.dp,
+                                modifier = Modifier.width(AppSize.thumbnailWidth),
+                                cornerRadius = AppRadius.thumbnail,
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.xs),
                             ) {
                                 Text(
                                     text = record.mediaTitle,
@@ -128,7 +140,7 @@ fun HistoryScreen(
                                             .coerceIn(0, 100)
                                         "${record.chapterTitle} · $progress%"
                                     } else {
-                                        "${record.chapterTitle} · 第 ${record.lastPage + 1}/${record.totalPages.coerceAtLeast(1)} 页"
+                                        stringResource(Res.string.history_last_page, record.chapterTitle, record.lastPage + 1, record.totalPages.coerceAtLeast(1))
                                     },
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
@@ -136,14 +148,14 @@ fun HistoryScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                 TextButton(
-                                    text = "续读",
+                                    text = stringResource(Res.string.history_continue),
                                     onClick = { onResumeChapter(record.mediaId, record.chapterId, record.mediaType) },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
                                 TextButton(
-                                    text = "移除",
+                                    text = stringResource(Res.string.history_remove),
                                     onClick = { onRemoveItem(record.mediaId) },
                                 )
                             }

@@ -7,6 +7,8 @@ import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import com.miori.shared.download.ChapterDownloadManager
 import com.miori.shared.download.NetworkConnectivityChecker
+import com.miori.shared.resources.Res
+import com.miori.shared.resources.updates_check_failed
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -14,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import org.jetbrains.compose.resources.getString
 
 @Immutable
 data class LibraryUpdateProgress(
@@ -103,7 +106,7 @@ class CheckLibraryUpdatesUseCase(
                                 autoQueued += synced.newChapters.size
                             }
                         }.onFailure { err ->
-                            failures += media.title to (err.message ?: "更新检查失败")
+                            failures += media.title to (err.message ?: getString(Res.string.updates_check_failed))
                         }
                         onProgress(
                             LibraryUpdateProgress(
