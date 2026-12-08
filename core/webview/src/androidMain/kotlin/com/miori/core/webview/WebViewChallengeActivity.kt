@@ -32,9 +32,9 @@ class WebViewChallengeActivity : Activity() {
         request = session.request
 
         title = when (val req = session.request) {
-            is WebViewTaskRequest.SolveChallenge -> req.title
-            is WebViewTaskRequest.LoginCookies -> req.title
-            is WebViewTaskRequest.OAuth2Pkce -> req.title
+            is WebViewTaskRequest.SolveChallenge -> req.title ?: getString(R.string.webview_security_title)
+            is WebViewTaskRequest.LoginCookies -> req.title ?: getString(R.string.webview_login_title)
+            is WebViewTaskRequest.OAuth2Pkce -> req.title ?: getString(R.string.webview_oauth_title)
         }
 
         val cookieManager = CookieManager.getInstance()
@@ -71,7 +71,7 @@ class WebViewChallengeActivity : Activity() {
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, MENU_DONE, 0, "完成").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, MENU_DONE, 0, R.string.webview_done).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return true
     }
 

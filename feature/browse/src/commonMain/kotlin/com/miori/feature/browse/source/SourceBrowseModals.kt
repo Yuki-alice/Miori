@@ -23,6 +23,14 @@ import com.miori.core.ui.components.AppBottomSheet
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.core.ui.components.SourceIconBadge
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_source_current
+import com.miori.feature.browse.resources.browse_source_language_version
+import com.miori.feature.browse.resources.browse_source_switch_title
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -37,7 +45,7 @@ internal fun SourceSwitcherSheet(
 ) {
     AppBottomSheet(
         show = show,
-        title = "切换浏览图源",
+        title = stringResource(Res.string.browse_source_switch_title),
         onDismissRequest = onDismiss,
     ) {
         Column(
@@ -45,7 +53,7 @@ internal fun SourceSwitcherSheet(
                 .fillMaxWidth()
                 .heightIn(max = 420.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
         ) {
             sources.forEach { plugin ->
                 val m = plugin.manifest
@@ -53,7 +61,7 @@ internal fun SourceSwitcherSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(AppRadius.action))
                         .background(
                             if (selected) {
                                 MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
@@ -62,13 +70,13 @@ internal fun SourceSwitcherSheet(
                             },
                         )
                         .clickable { onSelect(m.id) }
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = AppSpacing.m, vertical = AppSpacing.tight),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     SourceIconBadge(
                         info = SourceBadgeInfo(m.id, m.name, m.iconUrl, m.baseUrls),
-                        size = 24.dp,
+                        size = AppSize.toolbarIcon,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -77,7 +85,7 @@ internal fun SourceSwitcherSheet(
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                         )
                         Text(
-                            text = "${m.lang} · v${m.version}",
+                            text = stringResource(Res.string.browse_source_language_version, m.lang, m.version),
                             style = MiuixTheme.textStyles.footnote1,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
@@ -85,9 +93,9 @@ internal fun SourceSwitcherSheet(
                     if (selected) {
                         Icon(
                             imageVector = AppIcons.Ok,
-                            contentDescription = "当前图源",
+                            contentDescription = stringResource(Res.string.browse_source_current),
                             tint = MiuixTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(AppSize.smallIcon),
                         )
                     }
                 }

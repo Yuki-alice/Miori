@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.miori.core.model.PluginException
 import com.miori.core.model.SourceFailure
 import com.miori.core.model.toSourceFailure
-import com.miori.core.ui.components.message
+import com.miori.core.ui.components.resolveMessage
 import com.miori.core.model.AuthState
 import com.miori.core.model.FeedDef
 import com.miori.core.model.FilterDef
@@ -28,23 +28,10 @@ import kotlinx.serialization.json.JsonElement
 
 @Immutable
 sealed interface DiscoveryChannel {
-    val title: String
-
-    data object Popular : DiscoveryChannel {
-        override val title: String = "热门"
-    }
-
-    data object Latest : DiscoveryChannel {
-        override val title: String = "最新"
-    }
-
-    data class Feed(val feed: FeedDef) : DiscoveryChannel {
-        override val title: String = feed.title
-    }
-
-    data object Search : DiscoveryChannel {
-        override val title: String = "搜索"
-    }
+    data object Popular : DiscoveryChannel
+    data object Latest : DiscoveryChannel
+    data class Feed(val feed: FeedDef) : DiscoveryChannel
+    data object Search : DiscoveryChannel
 }
 
 @Immutable
@@ -179,8 +166,9 @@ class SourceBrowseViewModel(
                 loadPage(reset = true)
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                val message = failureMessage(err)
                 _state.update {
-                    it.copy(isLoading = false, error = failureMessage(err), failure = err.toSourceFailure())
+                    it.copy(isLoading = false, error = message, failure = err.toSourceFailure())
                 }
             }
         }
@@ -275,8 +263,8 @@ class SourceBrowseViewModel(
         if (_state.value.manifest == null) initializeSource() else loadPage(reset = true)
     }
 
-    private fun failureMessage(error: Throwable): String =
-        error.toSourceFailure().message((error as? PluginException)?.retryAfterMs)
+    private suspend fun failureMessage(error: Throwable): String =
+        error.toSourceFailure().resolveMessage((error as? PluginException)?.retryAfterMs)
 
     private fun loadPage(reset: Boolean) {
         val snapshot = _state.value
@@ -333,11 +321,13 @@ class SourceBrowseViewModel(
                 }
             }.onFailure { err ->
                 if (err is CancellationException) throw err
+                val message = failureMessage(err)
+                if (gen != requestGeneration) return@launch
                 _state.update { current ->
                     if (reset) {
-                        current.copy(isLoading = false, error = failureMessage(err), failure = err.toSourceFailure())
+                        current.copy(isLoading = false, error = message, failure = err.toSourceFailure())
                     } else {
-                        current.copy(isLoadingMore = false, nextPageError = failureMessage(err), nextPageFailure = err.toSourceFailure())
+                        current.copy(isLoadingMore = false, nextPageError = message, nextPageFailure = err.toSourceFailure())
                     }
                 }
             }

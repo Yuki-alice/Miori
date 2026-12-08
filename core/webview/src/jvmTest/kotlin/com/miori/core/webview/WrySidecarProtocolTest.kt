@@ -1,8 +1,10 @@
 package com.miori.core.webview
 
+import com.miori.core.model.ContractJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class WrySidecarProtocolTest {
@@ -17,6 +19,15 @@ class WrySidecarProtocolTest {
         val encoded = WrySidecarWebViewBroker.encodeSidecarRequestJson(req)
         assertTrue(encoded.contains(""""type":"oauth2_pkce""""))
         assertTrue(encoded.contains(""""callbackUrlPrefix":"pixiv://account/login""""))
+        val decoded = assertIs<WebViewTaskRequest.OAuth2Pkce>(ContractJson.decodeFromString<WebViewTaskRequest>(encoded))
+        assertEquals("OAuth2 登录授权", decoded.title)
+
+        val customTitle = req.copy(title = "Sign in")
+        val encodedCustomTitle = WrySidecarWebViewBroker.encodeSidecarRequestJson(customTitle)
+        val decodedCustomTitle = assertIs<WebViewTaskRequest.OAuth2Pkce>(
+            ContractJson.decodeFromString<WebViewTaskRequest>(encodedCustomTitle),
+        )
+        assertEquals(customTitle.title, decodedCustomTitle.title)
 
         val sampleOutput = """
             debug log line ignored

@@ -5,17 +5,35 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.MediaItem
 import com.miori.core.ui.components.AdaptiveTopAppBar
 import com.miori.core.ui.components.AppEmptyState
 import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
+import com.miori.core.ui.layout.LocalWindowSizeTier
+import com.miori.core.ui.layout.paneHorizontalPadding
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_explore_channel_management
+import com.miori.feature.browse.resources.browse_explore_manage_subscriptions
+import com.miori.feature.browse.resources.browse_explore_missing_sources
+import com.miori.feature.browse.resources.browse_explore_missing_sources_summary
+import com.miori.feature.browse.resources.browse_explore_missing_subscriptions
+import com.miori.feature.browse.resources.browse_explore_missing_subscriptions_summary
+import com.miori.feature.browse.resources.browse_explore_title
+import com.miori.feature.browse.resources.browse_open_plugin_repositories
+import com.miori.feature.browse.resources.browse_plugin_repositories
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -42,12 +60,13 @@ fun ExploreScreen(
 ) {
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topBarState)
+    val panePadding = LocalWindowSizeTier.current.paneHorizontalPadding
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             topBar = {
                 AdaptiveTopAppBar(
-                    title = "探索",
+                    title = stringResource(Res.string.browse_explore_title),
                     useCompactBar = useCompactBar,
                     backdrop = backdrop,
                     blurStyle = blurStyle,
@@ -56,17 +75,17 @@ fun ExploreScreen(
                         IconButton(onClick = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) }) {
                             Icon(
                                 imageVector = AppIcons.Channels,
-                                contentDescription = "频道管理",
+                                contentDescription = stringResource(Res.string.browse_explore_channel_management),
                             )
                         }
                         IconButton(onClick = onOpenPluginRepos) {
                             Icon(
                                 imageVector = AppIcons.Store,
-                                contentDescription = "插件仓库",
+                                contentDescription = stringResource(Res.string.browse_plugin_repositories),
                             )
                         }
                     },
-                    bottomContent = { ExploreSearchBar(onClick = onOpenGlobalSearch) },
+                    bottomContent = { ExploreSearchBar(onClick = onOpenGlobalSearch, horizontalPadding = panePadding) },
                 )
             },
         ) { innerPadding ->
@@ -88,32 +107,35 @@ fun ExploreScreen(
                 ) {
                     LazyColumn(
                         modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth(Alignment.CenterHorizontally)
+                            .widthIn(max = AppContentWidth.wide)
                             .fillMaxSize()
                             .appVerticalScroll(scrollBehavior),
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
-                            top = combinedTop + if (state.shelves.isEmpty()) 16.dp else 8.dp,
-                            bottom = combinedBottom + 24.dp,
+                            top = combinedTop + if (state.shelves.isEmpty()) AppSpacing.l else AppSpacing.s,
+                            bottom = combinedBottom + AppSpacing.xxl,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(AppSpacing.xl),
                     ) {
                         when {
                             state.visiblePlugins.isEmpty() -> item {
                                 AppEmptyState(
-                                    title = "暂未安装可用图源",
-                                    description = "前往插件仓库安装并启用图源后，即可在此订阅和浏览频道内容。",
+                                    title = stringResource(Res.string.browse_explore_missing_sources),
+                                    description = stringResource(Res.string.browse_explore_missing_sources_summary),
                                     icon = AppIcons.Store,
-                                    actionLabel = "打开插件仓库",
+                                    actionLabel = stringResource(Res.string.browse_open_plugin_repositories),
                                     onAction = onOpenPluginRepos,
                                 )
                             }
 
                             state.shelves.isEmpty() -> item {
                                 AppEmptyState(
-                                    title = "暂无订阅频道",
-                                    description = "点击右上角频道管理按钮，选择要在探索页显示的图源频道。",
+                                    title = stringResource(Res.string.browse_explore_missing_subscriptions),
+                                    description = stringResource(Res.string.browse_explore_missing_subscriptions_summary),
                                     icon = AppIcons.Channels,
-                                    actionLabel = "管理订阅频道",
+                                    actionLabel = stringResource(Res.string.browse_explore_manage_subscriptions),
                                     onAction = { onAction(ExploreAction.SetSubscriptionSheetVisible(true)) },
                                 )
                             }
@@ -125,7 +147,8 @@ fun ExploreScreen(
                                 val sub = shelf.subscription
                                 ExploreShelfSection(
                                     shelf = shelf,
-                                    cardWidthDp = if (useCompactBar) 128 else 116,
+                                    cardWidthDp = if (useCompactBar) 136 else 116,
+                                    horizontalPadding = panePadding,
                                     onOpenShelf = {
                                         onOpenSource(sub.sourceId, sub.channelKey)
                                     },

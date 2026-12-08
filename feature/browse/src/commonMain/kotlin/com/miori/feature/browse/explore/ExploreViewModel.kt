@@ -13,7 +13,10 @@ import com.miori.core.model.PageRequest
 import com.miori.core.model.PluginCapability
 import com.miori.core.model.SourceFailure
 import com.miori.core.model.toSourceFailure
-import com.miori.core.ui.components.message
+import com.miori.core.ui.components.resolveMessage
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_channel_latest
+import com.miori.feature.browse.resources.browse_channel_popular
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.async
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
 @Immutable
 data class ExploreChannelOption(
@@ -234,10 +238,10 @@ class ExploreViewModel(
             val caps = plugin.manifest.capabilities
             val baseOptions = buildList {
                 if (PluginCapability.POPULAR in caps || caps.isEmpty()) {
-                    add(ExploreChannelOption(pluginId, "popular", "热门"))
+                    add(ExploreChannelOption(pluginId, "popular", getString(Res.string.browse_channel_popular)))
                 }
                 if (PluginCapability.LATEST in caps) {
-                    add(ExploreChannelOption(pluginId, "latest", "最新"))
+                    add(ExploreChannelOption(pluginId, "latest", getString(Res.string.browse_channel_latest)))
                 }
             }
             val feedOptions = runCatching {
@@ -299,6 +303,8 @@ class ExploreViewModel(
                             }
                         }
                     }
+                    val failure = result.exceptionOrNull()?.toSourceFailure()
+                    val error = failure?.resolveMessage()
                     shelfCache.update { current ->
                         current + (
                             key to result.fold(
@@ -310,12 +316,11 @@ class ExploreViewModel(
                                         failure = null,
                                     )
                                 },
-                                onFailure = { err ->
-                                    val failure = err.toSourceFailure()
+                                onFailure = {
                                     ShelfCacheEntry(
                                         items = current[key]?.items.orEmpty(),
                                         isLoading = false,
-                                        error = failure.message(),
+                                        error = error,
                                         failure = failure,
                                     )
                                 },
@@ -331,14 +336,14 @@ class ExploreViewModel(
         private const val SHELF_PREVIEW_LIMIT = 12
         private const val MAX_AUTO_DEFAULT_SOURCES = 3
 
-        fun defaultOptionFor(plugin: InstalledPluginRecord): ExploreChannelOption? {
+        private suspend fun defaultOptionFor(plugin: InstalledPluginRecord): ExploreChannelOption? {
             val id = plugin.manifest.id
             val caps = plugin.manifest.capabilities
             return when {
                 PluginCapability.POPULAR in caps || caps.isEmpty() ->
-                    ExploreChannelOption(id, "popular", "热门")
+                    ExploreChannelOption(id, "popular", getString(Res.string.browse_channel_popular))
                 PluginCapability.LATEST in caps ->
-                    ExploreChannelOption(id, "latest", "最新")
+                    ExploreChannelOption(id, "latest", getString(Res.string.browse_channel_latest))
                 else -> null
             }
         }

@@ -16,6 +16,9 @@ kotlin {
             }
         }
         minSdk = libs.versions.androidMinSdk.get().toInt()
+        androidResources {
+            enable = true
+        }
     }
 
     jvm()

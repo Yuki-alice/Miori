@@ -19,7 +19,7 @@ sealed interface WebViewTaskRequest {
         override val url: String,
         override val userAgent: String? = null,
         val targetCookieNames: List<String> = listOf("cf_clearance"),
-        val title: String = "安全验证",
+        val title: String? = null,
     ) : WebViewTaskRequest
 
     @Serializable
@@ -29,7 +29,7 @@ sealed interface WebViewTaskRequest {
         val targetDomain: String,
         val requiredCookies: List<String>,
         override val userAgent: String? = null,
-        val title: String = "网页登录",
+        val title: String? = null,
     ) : WebViewTaskRequest
 
     @Serializable
@@ -38,7 +38,7 @@ sealed interface WebViewTaskRequest {
         override val url: String,
         val callbackUrlPrefix: String,
         override val userAgent: String? = null,
-        val title: String = "OAuth2 登录授权",
+        val title: String? = null,
     ) : WebViewTaskRequest
 }
 

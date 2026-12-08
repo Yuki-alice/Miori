@@ -3,7 +3,6 @@ package com.miori.feature.browse.preview
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.AppThemeMode
 import com.miori.core.database.repository.ExploreChannelSubscription
 import com.miori.core.database.repository.InstalledPluginRecord
@@ -15,6 +14,7 @@ import com.miori.core.model.PluginCapability
 import com.miori.core.model.PluginManifest
 import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.core.ui.theme.AppRootTheme
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.browse.explore.ExploreScreen
 import com.miori.feature.browse.explore.ExploreShelfState
 import com.miori.feature.browse.explore.ExploreUiState
@@ -69,7 +69,7 @@ private fun ExplorePreview(useCompactBar: Boolean, state: ExploreUiState = previ
     AppRootTheme(themeMode = AppThemeMode.LIGHT) {
         ExploreScreen(
             state = state,
-            contentPadding = PaddingValues(0.dp),
+            contentPadding = PaddingValues(AppSpacing.none),
             useCompactBar = useCompactBar,
             backdrop = rememberBarBackdrop(),
             onAction = {},

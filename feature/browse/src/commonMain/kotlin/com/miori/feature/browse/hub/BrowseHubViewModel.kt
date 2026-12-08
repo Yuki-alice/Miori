@@ -13,6 +13,18 @@ import com.miori.core.model.MediaItem
 import com.miori.core.model.PageRequest
 import com.miori.core.model.PluginCapability
 import com.miori.core.model.RepoPluginEntry
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_hub_partial_update
+import com.miori.feature.browse.resources.browse_hub_plugin_download_failed
+import com.miori.feature.browse.resources.browse_hub_plugin_install_failed
+import com.miori.feature.browse.resources.browse_hub_plugin_installed
+import com.miori.feature.browse.resources.browse_hub_repository_removed
+import com.miori.feature.browse.resources.browse_hub_search_failed
+import com.miori.feature.browse.resources.browse_hub_search_no_sources
+import com.miori.feature.browse.resources.browse_hub_sync_failed
+import com.miori.feature.browse.resources.browse_hub_synced_repository
+import com.miori.feature.browse.resources.browse_hub_uninstalled_plugin
+import com.miori.feature.browse.resources.browse_hub_updated_plugins
 import com.miori.plugin.engine.ExecutePluginWithRecoveryUseCase
 import com.miori.plugin.engine.OfflineDemoPluginScript
 import com.miori.plugin.engine.PluginManager
@@ -27,11 +39,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 
-enum class BrowseHubTab(val title: String) {
-    SOURCES("已装图源"),
-    GLOBAL_SEARCH("全局搜索"),
-    REPOS("仓库安装"),
+enum class BrowseHubTab {
+    SOURCES,
+    GLOBAL_SEARCH,
+    REPOS,
 }
 
 @Immutable
@@ -152,7 +165,8 @@ class BrowseHubViewModel(
             is BrowseHubAction.UninstallPlugin -> {
                 viewModelScope.launch {
                     pluginManager.uninstallPlugin(action.pluginId)
-                    control.update { it.copy(message = "已卸载图源：${action.pluginId}") }
+                    val message = getString(Res.string.browse_hub_uninstalled_plugin, action.pluginId)
+                    control.update { it.copy(message = message) }
                 }
             }
             BrowseHubAction.InstallDemoPlugin -> {
@@ -170,7 +184,8 @@ class BrowseHubViewModel(
             is BrowseHubAction.DeleteRepo -> {
                 viewModelScope.launch {
                     pluginRepository.deleteRepo(action.repoId)
-                    control.update { it.copy(message = "已移除订阅仓库") }
+                    val message = getString(Res.string.browse_hub_repository_removed)
+                    control.update { it.copy(message = message) }
                 }
             }
             is BrowseHubAction.UpdateGlobalQuery -> {
@@ -239,16 +254,12 @@ class BrowseHubViewModel(
                 }.isSuccess
                 if (ok) successCount++ else failCount++
             }
-            control.update {
-                it.copy(
-                    isBusy = false,
-                    message = if (failCount == 0) {
-                        "已批量更新 $successCount 个插件"
-                    } else {
-                        "已更新 $successCount 个插件，$failCount 个更新失败"
-                    },
-                )
+            val message = if (failCount == 0) {
+                getString(Res.string.browse_hub_updated_plugins, successCount)
+            } else {
+                getString(Res.string.browse_hub_partial_update, successCount, failCount)
             }
+            control.update { it.copy(isBusy = false, message = message) }
         }
     }
 
@@ -258,17 +269,17 @@ class BrowseHubViewModel(
             runCatching {
                 pluginManager.installFromScript(scriptCode, scriptName = fileName)
             }.onSuccess { installed ->
+                val message = getString(Res.string.browse_hub_plugin_installed, installed.manifest.name, installed.manifest.version)
                 control.update {
                     it.copy(
                         isBusy = false,
                         showPasteScriptDialog = false,
-                        message = "已安装图源：${installed.manifest.name} v${installed.manifest.version}",
+                        message = message,
                     )
                 }
             }.onFailure { err ->
-                control.update {
-                    it.copy(isBusy = false, message = "安装失败：${err.message ?: err}")
-                }
+                val message = getString(Res.string.browse_hub_plugin_install_failed, err.message ?: err)
+                control.update { it.copy(isBusy = false, message = message) }
             }
         }
     }
@@ -280,17 +291,17 @@ class BrowseHubViewModel(
             runCatching {
                 pluginManager.installFromUrl(scriptUrl, repoUrl)
             }.onSuccess { installed ->
+                val message = getString(Res.string.browse_hub_plugin_installed, installed.manifest.name, installed.manifest.version)
                 control.update {
                     it.copy(
                         isBusy = false,
                         showInstallUrlDialog = false,
-                        message = "已安装图源：${installed.manifest.name} v${installed.manifest.version}",
+                        message = message,
                     )
                 }
             }.onFailure { err ->
-                control.update {
-                    it.copy(isBusy = false, message = "下载安装失败：${err.message ?: err}")
-                }
+                val message = getString(Res.string.browse_hub_plugin_download_failed, err.message ?: err)
+                control.update { it.copy(isBusy = false, message = message) }
             }
         }
     }
@@ -302,18 +313,18 @@ class BrowseHubViewModel(
             runCatching {
                 pluginManager.subscribeAndFetchRepo(repoUrl)
             }.onSuccess { (repo, index) ->
+                val message = getString(Res.string.browse_hub_synced_repository, repo.name, index.plugins.size)
                 control.update { current ->
                     current.copy(
                         isBusy = false,
                         showAddRepoDialog = if (closeDialog) false else current.showAddRepoDialog,
                         repoEntries = current.repoEntries + (repo.url to index.plugins),
-                        message = "已同步仓库「${repo.name}」，包含 ${index.plugins.size} 个插件",
+                        message = message,
                     )
                 }
             }.onFailure { err ->
-                control.update {
-                    it.copy(isBusy = false, message = "仓库同步失败：${err.message ?: err}")
-                }
+                val message = getString(Res.string.browse_hub_sync_failed, err.message ?: err)
+                control.update { it.copy(isBusy = false, message = message) }
             }
         }
     }
@@ -329,7 +340,8 @@ class BrowseHubViewModel(
                 PluginCapability.SEARCH in it.manifest.capabilities || it.manifest.capabilities.isEmpty()
             }
             if (allEnabled.isEmpty()) {
-                control.update { it.copy(message = "请先安装并启用至少一个可见图源插件") }
+                val message = getString(Res.string.browse_hub_search_no_sources)
+                control.update { it.copy(message = message) }
                 return@launch
             }
             control.update {
@@ -369,7 +381,7 @@ class BrowseHubViewModel(
                                 SourceSearchGroup(
                                     plugin = plugin,
                                     isLoading = false,
-                                    error = err.message ?: "搜索失败",
+                                    error = err.message ?: getString(Res.string.browse_hub_search_failed),
                                 )
                             },
                         )

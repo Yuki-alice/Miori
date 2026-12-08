@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webview_security_title">安全验证</string>
+    <string name="webview_login_title">网页登录</string>
+    <string name="webview_oauth_title">OAuth2 登录授权</string>
+    <string name="webview_done">完成</string>
+</resources>

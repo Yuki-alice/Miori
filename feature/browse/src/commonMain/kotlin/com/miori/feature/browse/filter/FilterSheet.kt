@@ -29,7 +29,20 @@ import androidx.compose.ui.unit.dp
 import com.miori.core.model.FilterDef
 import com.miori.core.ui.components.AppBottomSheet
 import com.miori.core.ui.components.AppDialogActionRow
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_filter_apply
+import com.miori.feature.browse.resources.browse_filter_collapse
+import com.miori.feature.browse.resources.browse_filter_count
+import com.miori.feature.browse.resources.browse_filter_exclude
+import com.miori.feature.browse.resources.browse_filter_expand
+import com.miori.feature.browse.resources.browse_filter_ignore
+import com.miori.feature.browse.resources.browse_filter_include
+import com.miori.feature.browse.resources.browse_filter_none
+import com.miori.feature.browse.resources.browse_filter_reset
 import kotlinx.serialization.json.JsonElement
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -58,23 +71,23 @@ fun FilterSheetOverlay(
 
     AppBottomSheet(
         show = show,
-        title = "筛选条件 (${FilterStateReducer.activeFilterCount(defs, draftValues)})",
+        title = stringResource(Res.string.browse_filter_count, FilterStateReducer.activeFilterCount(defs, draftValues)),
         onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 460.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
             ) {
                 if (defs.isEmpty()) {
                     Text(
-                        text = "该图源暂未声明筛选器。",
+                        text = stringResource(Res.string.browse_filter_none),
                         style = MiuixTheme.textStyles.body2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -91,8 +104,8 @@ fun FilterSheetOverlay(
             HorizontalDivider()
 
             AppDialogActionRow(
-                cancelText = "重置",
-                confirmText = "应用筛选",
+                cancelText = stringResource(Res.string.browse_filter_reset),
+                confirmText = stringResource(Res.string.browse_filter_apply),
                 onCancel = onReset,
                 onConfirm = onApply,
             )
@@ -114,7 +127,7 @@ private fun FilterDefList(
                 SmallTitle(text = def.label)
             }
             is FilterDef.Separator -> {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                HorizontalDivider(modifier = Modifier.padding(vertical = AppSpacing.xs))
             }
             is FilterDef.Text -> {
                 val text = FilterStateReducer.readText(values, def)
@@ -130,11 +143,11 @@ private fun FilterDefList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(AppRadius.chip))
                         .clickable { onUpdateValues(FilterStateReducer.updateCheckBox(values, def.id, !checked)) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = AppSpacing.compact),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                 ) {
                     Checkbox(
                         state = if (checked) ToggleableState.On else ToggleableState.Off,
@@ -151,22 +164,22 @@ private fun FilterDefList(
                     else -> ToggleableState.Off
                 }
                 val suffix = when (tri) {
-                    1 -> "包含"
-                    2 -> "排除"
-                    else -> "忽略"
+                    1 -> stringResource(Res.string.browse_filter_include)
+                    2 -> stringResource(Res.string.browse_filter_exclude)
+                    else -> stringResource(Res.string.browse_filter_ignore)
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(AppRadius.chip))
                         .clickable { onUpdateValues(FilterStateReducer.cycleTriState(values, def.id)) }
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = AppSpacing.compact),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                     ) {
                         Checkbox(
                             state = toggleable,
@@ -192,17 +205,17 @@ private fun FilterDefList(
                     style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                     def.options.forEach { opt ->
                         val isSelected = selected == opt.value
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppRadius.chip))
                                 .clickable { onUpdateValues(FilterStateReducer.updateSelect(values, def.id, opt.value)) }
-                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                                .padding(horizontal = AppSpacing.compact, vertical = AppSpacing.compact),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                         ) {
                             RadioButton(
                                 selected = isSelected,
@@ -221,14 +234,14 @@ private fun FilterDefList(
                     fontWeight = FontWeight.Medium,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     def.options.forEach { opt ->
                         val active = opt.value in chosen
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppRadius.chip))
                                 .background(
                                     if (active) MiuixTheme.colorScheme.primary
                                     else MiuixTheme.colorScheme.surfaceVariant,
@@ -236,7 +249,7 @@ private fun FilterDefList(
                                 .clickable {
                                     onUpdateValues(FilterStateReducer.toggleMultiSelect(values, def.id, opt.value))
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.compact),
                         ) {
                             Text(
                                 text = opt.label,
@@ -255,15 +268,15 @@ private fun FilterDefList(
                     fontWeight = FontWeight.Medium,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     def.options.forEach { opt ->
                         val active = sort?.value == opt.value
                         val arrow = if (active) (if (sort.ascending) " ↑" else " ↓") else ""
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(AppRadius.chip))
                                 .background(
                                     if (active) MiuixTheme.colorScheme.primary
                                     else MiuixTheme.colorScheme.surfaceVariant,
@@ -271,7 +284,7 @@ private fun FilterDefList(
                                 .clickable {
                                     onUpdateValues(FilterStateReducer.updateSort(values, def.id, opt.value))
                                 }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.compact),
                         ) {
                             Text(
                                 text = opt.label + arrow,
@@ -287,16 +300,16 @@ private fun FilterDefList(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(AppRadius.action))
                         .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(AppSpacing.tight),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { expandedGroups[def.id] = !expanded }
-                            .padding(vertical = 2.dp),
+                            .padding(vertical = AppSpacing.xxs),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -306,13 +319,13 @@ private fun FilterDefList(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = if (expanded) "收起 ▲" else "展开 ▼",
+                            text = if (expanded) stringResource(Res.string.browse_filter_collapse) else stringResource(Res.string.browse_filter_expand),
                             style = MiuixTheme.textStyles.footnote2,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         )
                     }
                     if (expanded) {
-                        Spacer(modifier = Modifier.height(2.dp))
+                        Spacer(modifier = Modifier.height(AppSpacing.xxs))
                         FilterDefList(
                             defs = def.children,
                             values = values,

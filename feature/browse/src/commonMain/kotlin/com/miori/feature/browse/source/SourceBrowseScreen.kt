@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -58,13 +57,49 @@ import com.miori.core.ui.components.MediaGridCard
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.rememberBarBackdrop
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
-import com.miori.core.ui.layout.ResponsiveGridMatrix
+import com.miori.core.ui.layout.CoverGridDefaults
+import com.miori.core.ui.layout.LocalCoverGridDensity
+import com.miori.core.ui.layout.LocalWindowSizeTier
+import com.miori.core.ui.layout.paneHorizontalPadding
+import com.miori.core.ui.theme.AppContentWidth
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.webview.WebViewBroker
 import com.miori.feature.browse.filter.FilterSheetOverlay
 import com.miori.feature.browse.plugin.PluginAuthDialog
 import com.miori.feature.browse.plugin.PluginSettingsDialog
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_back
+import com.miori.feature.browse.resources.browse_channel_latest
+import com.miori.feature.browse.resources.browse_channel_popular
+import com.miori.feature.browse.resources.browse_filter_title
+import com.miori.feature.browse.resources.browse_retry
+import com.miori.feature.browse.resources.browse_search
+import com.miori.feature.browse.resources.browse_source_account
+import com.miori.feature.browse.resources.browse_source_clear_filters
+import com.miori.feature.browse.resources.browse_source_empty_summary
+import com.miori.feature.browse.resources.browse_source_empty_title
+import com.miori.feature.browse.resources.browse_source_error_title
+import com.miori.feature.browse.resources.browse_source_filter_empty_summary
+import com.miori.feature.browse.resources.browse_source_load_next_page
+import com.miori.feature.browse.resources.browse_source_logged_in
+import com.miori.feature.browse.resources.browse_source_more
+import com.miori.feature.browse.resources.browse_source_next_page_failed
+import com.miori.feature.browse.resources.browse_source_refresh
+import com.miori.feature.browse.resources.browse_source_refresh_failed
+import com.miori.feature.browse.resources.browse_source_reload
+import com.miori.feature.browse.resources.browse_source_search
+import com.miori.feature.browse.resources.browse_source_search_hint
+import com.miori.feature.browse.resources.browse_source_settings
+import com.miori.feature.browse.resources.browse_source_sign_in
+import com.miori.feature.browse.resources.browse_source_sign_in_again
+import com.miori.feature.browse.resources.browse_source_subscribe
+import com.miori.feature.browse.resources.browse_source_switch
+import com.miori.feature.browse.resources.browse_source_unsubscribe
+import com.miori.feature.browse.resources.browse_verify
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.flow.first
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.Icon
@@ -163,6 +198,9 @@ internal fun SourceBrowseContent(
     val dispatch by rememberUpdatedState(onAction)
     val paginationKey = "pagination:${state.page}:${state.items.size}"
     val autoLoadNextPage = state.canAutoLoadNextPage
+    val loadNextPageLabel = stringResource(Res.string.browse_source_load_next_page, state.page + 1)
+    val nextPageErrorTitle = stringResource(Res.string.browse_source_next_page_failed)
+    val nextPageRetryLabel = recoveryLabel(state.nextPageFailure)
     LaunchedEffect(gridState, paginationKey, autoLoadNextPage) {
         if (autoLoadNextPage) {
             snapshotFlow {
@@ -177,11 +215,12 @@ internal fun SourceBrowseContent(
     val backdrop = rememberBarBackdrop(enabled = blurStyle != TopBarBlurStyle.OFF)
     val sourceTitle = state.manifest?.name ?: state.sourceId
     val canSwitchSource = availableSources.count { it.enabled } > 1
-    val currentSubscription = remember(state.sourceId, state.selectedChannel) {
+    val selectedChannelTitle = state.selectedChannel.localizedTitle()
+    val currentSubscription = remember(state.sourceId, state.selectedChannel, selectedChannelTitle) {
         when (val ch = state.selectedChannel) {
-            DiscoveryChannel.Popular -> ExploreChannelSubscription(state.sourceId, "popular", "热门")
-            DiscoveryChannel.Latest -> ExploreChannelSubscription(state.sourceId, "latest", "最新")
-            is DiscoveryChannel.Feed -> ExploreChannelSubscription(state.sourceId, "feed:${ch.feed.id}", ch.feed.title)
+            DiscoveryChannel.Popular -> ExploreChannelSubscription(state.sourceId, "popular", selectedChannelTitle)
+            DiscoveryChannel.Latest -> ExploreChannelSubscription(state.sourceId, "latest", selectedChannelTitle)
+            is DiscoveryChannel.Feed -> ExploreChannelSubscription(state.sourceId, "feed:${ch.feed.id}", selectedChannelTitle)
             DiscoveryChannel.Search -> null
         }
     }
@@ -197,7 +236,7 @@ internal fun SourceBrowseContent(
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
                         IconButton(onClick = onBack) {
-                            Icon(imageVector = AppIcons.Back, contentDescription = "返回")
+                            Icon(imageVector = AppIcons.Back, contentDescription = stringResource(Res.string.browse_back))
                         }
                     },
                     actions = {
@@ -205,14 +244,14 @@ internal fun SourceBrowseContent(
                             IconButton(onClick = { showSourceSwitcher = true }) {
                                 Icon(
                                     imageVector = AppIcons.Channels,
-                                    contentDescription = "切换图源",
+                                    contentDescription = stringResource(Res.string.browse_source_switch),
                                 )
                             }
                         }
                         IconButton(onClick = { searchExpanded = !searchExpanded }) {
                             Icon(
                                 imageVector = if (searchExpanded) AppIcons.Close else AppIcons.Search,
-                                contentDescription = "源内搜索",
+                                contentDescription = stringResource(Res.string.browse_source_search),
                             )
                         }
                         if (activeFilterDefs.isNotEmpty()) {
@@ -220,17 +259,17 @@ internal fun SourceBrowseContent(
                                 IconButton(onClick = { onAction(SourceBrowseAction.OpenFilterSheet) }) {
                                     Icon(
                                         imageVector = AppIcons.Filter,
-                                        contentDescription = "筛选条件",
+                                        contentDescription = stringResource(Res.string.browse_filter_title),
                                     )
                                 }
                                 if (state.activeFilterCount > 0) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
-                                            .padding(top = 4.dp, end = 4.dp)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .padding(top = AppSpacing.xs, end = AppSpacing.xs)
+                                            .clip(RoundedCornerShape(AppRadius.badge))
                                             .background(MiuixTheme.colorScheme.primary)
-                                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                                            .padding(horizontal = AppSpacing.xs, vertical = AppSpacing.hairline),
                                     ) {
                                         Text(
                                             text = state.activeFilterCount.toString(),
@@ -246,7 +285,7 @@ internal fun SourceBrowseContent(
                             IconButton(onClick = { showMoreMenu = true }) {
                                 Icon(
                                     imageVector = AppIcons.More,
-                                    contentDescription = "更多图源选项",
+                                    contentDescription = stringResource(Res.string.browse_source_more),
                                 )
                             }
                             OverlayListPopup(
@@ -262,18 +301,19 @@ internal fun SourceBrowseContent(
                                 val options = buildList<Pair<String, () -> Unit>> {
                                     if (supportsAuth) {
                                         val authTitle = if (state.authState?.loggedIn == true) {
-                                            "账号管理 (${state.authState.displayName ?: "已登录"})"
+                                            val account = state.authState.displayName ?: stringResource(Res.string.browse_source_logged_in)
+                                            stringResource(Res.string.browse_source_account, account)
                                         } else {
-                                            "登录源账号"
+                                            stringResource(Res.string.browse_source_sign_in)
                                         }
                                         add(authTitle to { onAction(SourceBrowseAction.SetAuthDialog(true)) })
                                     }
-                                    add("图源设置" to { onAction(SourceBrowseAction.SetSettingsDialog(true)) })
+                                    add(stringResource(Res.string.browse_source_settings) to { onAction(SourceBrowseAction.SetSettingsDialog(true)) })
                                     if (canSubscribeCurrent) {
                                         val subLabel = if (isCurrentChannelSubscribed) {
-                                            "取消「${state.selectedChannel.title}」订阅"
+                                            stringResource(Res.string.browse_source_unsubscribe, selectedChannelTitle)
                                         } else {
-                                            "订阅「${state.selectedChannel.title}」到探索"
+                                            stringResource(Res.string.browse_source_subscribe, selectedChannelTitle)
                                         }
                                         add(
                                             subLabel to {
@@ -283,7 +323,7 @@ internal fun SourceBrowseContent(
                                             },
                                         )
                                     }
-                                    add("刷新当前列表" to { onAction(SourceBrowseAction.Refresh) })
+                                    add(stringResource(Res.string.browse_source_refresh) to { onAction(SourceBrowseAction.Refresh) })
                                 }
                                 ListPopupColumn {
                                     options.forEachIndexed { index, (label, onSelect) ->
@@ -307,18 +347,18 @@ internal fun SourceBrowseContent(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    .padding(horizontal = AppSpacing.l, vertical = AppSpacing.compact),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 TextField(
                                     value = state.searchQuery,
                                     onValueChange = { onAction(SourceBrowseAction.SearchQueryChanged(it)) },
-                                    label = "在当前图源搜索...",
+                                    label = stringResource(Res.string.browse_source_search_hint),
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
-                                    text = "搜索",
+                                    text = stringResource(Res.string.browse_search),
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                     onClick = { onAction(SourceBrowseAction.SubmitSearch) },
                                 )
@@ -332,64 +372,64 @@ internal fun SourceBrowseContent(
         ) { innerPadding ->
             val combinedTop = innerPadding.calculateTopPadding()
             val combinedBottom = innerPadding.calculateBottomPadding()
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .background(MiuixTheme.colorScheme.surface),
             ) {
-                val columns = ResponsiveGridMatrix.calculateColumns(
-                    availableWidthDp = maxWidth.value,
-                    compactCards = false,
-                    horizontalPaddingDp = 32f,
-                    spacingDp = 12f,
-                )
+                val tier = LocalWindowSizeTier.current
+                val gridDensity = LocalCoverGridDensity.current
+                val panePadding = tier.paneHorizontalPadding
                 PullToRefresh(
                     isRefreshing = state.isLoading && state.items.isNotEmpty(),
                     onRefresh = { onAction(SourceBrowseAction.Refresh) },
                     contentPadding = PaddingValues(top = combinedTop, bottom = combinedBottom),
                 ) {
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(columns),
+                        columns = CoverGridDefaults.cells(tier, density = gridDensity),
                         state = gridState,
                         modifier = Modifier
+                            .fillMaxWidth()
+                            .wrapContentWidth(Alignment.CenterHorizontally)
+                            .widthIn(max = AppContentWidth.wide)
                             .fillMaxSize()
                             .appVerticalScroll(scrollBehavior),
                         overscrollEffect = null,
                         contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = combinedTop + 8.dp,
-                            bottom = combinedBottom + 24.dp,
+                            start = panePadding,
+                            end = panePadding,
+                            top = combinedTop + AppSpacing.s,
+                            bottom = combinedBottom + AppSpacing.xxl,
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(CoverGridDefaults.horizontalGap(gridDensity)),
+                        verticalArrangement = Arrangement.spacedBy(CoverGridDefaults.verticalGap(gridDensity)),
                     ) {
                         if (state.channels.size > 1) {
                             item(span = { GridItemSpan(maxLineSpan) }, key = "channels") {
                                 val selectedIdx = state.channels.indexOf(state.selectedChannel).coerceAtLeast(0)
                                 AdaptiveTabRow(
-                                    tabs = state.channels.map { it.title },
+                                    tabs = state.channels.map { it.localizedTitle() },
                                     selectedTabIndex = selectedIdx,
                                     onTabSelected = { idx ->
                                         onAction(SourceBrowseAction.SelectChannel(state.channels[idx]))
                                     },
-                                    contentPadding = 0.dp,
+                                    contentPadding = AppSpacing.none,
                                 )
                             }
                         }
 
                         when {
                             state.isLoading && state.items.isEmpty() -> {
-                                items(columns * 3) {
-                                    CoverCardSkeleton()
+                                items(12) {
+                                    CoverCardSkeleton(coverAspectRatio = CoverGridDefaults.aspectRatio(gridDensity))
                                 }
                             }
 
                             state.error != null && state.items.isEmpty() -> {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "error") {
                                     AppErrorState(
-                                        title = "请求图源失败",
+                                        title = stringResource(Res.string.browse_source_error_title),
                                         message = state.error,
                                         retryLabel = recoveryLabel(state.failure),
                                         onRetry = { onAction(recoveryAction(state.failure, SourceBrowseAction.Refresh)) },
@@ -400,17 +440,17 @@ internal fun SourceBrowseContent(
                             state.items.isEmpty() -> {
                                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                                     AppEmptyState(
-                                        title = "暂无匹配内容",
+                                        title = stringResource(Res.string.browse_source_empty_title),
                                         description = if (state.searchQuery.isNotBlank() || state.activeFilterCount > 0) {
-                                            "可以尝试清空搜索词或重置筛选条件。"
+                                            stringResource(Res.string.browse_source_filter_empty_summary)
                                         } else {
-                                            "当前频道暂无内容返回。"
+                                            stringResource(Res.string.browse_source_empty_summary)
                                         },
                                         icon = AppIcons.Search,
                                         actionLabel = if (state.searchQuery.isNotBlank() || state.activeFilterCount > 0) {
-                                            "清空筛选"
+                                            stringResource(Res.string.browse_source_clear_filters)
                                         } else {
-                                            "重新加载"
+                                            stringResource(Res.string.browse_source_reload)
                                         },
                                         onAction = {
                                             if (state.searchQuery.isNotBlank() || state.activeFilterCount > 0) {
@@ -428,6 +468,7 @@ internal fun SourceBrowseContent(
                                     MediaGridCard(
                                         title = media.title,
                                         coverModel = media.cover,
+                                        coverAspectRatio = CoverGridDefaults.aspectRatio(gridDensity),
                                         onClick = { onOpenDetail(media) },
                                     )
                                 }
@@ -435,7 +476,7 @@ internal fun SourceBrowseContent(
                                 state.error?.let { error ->
                                     item(span = { GridItemSpan(maxLineSpan) }, key = "refresh-error") {
                                         AppErrorState(
-                                            title = "刷新列表失败",
+                                            title = stringResource(Res.string.browse_source_refresh_failed),
                                             message = error,
                                             retryLabel = recoveryLabel(state.failure),
                                             onRetry = { onAction(recoveryAction(state.failure, SourceBrowseAction.Refresh)) },
@@ -447,21 +488,21 @@ internal fun SourceBrowseContent(
                                     item(span = { GridItemSpan(maxLineSpan) }, key = paginationKey) {
                                         val nextPageError = state.nextPageError
                                         Box(
-                                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = AppSpacing.s),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             when {
                                                 state.isLoadingMore -> InfiniteProgressIndicator()
                                                 nextPageError != null -> AppErrorState(
-                                                    title = "加载下一页失败",
+                                                    title = nextPageErrorTitle,
                                                     message = nextPageError,
-                                                    retryLabel = recoveryLabel(state.nextPageFailure),
+                                                    retryLabel = nextPageRetryLabel,
                                                     onRetry = {
                                                         onAction(recoveryAction(state.nextPageFailure, SourceBrowseAction.LoadNextPage))
                                                     },
                                                 )
                                                 else -> TextButton(
-                                                    text = "加载下一页 (第 ${state.page + 1} 页)",
+                                                    text = loadNextPageLabel,
                                                     onClick = { onAction(SourceBrowseAction.LoadNextPage) },
                                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                                     modifier = Modifier.widthIn(min = 220.dp),
@@ -504,10 +545,19 @@ internal fun SourceBrowseContent(
     }
 }
 
+@Composable
+private fun DiscoveryChannel.localizedTitle(): String = when (this) {
+    DiscoveryChannel.Popular -> stringResource(Res.string.browse_channel_popular)
+    DiscoveryChannel.Latest -> stringResource(Res.string.browse_channel_latest)
+    is DiscoveryChannel.Feed -> feed.title
+    DiscoveryChannel.Search -> stringResource(Res.string.browse_search)
+}
+
+@Composable
 private fun recoveryLabel(failure: SourceFailure?): String = when (failure) {
-    SourceFailure.SIGN_IN_REQUIRED -> "重新登录"
-    SourceFailure.CHALLENGE_REQUIRED -> "去验证"
-    else -> "重试"
+    SourceFailure.SIGN_IN_REQUIRED -> stringResource(Res.string.browse_source_sign_in_again)
+    SourceFailure.CHALLENGE_REQUIRED -> stringResource(Res.string.browse_verify)
+    else -> stringResource(Res.string.browse_retry)
 }
 
 private fun recoveryAction(failure: SourceFailure?, retry: SourceBrowseAction): SourceBrowseAction =

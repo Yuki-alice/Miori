@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.model.DeepLinkTarget
 import com.miori.core.model.FilterDef
@@ -16,10 +15,12 @@ import com.miori.core.model.MediaType
 import com.miori.core.model.PluginCapability
 import com.miori.core.model.PluginManifest
 import com.miori.core.model.RepoPluginEntry
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.feature.browse.filter.FilterSheetOverlay
 import com.miori.feature.browse.hub.BrowseHubTab
 import com.miori.feature.browse.hub.BrowseHubUiState
 import com.miori.feature.browse.hub.DeepLinkMatch
+import com.miori.feature.browse.hub.localizedTitle
 import kotlinx.serialization.json.JsonPrimitive
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -114,16 +115,16 @@ private fun BrowseGovernanceSummaryPreview() {
     )
     MiuixTheme(controller = ThemeController(ColorSchemeMode.Light)) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(AppSpacing.l),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             TabRow(
-                tabs = BrowseHubTab.entries.map { it.title },
+                tabs = BrowseHubTab.entries.map { it.localizedTitle() },
                 selectedTabIndex = state.selectedTab.ordinal,
                 onTabSelected = {},
             )
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(AppSpacing.inset), verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                     Text(
                         text = "${plugin.manifest.name} · v${plugin.manifest.version} -> 有更新 v1.2.0",
                         style = MiuixTheme.textStyles.title4,

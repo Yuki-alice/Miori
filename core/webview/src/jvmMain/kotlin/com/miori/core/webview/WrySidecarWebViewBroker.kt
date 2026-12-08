@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.File
+import java.util.ResourceBundle
 import java.util.concurrent.TimeUnit
 
 actual class PlatformWebViewContext(
@@ -33,7 +34,7 @@ class WrySidecarWebViewBroker(
                 error = "Desktop WebView helper binary not found. Build native/webview-helper with cargo build.",
             )
 
-        val requestJson = ContractJson.encodeToString(request)
+        val requestJson = encodeSidecarRequestJson(request)
         val process = ProcessBuilder(binary.absolutePath)
             .redirectErrorStream(false)
             .start()
@@ -83,8 +84,21 @@ class WrySidecarWebViewBroker(
     }
 
     companion object {
-        fun encodeSidecarRequestJson(request: WebViewTaskRequest): String =
-            ContractJson.encodeToString(request)
+        fun encodeSidecarRequestJson(request: WebViewTaskRequest): String {
+            val messages = ResourceBundle.getBundle("com.miori.core.webview.messages")
+            val translated = when (request) {
+                is WebViewTaskRequest.SolveChallenge -> request.copy(
+                    title = request.title ?: messages.getString("security_title"),
+                )
+                is WebViewTaskRequest.LoginCookies -> request.copy(
+                    title = request.title ?: messages.getString("login_title"),
+                )
+                is WebViewTaskRequest.OAuth2Pkce -> request.copy(
+                    title = request.title ?: messages.getString("oauth_title"),
+                )
+            }
+            return ContractJson.encodeToString<WebViewTaskRequest>(translated)
+        }
 
         fun parseSidecarResultJson(rawOutput: String): WebViewTaskResult {
             val line = rawOutput.lineSequence()

@@ -27,11 +27,50 @@ import com.miori.core.model.AuthState
 import com.miori.core.model.PluginException
 import com.miori.core.model.toSourceFailure
 import com.miori.core.network.ManagedNetworkClient
-import com.miori.core.ui.components.message
+import com.miori.core.ui.components.resolveMessage
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.webview.WebViewBroker
 import com.miori.core.webview.WebViewTaskRequest
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_auth_cookie_save_failed
+import com.miori.feature.browse.resources.browse_auth_cookie_saved
+import com.miori.feature.browse.resources.browse_auth_cookie_title
+import com.miori.feature.browse.resources.browse_auth_credential_expiry
+import com.miori.feature.browse.resources.browse_auth_current_account
+import com.miori.feature.browse.resources.browse_auth_dialog_title
+import com.miori.feature.browse.resources.browse_auth_log_out
+import com.miori.feature.browse.resources.browse_auth_logged_in
+import com.miori.feature.browse.resources.browse_auth_logged_out
+import com.miori.feature.browse.resources.browse_auth_logging_in
+import com.miori.feature.browse.resources.browse_auth_login_failed
+import com.miori.feature.browse.resources.browse_auth_login_incomplete
+import com.miori.feature.browse.resources.browse_auth_login_success
+import com.miori.feature.browse.resources.browse_auth_logout_failed
+import com.miori.feature.browse.resources.browse_auth_no_login_method
+import com.miori.feature.browse.resources.browse_auth_oauth_failed
+import com.miori.feature.browse.resources.browse_auth_oauth_success
+import com.miori.feature.browse.resources.browse_auth_oauth_summary
+import com.miori.feature.browse.resources.browse_auth_oauth_title
+import com.miori.feature.browse.resources.browse_auth_open_oauth
+import com.miori.feature.browse.resources.browse_auth_open_webview
+import com.miori.feature.browse.resources.browse_auth_password
+import com.miori.feature.browse.resources.browse_auth_password_title
+import com.miori.feature.browse.resources.browse_auth_read_failed
+import com.miori.feature.browse.resources.browse_auth_required_cookie_field
+import com.miori.feature.browse.resources.browse_auth_submit_cookie
+import com.miori.feature.browse.resources.browse_auth_submit_login
+import com.miori.feature.browse.resources.browse_auth_username
+import com.miori.feature.browse.resources.browse_auth_webview_failed
+import com.miori.feature.browse.resources.browse_auth_webview_summary
+import com.miori.feature.browse.resources.browse_auth_webview_synced
+import com.miori.feature.browse.resources.browse_auth_webview_title
+import com.miori.feature.browse.resources.browse_close
+import com.miori.feature.browse.resources.browse_submitting
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.Surface
@@ -76,19 +115,19 @@ fun PluginAuthDialog(
             onAuthChanged(st)
             isLoading = false
         }.onFailure { err ->
-            statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "读取账号配置失败"
+            statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_read_failed)
             isLoading = false
         }
     }
 
     WindowDialog(
         show = true,
-        title = "$pluginName · 账号认证",
+        title = stringResource(Res.string.browse_auth_dialog_title, pluginName),
         onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             statusMessage?.let { msg ->
                 Text(
@@ -99,7 +138,7 @@ fun PluginAuthDialog(
             }
 
             if (isLoading) {
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxWidth().padding(AppSpacing.xxl), contentAlignment = Alignment.Center) {
                     InfiniteProgressIndicator()
                 }
             } else {
@@ -108,35 +147,38 @@ fun PluginAuthDialog(
                         .fillMaxWidth()
                         .heightIn(max = 440.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 ) {
                         val current = authState
                         if (current != null && current.loggedIn) {
                             Surface(
                                 color = MiuixTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(AppRadius.action),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(AppSpacing.inset),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column {
                                         Text(
-                                            text = "已登录：${current.displayName ?: "当前账号"}",
+                                            text = stringResource(
+                                                Res.string.browse_auth_logged_in,
+                                                current.displayName ?: stringResource(Res.string.browse_auth_current_account),
+                                            ),
                                             style = MiuixTheme.textStyles.body1,
                                             fontWeight = FontWeight.Medium,
                                         )
                                         current.expiresAt?.let {
                                             Text(
-                                                text = "凭证有效期时间戳：$it",
+                                                text = stringResource(Res.string.browse_auth_credential_expiry, it),
                                                 style = MiuixTheme.textStyles.footnote2,
                                             )
                                         }
                                     }
                                     TextButton(
-                                        text = "退出登录",
+                                        text = stringResource(Res.string.browse_auth_log_out),
                                         enabled = !isSubmitting,
                                         onClick = {
                                             scope.launch {
@@ -148,9 +190,9 @@ fun PluginAuthDialog(
                                                 }.onSuccess { updated ->
                                                     authState = updated
                                                     onAuthChanged(updated)
-                                                    statusMessage = "已退出登录"
+                                                    statusMessage = getString(Res.string.browse_auth_logged_out)
                                                 }.onFailure { err ->
-                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "退出失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_logout_failed)
                                                 }
                                                 isSubmitting = false
                                             }
@@ -162,7 +204,7 @@ fun PluginAuthDialog(
 
                         if (schemes.isEmpty()) {
                             Text(
-                                text = "该图源未声明账号登录方式。",
+                                text = stringResource(Res.string.browse_auth_no_login_method),
                                 style = MiuixTheme.textStyles.body2,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -171,21 +213,21 @@ fun PluginAuthDialog(
                         schemes.forEach { scheme ->
                             when (scheme) {
                                 is AuthScheme.Credentials -> {
-                                    Text(text = "账号密码登录", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_auth_password_title), style = MiuixTheme.textStyles.title4)
                                     TextField(
                                         value = username,
                                         onValueChange = { username = it },
-                                        label = scheme.usernameLabel ?: "用户名",
+                                        label = scheme.usernameLabel ?: stringResource(Res.string.browse_auth_username),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     TextField(
                                         value = password,
                                         onValueChange = { password = it },
-                                        label = scheme.passwordLabel ?: "密码",
+                                        label = scheme.passwordLabel ?: stringResource(Res.string.browse_auth_password),
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     TextButton(
-                                        text = if (isSubmitting) "登录中..." else "提交登录",
+                                        text = if (isSubmitting) stringResource(Res.string.browse_auth_logging_in) else stringResource(Res.string.browse_auth_submit_login),
                                         enabled = !isSubmitting && username.isNotBlank(),
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         modifier = Modifier.fillMaxWidth(),
@@ -205,12 +247,12 @@ fun PluginAuthDialog(
                                                     onAuthChanged(updated)
                                                     if (updated.loggedIn) onSignedIn()
                                                     statusMessage = if (updated.loggedIn) {
-                                                        "登录成功：${updated.displayName ?: username}"
+                                                        getString(Res.string.browse_auth_login_success, updated.displayName ?: username)
                                                     } else {
-                                                        "未能完成登录，请检查凭据"
+                                                        getString(Res.string.browse_auth_login_incomplete)
                                                     }
                                                 }.onFailure { err ->
-                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_login_failed)
                                                 }
                                                 isSubmitting = false
                                             }
@@ -219,7 +261,7 @@ fun PluginAuthDialog(
                                 }
 
                                 is AuthScheme.CookieInput -> {
-                                    Text(text = "Cookie 导入登录", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_auth_cookie_title), style = MiuixTheme.textStyles.title4)
                                     scheme.helpText?.let {
                                         Text(
                                             text = it,
@@ -231,12 +273,16 @@ fun PluginAuthDialog(
                                         TextField(
                                             value = cookieFields[field.key].orEmpty(),
                                             onValueChange = { cookieFields[field.key] = it },
-                                            label = if (field.required) "${field.label} *" else field.label,
+                                            label = if (field.required) {
+                                                stringResource(Res.string.browse_auth_required_cookie_field, field.label)
+                                            } else {
+                                                field.label
+                                            },
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                     TextButton(
-                                        text = if (isSubmitting) "提交中..." else "保存凭据并登录",
+                                        text = if (isSubmitting) stringResource(Res.string.browse_submitting) else stringResource(Res.string.browse_auth_submit_cookie),
                                         enabled = !isSubmitting && scheme.fields.all {
                                             !it.required || !cookieFields[it.key].isNullOrBlank()
                                         },
@@ -254,9 +300,9 @@ fun PluginAuthDialog(
                                                     authState = updated
                                                     onAuthChanged(updated)
                                                     if (updated.loggedIn) onSignedIn()
-                                                    statusMessage = "凭据已保存"
+                                                    statusMessage = getString(Res.string.browse_auth_cookie_saved)
                                                 }.onFailure { err ->
-                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "保存失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_cookie_save_failed)
                                                 }
                                                 isSubmitting = false
                                             }
@@ -265,14 +311,14 @@ fun PluginAuthDialog(
                                 }
 
                                 is AuthScheme.WebViewCookie -> {
-                                    Text(text = "独立 WebView 登录", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_auth_webview_title), style = MiuixTheme.textStyles.title4)
                                     Text(
-                                        text = "将打开独立浏览器窗口前往 ${scheme.loginUrl}，完成后自动采集目标域 Cookie。",
+                                        text = stringResource(Res.string.browse_auth_webview_summary, scheme.loginUrl),
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                     TextButton(
-                                        text = "打开 WebView 登录",
+                                        text = stringResource(Res.string.browse_auth_open_webview),
                                         enabled = !isSubmitting,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         modifier = Modifier.fillMaxWidth(),
@@ -295,9 +341,9 @@ fun PluginAuthDialog(
                                                     authState = updated
                                                     onAuthChanged(updated)
                                                     if (updated.loggedIn) onSignedIn()
-                                                    statusMessage = "已同步 WebView Cookie"
+                                                    statusMessage = getString(Res.string.browse_auth_webview_synced)
                                                 }.onFailure { err ->
-                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "WebView 登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_webview_failed)
                                                 }
                                                 isSubmitting = false
                                             }
@@ -306,14 +352,14 @@ fun PluginAuthDialog(
                                 }
 
                                 is AuthScheme.OAuth2Pkce -> {
-                                    Text(text = "OAuth2 PKCE 安全登录", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_auth_oauth_title), style = MiuixTheme.textStyles.title4)
                                     Text(
-                                        text = "通过独立 WebView 拦截回调前缀 (${scheme.callbackUrlPrefix}) 完成授权码交换。",
+                                        text = stringResource(Res.string.browse_auth_oauth_summary, scheme.callbackUrlPrefix),
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                     TextButton(
-                                        text = "启动 OAuth2 授权",
+                                        text = stringResource(Res.string.browse_auth_open_oauth),
                                         enabled = !isSubmitting,
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         modifier = Modifier.fillMaxWidth(),
@@ -337,9 +383,9 @@ fun PluginAuthDialog(
                                                     authState = updated
                                                     onAuthChanged(updated)
                                                     if (updated.loggedIn) onSignedIn()
-                                                    statusMessage = "OAuth2 授权成功"
+                                                    statusMessage = getString(Res.string.browse_auth_oauth_success)
                                                 }.onFailure { err ->
-                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.message() ?: "OAuth2 登录失败"
+                                                    statusMessage = (err as? PluginException)?.toSourceFailure()?.resolveMessage() ?: getString(Res.string.browse_auth_oauth_failed)
                                                 }
                                                 isSubmitting = false
                                             }
@@ -352,7 +398,7 @@ fun PluginAuthDialog(
                 }
 
             TextButton(
-                text = "关闭",
+                text = stringResource(Res.string.browse_close),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )

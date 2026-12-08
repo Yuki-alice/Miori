@@ -27,12 +27,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.SettingDef
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSpacing
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_close
+import com.miori.feature.browse.resources.browse_settings_executed
+import com.miori.feature.browse.resources.browse_settings_execution_failed
+import com.miori.feature.browse.resources.browse_settings_format_error
+import com.miori.feature.browse.resources.browse_settings_no_options
+import com.miori.feature.browse.resources.browse_settings_read_failed
+import com.miori.feature.browse.resources.browse_settings_title
 import com.miori.plugin.engine.PluginManager
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.RadioButton
@@ -79,7 +91,7 @@ fun PluginSettingsDialog(
             values.putAll(merged)
             isLoading = false
         }.onFailure { err ->
-            statusMessage = err.message ?: "读取插件设置失败"
+            statusMessage = err.message ?: getString(Res.string.browse_settings_read_failed)
             isLoading = false
         }
     }
@@ -93,12 +105,12 @@ fun PluginSettingsDialog(
 
     WindowDialog(
         show = true,
-        title = "$pluginName · 设置",
+        title = stringResource(Res.string.browse_settings_title, pluginName),
         onDismissRequest = onDismiss,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             statusMessage?.let { msg ->
                 Text(
@@ -109,12 +121,12 @@ fun PluginSettingsDialog(
             }
 
             if (isLoading) {
-                Box(modifier = Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxWidth().padding(AppSpacing.xxl), contentAlignment = Alignment.Center) {
                     InfiniteProgressIndicator()
                 }
             } else if (defs.isEmpty()) {
                 Text(
-                    text = "该图源没有可配置选项。",
+                    text = stringResource(Res.string.browse_settings_no_options),
                     style = MiuixTheme.textStyles.body2,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
@@ -124,7 +136,7 @@ fun PluginSettingsDialog(
                         .fillMaxWidth()
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
                 ) {
                         defs.forEach { def ->
                             when (def) {
@@ -156,7 +168,7 @@ fun PluginSettingsDialog(
                                 }
                                 is SettingDef.Select -> {
                                     val selected = values[def.key]?.jsonPrimitive?.content ?: def.default
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs)) {
                                         Text(
                                             text = def.title,
                                             style = MiuixTheme.textStyles.body1,
@@ -173,14 +185,14 @@ fun PluginSettingsDialog(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(AppRadius.thumbnail))
                                                     .clickable {
                                                         values[def.key] = JsonPrimitive(opt.value)
                                                         persist(values.toMap())
                                                     }
-                                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                                    .padding(vertical = AppSpacing.compact, horizontal = AppSpacing.xs),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                             ) {
                                                 RadioButton(
                                                     selected = selected == opt.value,
@@ -200,7 +212,7 @@ fun PluginSettingsDialog(
                                     }
                                     val regex = remember(def.regex) { def.regex?.let { runCatching { Regex(it) }.getOrNull() } }
                                     val valid = regex == null || regex.matches(draft)
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.compact)) {
                                         Text(text = def.title, style = MiuixTheme.textStyles.body1)
                                         TextField(
                                             value = draft,
@@ -216,7 +228,7 @@ fun PluginSettingsDialog(
                                         )
                                         if (!valid) {
                                             Text(
-                                                text = "格式不符合规则：${def.regex}",
+                                                text = stringResource(Res.string.browse_settings_format_error, def.regex.toString()),
                                                 style = MiuixTheme.textStyles.footnote2,
                                                 color = Color(0xFFD94A4A),
                                             )
@@ -246,9 +258,9 @@ fun PluginSettingsDialog(
                                                     runCatching {
                                                         pluginManager.getSession(pluginId).onSettingAction(def.key)
                                                     }.onSuccess { msg ->
-                                                        statusMessage = msg ?: "操作已执行"
+                                                        statusMessage = msg ?: getString(Res.string.browse_settings_executed)
                                                     }.onFailure { err ->
-                                                        statusMessage = err.message ?: "执行失败"
+                                                        statusMessage = err.message ?: getString(Res.string.browse_settings_execution_failed)
                                                     }
                                                 }
                                             },
@@ -262,7 +274,7 @@ fun PluginSettingsDialog(
                 }
 
             TextButton(
-                text = "关闭",
+                text = stringResource(Res.string.browse_close),
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )

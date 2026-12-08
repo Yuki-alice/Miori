@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,15 +50,75 @@ import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.core.ui.components.SourceIconBadge
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
+import com.miori.core.ui.theme.AppRadius
+import com.miori.core.ui.theme.AppSize
+import com.miori.core.ui.theme.AppSpacing
 import com.miori.core.webview.WebViewBroker
 import com.miori.feature.browse.plugin.PluginAuthDialog
 import com.miori.feature.browse.plugin.PluginSettingsDialog
+import com.miori.feature.browse.resources.Res
+import com.miori.feature.browse.resources.browse_acknowledge
+import com.miori.feature.browse.resources.browse_cancel
+import com.miori.feature.browse.resources.browse_hub_add_repository
+import com.miori.feature.browse.resources.browse_hub_busy
+import com.miori.feature.browse.resources.browse_hub_confirm_download
+import com.miori.feature.browse.resources.browse_hub_confirm_subscription
+import com.miori.feature.browse.resources.browse_hub_deep_link_item_id
+import com.miori.feature.browse.resources.browse_hub_deep_link_results
+import com.miori.feature.browse.resources.browse_hub_delete
+import com.miori.feature.browse.resources.browse_hub_global_search
+import com.miori.feature.browse.resources.browse_hub_global_search_summary
+import com.miori.feature.browse.resources.browse_hub_group_error
+import com.miori.feature.browse.resources.browse_hub_hidden_adult_sources
+import com.miori.feature.browse.resources.browse_hub_import_local_script
+import com.miori.feature.browse.resources.browse_hub_import_script
+import com.miori.feature.browse.resources.browse_hub_install
+import com.miori.feature.browse.resources.browse_hub_install_demo
+import com.miori.feature.browse.resources.browse_hub_install_from_script_url
+import com.miori.feature.browse.resources.browse_hub_install_options_summary
+import com.miori.feature.browse.resources.browse_hub_install_pasted_script
+import com.miori.feature.browse.resources.browse_hub_install_url
+import com.miori.feature.browse.resources.browse_hub_installed
+import com.miori.feature.browse.resources.browse_hub_load_demo
+import com.miori.feature.browse.resources.browse_hub_mature_plugin_metadata
+import com.miori.feature.browse.resources.browse_hub_no_installed_plugins
+import com.miori.feature.browse.resources.browse_hub_no_repositories
+import com.miori.feature.browse.resources.browse_hub_no_repositories_summary
+import com.miori.feature.browse.resources.browse_hub_no_results
+import com.miori.feature.browse.resources.browse_hub_open_deep_link
+import com.miori.feature.browse.resources.browse_hub_open_source
+import com.miori.feature.browse.resources.browse_hub_paste_script
+import com.miori.feature.browse.resources.browse_hub_plugin_metadata
+import com.miori.feature.browse.resources.browse_hub_plugin_settings
+import com.miori.feature.browse.resources.browse_hub_plugin_version
+import com.miori.feature.browse.resources.browse_hub_query_hint
+import com.miori.feature.browse.resources.browse_hub_quick_install
+import com.miori.feature.browse.resources.browse_hub_repository_url_hint
+import com.miori.feature.browse.resources.browse_hub_script_url_hint
+import com.miori.feature.browse.resources.browse_hub_searching
+import com.miori.feature.browse.resources.browse_hub_sign_in
+import com.miori.feature.browse.resources.browse_hub_source_media_type
+import com.miori.feature.browse.resources.browse_hub_subscribe_repository
+import com.miori.feature.browse.resources.browse_hub_sync
+import com.miori.feature.browse.resources.browse_hub_tab_repos
+import com.miori.feature.browse.resources.browse_hub_tab_search
+import com.miori.feature.browse.resources.browse_hub_tab_sources
+import com.miori.feature.browse.resources.browse_hub_uninstall
+import com.miori.feature.browse.resources.browse_hub_update_all
+import com.miori.feature.browse.resources.browse_hub_update_available_version
+import com.miori.feature.browse.resources.browse_hub_update_to
+import com.miori.feature.browse.resources.browse_hub_updates_available
+import com.miori.feature.browse.resources.browse_hub_updates_checked
+import com.miori.feature.browse.resources.browse_hub_verify_install
+import com.miori.feature.browse.resources.browse_hub_view_all_results
+import com.miori.feature.browse.resources.browse_search
 import com.miori.plugin.engine.PluginManager
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readString
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -76,6 +137,15 @@ enum class BrowseHubDisplayMode {
     SEARCH_ONLY,
     PLUGINS_AND_REPOS,
 }
+
+@Composable
+internal fun BrowseHubTab.localizedTitle(): String = stringResource(
+    when (this) {
+        BrowseHubTab.SOURCES -> Res.string.browse_hub_tab_sources
+        BrowseHubTab.GLOBAL_SEARCH -> Res.string.browse_hub_tab_search
+        BrowseHubTab.REPOS -> Res.string.browse_hub_tab_repos
+    },
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -125,21 +195,21 @@ fun BrowseHubScreen(
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
             contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = contentPadding.calculateTopPadding() + 12.dp,
-                bottom = contentPadding.calculateBottomPadding() + 20.dp,
+                start = AppSpacing.l,
+                end = AppSpacing.l,
+                top = contentPadding.calculateTopPadding() + AppSpacing.m,
+                bottom = contentPadding.calculateBottomPadding() + AppSpacing.xl,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             if (visibleTabs.size > 1) {
                 item {
                     val selectedIdx = visibleTabs.indexOf(effectiveTab).coerceAtLeast(0)
                     AdaptiveTabRow(
-                        tabs = visibleTabs.map { it.title },
+                        tabs = visibleTabs.map { it.localizedTitle() },
                         selectedTabIndex = selectedIdx,
                         onTabSelected = { idx -> onAction(BrowseHubAction.SelectTab(visibleTabs[idx])) },
-                        contentPadding = 0.dp,
+                        contentPadding = AppSpacing.none,
                     )
                 }
             }
@@ -148,12 +218,12 @@ fun BrowseHubScreen(
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(AppSpacing.inset),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
                         ) {
                             InfiniteProgressIndicator()
-                            Text(text = "正在处理插件或仓库请求...", style = MiuixTheme.textStyles.body2)
+                            Text(text = stringResource(Res.string.browse_hub_busy), style = MiuixTheme.textStyles.body2)
                         }
                     }
                 }
@@ -163,7 +233,7 @@ fun BrowseHubScreen(
                 item {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -172,7 +242,7 @@ fun BrowseHubScreen(
                                 style = MiuixTheme.textStyles.body2,
                                 modifier = Modifier.weight(1f),
                             )
-                            TextButton(text = "知道了", onClick = { onAction(BrowseHubAction.DismissMessage) })
+                            TextButton(text = stringResource(Res.string.browse_acknowledge), onClick = { onAction(BrowseHubAction.DismissMessage) })
                         }
                     }
                 }
@@ -184,10 +254,10 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "已按全局开关过滤隐藏 ${state.hiddenNsfwCount} 个 18+ 图源，可在「设置」中调整。",
+                                    text = stringResource(Res.string.browse_hub_hidden_adult_sources, state.hiddenNsfwCount),
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
                                 )
                             }
                         }
@@ -197,24 +267,24 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "发现 ${state.outdatedPlugins.size} 个图源插件可更新",
+                                            text = stringResource(Res.string.browse_hub_updates_available, state.outdatedPlugins.size),
                                             style = MiuixTheme.textStyles.body2,
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            text = "已与已订阅仓库最新索引版本比对",
+                                            text = stringResource(Res.string.browse_hub_updates_checked),
                                             style = MiuixTheme.textStyles.footnote2,
                                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                         )
                                     }
                                     TextButton(
-                                        text = "一键全部更新",
+                                        text = stringResource(Res.string.browse_hub_update_all),
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                         onClick = { onAction(BrowseHubAction.UpdateAllOutdatedPlugins) },
                                     )
@@ -227,27 +297,27 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(18.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(AppSpacing.roomy),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                 ) {
-                                    Text(text = "尚未安装图源插件", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_hub_no_installed_plugins), style = MiuixTheme.textStyles.title4)
                                     Text(
-                                        text = "可以通过外部仓库 URL、本地 .js 插件脚本安装，或先装入内置的纯离线演示插件以体验浏览、多态筛选、评论与懒加载阅读流程。",
+                                        text = stringResource(Res.string.browse_hub_install_options_summary),
                                         style = MiuixTheme.textStyles.body2,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                     ) {
                                         TextButton(
-                                            text = "安装离线演示插件",
+                                            text = stringResource(Res.string.browse_hub_install_demo),
                                             onClick = { onAction(BrowseHubAction.InstallDemoPlugin) },
                                             colors = ButtonDefaults.textButtonColorsPrimary(),
                                             modifier = Modifier.weight(1f),
                                         )
                                         TextButton(
-                                            text = "导入 .js 文件",
+                                            text = stringResource(Res.string.browse_hub_import_script),
                                             onClick = { jsPickerLauncher.launch() },
                                             modifier = Modifier.weight(1f),
                                         )
@@ -278,20 +348,20 @@ fun BrowseHubScreen(
 
                 BrowseHubTab.GLOBAL_SEARCH -> {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.s)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 TextField(
                                     value = state.globalQuery,
                                     onValueChange = { onAction(BrowseHubAction.UpdateGlobalQuery(it)) },
-                                    label = "关键词 / 作品号 / 链接 URL",
+                                    label = stringResource(Res.string.browse_hub_query_hint),
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
-                                    text = "搜索",
+                                    text = stringResource(Res.string.browse_search),
                                     onClick = { onAction(BrowseHubAction.SubmitGlobalSearch) },
                                     colors = ButtonDefaults.textButtonColorsPrimary(),
                                 )
@@ -303,11 +373,11 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(AppSpacing.inset),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                 ) {
                                     Text(
-                                        text = "深链直达匹配作品",
+                                        text = stringResource(Res.string.browse_hub_deep_link_results),
                                         style = MiuixTheme.textStyles.title4,
                                         color = MiuixTheme.colorScheme.primary,
                                     )
@@ -315,26 +385,30 @@ fun BrowseHubScreen(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(AppRadius.chip))
                                                 .background(MiuixTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.s),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "${match.plugin.manifest.name} · ${match.target.mediaType.name}",
+                                                    text = stringResource(
+                                                        Res.string.browse_hub_source_media_type,
+                                                        match.plugin.manifest.name,
+                                                        match.target.mediaType.name,
+                                                    ),
                                                     style = MiuixTheme.textStyles.body2,
                                                     fontWeight = FontWeight.SemiBold,
                                                 )
                                                 Text(
-                                                    text = "作品 ID: ${match.target.mediaId}",
+                                                    text = stringResource(Res.string.browse_hub_deep_link_item_id, match.target.mediaId),
                                                     style = MiuixTheme.textStyles.footnote2,
                                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                                 )
                                             }
                                             TextButton(
-                                                text = "直达作品",
+                                                text = stringResource(Res.string.browse_hub_open_deep_link),
                                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                                                 onClick = {
                                                     onOpenRemoteDetail(
@@ -358,12 +432,12 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(AppSpacing.l),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.compact),
                                 ) {
-                                    Text(text = "跨源聚合搜索", style = MiuixTheme.textStyles.title4)
+                                    Text(text = stringResource(Res.string.browse_hub_global_search), style = MiuixTheme.textStyles.title4)
                                     Text(
-                                        text = "输入关键词后将并发检索所有已启用的图源，并按源分组横向展示结果。",
+                                        text = stringResource(Res.string.browse_hub_global_search_summary),
                                         style = MiuixTheme.textStyles.body2,
                                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     )
@@ -374,8 +448,8 @@ fun BrowseHubScreen(
                         items(state.globalResults, key = { it.plugin.manifest.id }) { group ->
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(AppSpacing.inset),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -384,13 +458,13 @@ fun BrowseHubScreen(
                                     ) {
                                         Row(
                                             modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             val pm = group.plugin.manifest
                                             SourceIconBadge(
                                                 info = SourceBadgeInfo(pm.id, pm.name, pm.iconUrl, pm.baseUrls),
-                                                size = 20.dp,
+                                                size = AppSize.actionIcon,
                                             )
                                             Text(
                                                 text = pm.name,
@@ -400,7 +474,7 @@ fun BrowseHubScreen(
                                             )
                                         }
                                         TextButton(
-                                            text = "查看全部",
+                                            text = stringResource(Res.string.browse_hub_view_all_results),
                                             onClick = {
                                                 onOpenSource(group.plugin.manifest.id, state.globalQuery.trim())
                                             },
@@ -410,23 +484,23 @@ fun BrowseHubScreen(
                                     when {
                                         group.isLoading -> {
                                             Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 InfiniteProgressIndicator()
-                                                Text(text = "正在检索...", style = MiuixTheme.textStyles.footnote1)
+                                                Text(text = stringResource(Res.string.browse_hub_searching), style = MiuixTheme.textStyles.footnote1)
                                             }
                                         }
                                         group.error != null -> {
                                             Text(
-                                                text = "检索失败：${group.error}",
+                                                text = stringResource(Res.string.browse_hub_group_error, group.error),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = Color(0xFFD94A4A),
                                             )
                                         }
                                         group.items.isEmpty() -> {
                                             Text(
-                                                text = "无匹配结果",
+                                                text = stringResource(Res.string.browse_hub_no_results),
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                             )
@@ -435,7 +509,7 @@ fun BrowseHubScreen(
                                             val rowState = rememberLazyListState()
                                             LazyRow(
                                                 state = rowState,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                             ) {
                                                 items(group.items, key = { "${group.plugin.manifest.id}:${it.id}" }) { item ->
                                                     MediaCarouselCard(
@@ -459,33 +533,33 @@ fun BrowseHubScreen(
                     item {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(AppSpacing.inset),
+                                verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                             ) {
-                                Text(text = "快速安装插件", style = MiuixTheme.textStyles.title4)
+                                Text(text = stringResource(Res.string.browse_hub_quick_install), style = MiuixTheme.textStyles.title4)
                                 FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
                                 ) {
                                     TextButton(
-                                        text = "添加仓库 URL",
+                                        text = stringResource(Res.string.browse_hub_add_repository),
                                         onClick = { onAction(BrowseHubAction.SetAddRepoDialog(true)) },
                                         colors = ButtonDefaults.textButtonColorsPrimary(),
                                     )
                                     TextButton(
-                                        text = "从脚本 URL 安装",
+                                        text = stringResource(Res.string.browse_hub_install_url),
                                         onClick = { onAction(BrowseHubAction.SetInstallUrlDialog(true)) },
                                     )
                                     TextButton(
-                                        text = "导入本地 .js 文件",
+                                        text = stringResource(Res.string.browse_hub_import_local_script),
                                         onClick = { jsPickerLauncher.launch() },
                                     )
                                     TextButton(
-                                        text = "粘贴 JS 代码",
+                                        text = stringResource(Res.string.browse_hub_paste_script),
                                         onClick = { onAction(BrowseHubAction.SetPasteScriptDialog(true)) },
                                     )
                                     TextButton(
-                                        text = "装入离线演示插件",
+                                        text = stringResource(Res.string.browse_hub_load_demo),
                                         onClick = { onAction(BrowseHubAction.InstallDemoPlugin) },
                                     )
                                 }
@@ -497,8 +571,8 @@ fun BrowseHubScreen(
                         item {
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 BasicComponent(
-                                    title = "暂无订阅的插件仓库",
-                                    summary = "主应用保持零硬编码图源合规性；点击上方“添加仓库 URL”即可拉取第三方仓库清单。",
+                                    title = stringResource(Res.string.browse_hub_no_repositories),
+                                    summary = stringResource(Res.string.browse_hub_no_repositories_summary),
                                 )
                             }
                         }
@@ -508,8 +582,8 @@ fun BrowseHubScreen(
                             val installedMap = state.plugins.associateBy { it.manifest.id }
                             Card(modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.padding(AppSpacing.inset),
+                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -526,13 +600,13 @@ fun BrowseHubScreen(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact)) {
                                             TextButton(
-                                                text = "同步",
+                                                text = stringResource(Res.string.browse_hub_sync),
                                                 onClick = { onAction(BrowseHubAction.SyncRepo(repo.url)) },
                                             )
                                             TextButton(
-                                                text = "删除",
+                                                text = stringResource(Res.string.browse_hub_delete),
                                                 onClick = { onAction(BrowseHubAction.DeleteRepo(repo.id)) },
                                             )
                                         }
@@ -540,23 +614,24 @@ fun BrowseHubScreen(
 
                                     entries.forEach { entry ->
                                         val existing = installedMap[entry.id]
+                                        val canInstall = existing?.manifest?.version != entry.version
                                         val actionLabel = when {
-                                            existing == null -> "安装"
-                                            existing.manifest.version != entry.version -> "更新至 ${entry.version}"
-                                            else -> "已安装"
+                                            existing == null -> stringResource(Res.string.browse_hub_install)
+                                            canInstall -> stringResource(Res.string.browse_hub_update_to, entry.version)
+                                            else -> stringResource(Res.string.browse_hub_installed)
                                         }
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(RoundedCornerShape(AppRadius.chip))
                                                 .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.s),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "${entry.name} · v${entry.version}",
+                                                    text = stringResource(Res.string.browse_hub_plugin_version, entry.name, entry.version),
                                                     style = MiuixTheme.textStyles.body2,
                                                     fontWeight = FontWeight.Medium,
                                                 )
@@ -572,8 +647,8 @@ fun BrowseHubScreen(
                                             }
                                             TextButton(
                                                 text = actionLabel,
-                                                enabled = actionLabel != "已安装",
-                                                colors = if (actionLabel != "已安装") {
+                                                enabled = canInstall,
+                                                colors = if (canInstall) {
                                                     ButtonDefaults.textButtonColorsPrimary()
                                                 } else {
                                                     ButtonDefaults.textButtonColors()
@@ -594,27 +669,27 @@ fun BrowseHubScreen(
 
         InputUrlModal(
             show = state.showAddRepoDialog,
-            title = "订阅外部插件仓库",
-            label = "仓库索引 JSON URL (https://.../repo.json)",
-            confirmText = "同步并订阅",
+            title = stringResource(Res.string.browse_hub_subscribe_repository),
+            label = stringResource(Res.string.browse_hub_repository_url_hint),
+            confirmText = stringResource(Res.string.browse_hub_confirm_subscription),
             onConfirm = { url -> onAction(BrowseHubAction.SubscribeRepo(url)) },
             onDismiss = { onAction(BrowseHubAction.SetAddRepoDialog(false)) },
         )
 
         InputUrlModal(
             show = state.showInstallUrlDialog,
-            title = "从脚本 URL 安装插件",
-            label = "单文件插件脚本 URL (https://.../plugin.js)",
-            confirmText = "下载并安装",
+            title = stringResource(Res.string.browse_hub_install_from_script_url),
+            label = stringResource(Res.string.browse_hub_script_url_hint),
+            confirmText = stringResource(Res.string.browse_hub_confirm_download),
             onConfirm = { url -> onAction(BrowseHubAction.InstallFromUrl(url)) },
             onDismiss = { onAction(BrowseHubAction.SetInstallUrlDialog(false)) },
         )
 
         InputUrlModal(
             show = state.showPasteScriptDialog,
-            title = "粘贴插件 JS 代码安装",
+            title = stringResource(Res.string.browse_hub_install_pasted_script),
             label = "definePlugin({ manifest: ... })",
-            confirmText = "验证并安装",
+            confirmText = stringResource(Res.string.browse_hub_verify_install),
             onConfirm = { code -> onAction(BrowseHubAction.InstallFromScript(code, "pasted.js")) },
             onDismiss = { onAction(BrowseHubAction.SetPasteScriptDialog(false)) },
         )
@@ -658,11 +733,11 @@ private fun InstalledPluginCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = plugin.enabled, onClick = onOpen),
+            .clickable(enabled = plugin.enabled, role = Role.Button, onClick = onOpen),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(AppSpacing.inset),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -671,12 +746,12 @@ private fun InstalledPluginCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SourceIconBadge(
                             info = SourceBadgeInfo(m.id, m.name, m.iconUrl, m.baseUrls),
-                            size = 20.dp,
+                            size = AppSize.actionIcon,
                         )
                         Text(
                             text = m.name,
@@ -688,12 +763,12 @@ private fun InstalledPluginCard(
                         if (outdatedEntry != null) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(AppRadius.badge))
                                     .background(MiuixTheme.colorScheme.primary)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    .padding(horizontal = AppSpacing.compact, vertical = AppSpacing.xxs),
                             ) {
                                 Text(
-                                    text = "有更新 v${outdatedEntry.version}",
+                                    text = stringResource(Res.string.browse_hub_update_available_version, outdatedEntry.version),
                                     style = MiuixTheme.textStyles.footnote2,
                                     color = MiuixTheme.colorScheme.onPrimary,
                                 )
@@ -701,7 +776,12 @@ private fun InstalledPluginCard(
                         }
                     }
                     Text(
-                        text = "${m.id} · v${m.version} · ${m.lang}${if (m.nsfw) " · 18+" else ""}",
+                        text = stringResource(
+                            if (m.nsfw) Res.string.browse_hub_mature_plugin_metadata else Res.string.browse_hub_plugin_metadata,
+                            m.id,
+                            m.version,
+                            m.lang,
+                        ),
                         style = MiuixTheme.textStyles.footnote2,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                     )
@@ -721,28 +801,28 @@ private fun InstalledPluginCard(
             }
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
+                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
             ) {
                 if (plugin.enabled) {
                     TextButton(
-                        text = "进入浏览",
+                        text = stringResource(Res.string.browse_hub_open_source),
                         onClick = onOpen,
                         colors = ButtonDefaults.textButtonColorsPrimary(),
                     )
                     if (outdatedEntry != null && onUpdate != null) {
                         TextButton(
-                            text = "更新至 ${outdatedEntry.version}",
+                            text = stringResource(Res.string.browse_hub_update_to, outdatedEntry.version),
                             onClick = onUpdate,
                             colors = ButtonDefaults.textButtonColorsPrimary(),
                         )
                     }
-                    TextButton(text = "设置", onClick = onOpenSettings)
+                    TextButton(text = stringResource(Res.string.browse_hub_plugin_settings), onClick = onOpenSettings)
                     if (PluginCapability.AUTH in m.capabilities) {
-                        TextButton(text = "账号登录", onClick = onOpenAuth)
+                        TextButton(text = stringResource(Res.string.browse_hub_sign_in), onClick = onOpenAuth)
                     }
                 }
-                TextButton(text = "卸载", onClick = onUninstall)
+                TextButton(text = stringResource(Res.string.browse_hub_uninstall), onClick = onUninstall)
             }
         }
     }
@@ -764,7 +844,7 @@ private fun InputUrlModal(
         onDismissRequest = onDismiss,
         onDismissFinished = { input = "" },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.m)) {
             TextField(
                 value = input,
                 onValueChange = { input = it },
@@ -772,7 +852,7 @@ private fun InputUrlModal(
                 modifier = Modifier.fillMaxWidth(),
             )
             AppDialogActionRow(
-                cancelText = "取消",
+                cancelText = stringResource(Res.string.browse_cancel),
                 confirmText = confirmText,
                 onCancel = onDismiss,
                 onConfirm = { onConfirm(input.trim()) },
