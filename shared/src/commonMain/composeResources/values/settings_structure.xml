@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<resources>
+    <string name="settings_directory_title">设置</string>
+    <string name="settings_directory_appearance">外观</string>
+    <string name="settings_directory_comics">漫画阅读</string>
+    <string name="settings_directory_novels">小说阅读</string>
+    <string name="settings_directory_downloads">下载与存储</string>
+    <string name="settings_directory_privacy">隐私与内容</string>
+    <string name="settings_directory_about">关于</string>
+    <string name="settings_details_color_scheme">配色方案</string>
+    <string name="settings_details_interface">界面</string>
+    <string name="settings_details_privacy_reading">阅读记录</string>
+    <string name="settings_details_privacy_content">内容显示</string>
+    <string name="settings_details_auto_download">自动下载</string>
+    <string name="settings_details_storage">存储</string>
+    <string name="settings_details_storage_manage">管理存储</string>
+</resources>

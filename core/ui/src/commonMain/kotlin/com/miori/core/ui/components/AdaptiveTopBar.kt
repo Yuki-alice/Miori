@@ -41,8 +41,9 @@ fun AdaptiveTopAppBar(
     } else {
         MiuixTheme.colorScheme.surface
     }
-    val obstructionStart = LocalLandscapeNavigationChrome.current?.centerObstructionStart?.invoke()
-        ?: Dp.Unspecified
+    val landscapeChrome = LocalLandscapeNavigationChrome.current
+    val obstructionStart = landscapeChrome?.centerObstructionStart?.invoke() ?: Dp.Unspecified
+    val landscapeTitleAlpha = landscapeChrome?.titleAlpha
     BlurredBar(
         backdrop = backdrop,
         style = blurStyle,
@@ -50,10 +51,17 @@ fun AdaptiveTopAppBar(
     ) {
         Column {
             if (useCompactBar) {
+                // Follow the official glass rail's title/progress coupling without replacing
+                // the compact app bar or changing the placement of its action buttons.
+                val titleAlpha = landscapeTitleAlpha?.invoke()?.coerceIn(0f, 1f) ?: 1f
+                val titleColor = MiuixTheme.colorScheme.onSurface
+                val subtitleColor = MiuixTheme.colorScheme.onSurfaceVariantSummary
                 SmallTopAppBar(
                     title = title,
                     color = barColor,
+                    titleColor = titleColor.copy(alpha = titleColor.alpha * titleAlpha),
                     subtitle = subtitle,
+                    subtitleColor = subtitleColor.copy(alpha = subtitleColor.alpha * titleAlpha),
                     navigationIcon = navigationIcon,
                     actions = actions,
                     scrollBehavior = scrollBehavior,

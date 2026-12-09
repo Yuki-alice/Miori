@@ -1,6 +1,7 @@
 package com.miori.shared.shell
 
 import com.miori.core.model.MediaType
+import com.miori.feature.browse.hub.PluginManagementPage
 import com.miori.shared.settings.SettingsCategory
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -27,6 +28,8 @@ sealed interface ShellRoute {
     @Serializable
     data object PluginRepos : ShellRoute
     @Serializable
+    data class PluginPage(val page: PluginManagementPage) : ShellRoute
+    @Serializable
     data object ReadingStats : ShellRoute
     @Serializable
     data object History : ShellRoute
@@ -40,6 +43,8 @@ sealed interface ShellRoute {
     data object Storage : ShellRoute
     @Serializable
     data object Settings : ShellRoute
+    @Serializable
+    data object AboutLicenses : ShellRoute
     @Serializable
     data class SettingsDetail(val category: SettingsCategory) : ShellRoute
 
@@ -88,6 +93,7 @@ internal fun NavBackStack.navigate(action: AppShellAction.Navigation) {
         )
         is AppShellAction.OpenGlobalSearch -> ShellRoute.GlobalSearch(action.initialQuery)
         AppShellAction.OpenPluginRepos -> ShellRoute.PluginRepos
+        is AppShellAction.OpenPluginPage -> ShellRoute.PluginPage(action.page)
         AppShellAction.OpenReadingStats -> ShellRoute.ReadingStats
         AppShellAction.OpenHistory -> ShellRoute.History
         AppShellAction.OpenUpdates -> ShellRoute.Updates
@@ -95,6 +101,7 @@ internal fun NavBackStack.navigate(action: AppShellAction.Navigation) {
         AppShellAction.OpenCategories -> ShellRoute.Categories
         AppShellAction.OpenStorage -> ShellRoute.Storage
         AppShellAction.OpenSettings -> ShellRoute.Settings
+        AppShellAction.OpenAboutLicenses -> ShellRoute.AboutLicenses
         is AppShellAction.OpenSettingsCategory -> ShellRoute.SettingsDetail(action.category)
         is AppShellAction.OpenComicDetail -> ShellRoute.ComicDetail(mediaId = action.mediaId)
         is AppShellAction.OpenRemoteDetail -> ShellRoute.ComicDetail(

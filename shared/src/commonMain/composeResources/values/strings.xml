@@ -359,8 +359,8 @@
     <string name="settings_storage_description">本地书源目录与离线缓存管理</string>
     <string name="settings_storage_management_summary">管理本地书源目录、缓存上限与清理</string>
     <string name="settings_storage_title">存储与缓存管理</string>
-    <string name="settings_theme_dark">深色</string>
-    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色模式</string>
+    <string name="settings_theme_light">浅色模式</string>
     <string name="settings_top_bar_blur">顶栏模糊效果</string>
     <string name="settings_top_bar_blur_summary">调整页面顶栏、悬浮栏与阅读控制栏的实时模糊</string>
     <string name="settings_updates_cache_description">新章节自动缓存与网络限制策略</string>
@@ -373,12 +373,11 @@
     <string name="shell_expand_navigation">展开导航栏</string>
     <string name="shell_explore_title">探索</string>
     <string name="shell_history">阅读历史</string>
-    <string name="shell_plugin_repositories">插件与仓库</string>
+    <string name="shell_plugin_repositories">插件管理</string>
     <string name="shell_plugins">插件管理</string>
     <string name="shell_reading_stats">阅读统计</string>
     <string name="shell_search">全局搜索</string>
     <string name="shell_settings">应用设置</string>
-    <string name="shell_shortcuts">快捷入口</string>
     <string name="shell_storage">存储管理</string>
     <string name="shell_updates">追更动态</string>
     <string name="stats_active_days">活跃天数</string>

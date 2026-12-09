@@ -23,6 +23,7 @@ import com.miori.core.database.repository.ReadingPeriodStats
 import com.miori.core.database.repository.ReadingStatsRepository
 import com.miori.core.database.repository.TopBarBlurStyle
 import com.miori.core.model.MediaType
+import com.miori.feature.browse.hub.PluginManagementPage
 import com.miori.shared.di.PlatformDescriptor
 import com.miori.shared.download.ChapterDownloadManager
 import com.miori.shared.settings.SettingsCategory
@@ -72,6 +73,7 @@ sealed interface AppShellAction {
 
     data class OpenGlobalSearch(val initialQuery: String = "") : Navigation
     data object OpenPluginRepos : Navigation
+    data class OpenPluginPage(val page: PluginManagementPage) : Navigation
     data object OpenReadingStats : Navigation
     data object OpenHistory : Navigation
     data object OpenUpdates : Navigation
@@ -79,6 +81,7 @@ sealed interface AppShellAction {
     data object OpenCategories : Navigation
     data object OpenStorage : Navigation
     data object OpenSettings : Navigation
+    data object OpenAboutLicenses : Navigation
     data class OpenSettingsCategory(val category: SettingsCategory) : Navigation
 
     data class OpenComicDetail(val mediaId: String) : Navigation

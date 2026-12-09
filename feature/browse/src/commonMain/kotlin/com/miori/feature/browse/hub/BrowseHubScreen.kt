@@ -1,19 +1,14 @@
 package com.miori.feature.browse.hub
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -22,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,15 +28,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.miori.core.database.repository.InstalledPluginRecord
 import com.miori.core.database.repository.PluginRepository
 import com.miori.core.model.MediaItem
-import com.miori.core.model.PluginCapability
-import com.miori.core.model.RepoPluginEntry
 import com.miori.core.network.ManagedNetworkClient
 import com.miori.core.ui.components.AppDialogActionRow
 import com.miori.core.ui.components.AppModalDialog
@@ -50,6 +42,7 @@ import com.miori.core.ui.components.SourceBadgeInfo
 import com.miori.core.ui.components.SourceIconBadge
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.effect.tabrow.AdaptiveTabRow
+import com.miori.core.ui.theme.AppContentWidth
 import com.miori.core.ui.theme.AppRadius
 import com.miori.core.ui.theme.AppSize
 import com.miori.core.ui.theme.AppSpacing
@@ -59,56 +52,27 @@ import com.miori.feature.browse.plugin.PluginSettingsDialog
 import com.miori.feature.browse.resources.Res
 import com.miori.feature.browse.resources.browse_acknowledge
 import com.miori.feature.browse.resources.browse_cancel
-import com.miori.feature.browse.resources.browse_hub_add_repository
 import com.miori.feature.browse.resources.browse_hub_busy
 import com.miori.feature.browse.resources.browse_hub_confirm_download
 import com.miori.feature.browse.resources.browse_hub_confirm_subscription
 import com.miori.feature.browse.resources.browse_hub_deep_link_item_id
 import com.miori.feature.browse.resources.browse_hub_deep_link_results
-import com.miori.feature.browse.resources.browse_hub_delete
 import com.miori.feature.browse.resources.browse_hub_global_search
 import com.miori.feature.browse.resources.browse_hub_global_search_summary
 import com.miori.feature.browse.resources.browse_hub_group_error
-import com.miori.feature.browse.resources.browse_hub_hidden_adult_sources
-import com.miori.feature.browse.resources.browse_hub_import_local_script
-import com.miori.feature.browse.resources.browse_hub_import_script
-import com.miori.feature.browse.resources.browse_hub_install
-import com.miori.feature.browse.resources.browse_hub_install_demo
 import com.miori.feature.browse.resources.browse_hub_install_from_script_url
-import com.miori.feature.browse.resources.browse_hub_install_options_summary
 import com.miori.feature.browse.resources.browse_hub_install_pasted_script
-import com.miori.feature.browse.resources.browse_hub_install_url
-import com.miori.feature.browse.resources.browse_hub_installed
-import com.miori.feature.browse.resources.browse_hub_load_demo
-import com.miori.feature.browse.resources.browse_hub_mature_plugin_metadata
-import com.miori.feature.browse.resources.browse_hub_no_installed_plugins
-import com.miori.feature.browse.resources.browse_hub_no_repositories
-import com.miori.feature.browse.resources.browse_hub_no_repositories_summary
 import com.miori.feature.browse.resources.browse_hub_no_results
 import com.miori.feature.browse.resources.browse_hub_open_deep_link
-import com.miori.feature.browse.resources.browse_hub_open_source
-import com.miori.feature.browse.resources.browse_hub_paste_script
-import com.miori.feature.browse.resources.browse_hub_plugin_metadata
-import com.miori.feature.browse.resources.browse_hub_plugin_settings
-import com.miori.feature.browse.resources.browse_hub_plugin_version
 import com.miori.feature.browse.resources.browse_hub_query_hint
-import com.miori.feature.browse.resources.browse_hub_quick_install
 import com.miori.feature.browse.resources.browse_hub_repository_url_hint
 import com.miori.feature.browse.resources.browse_hub_script_url_hint
 import com.miori.feature.browse.resources.browse_hub_searching
-import com.miori.feature.browse.resources.browse_hub_sign_in
 import com.miori.feature.browse.resources.browse_hub_source_media_type
 import com.miori.feature.browse.resources.browse_hub_subscribe_repository
-import com.miori.feature.browse.resources.browse_hub_sync
 import com.miori.feature.browse.resources.browse_hub_tab_repos
 import com.miori.feature.browse.resources.browse_hub_tab_search
 import com.miori.feature.browse.resources.browse_hub_tab_sources
-import com.miori.feature.browse.resources.browse_hub_uninstall
-import com.miori.feature.browse.resources.browse_hub_update_all
-import com.miori.feature.browse.resources.browse_hub_update_available_version
-import com.miori.feature.browse.resources.browse_hub_update_to
-import com.miori.feature.browse.resources.browse_hub_updates_available
-import com.miori.feature.browse.resources.browse_hub_updates_checked
 import com.miori.feature.browse.resources.browse_hub_verify_install
 import com.miori.feature.browse.resources.browse_hub_view_all_results
 import com.miori.feature.browse.resources.browse_search
@@ -119,14 +83,11 @@ import io.github.vinceglb.filekit.name
 import io.github.vinceglb.filekit.readString
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.Surface
-import top.yukonga.miuix.kmp.basic.Switch
-import top.yukonga.miuix.kmp.basic.TabRow
+import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
@@ -161,6 +122,9 @@ fun BrowseHubScreen(
     onOpenRemoteDetail: (sourceId: String, item: MediaItem) -> Unit,
     displayMode: BrowseHubDisplayMode = BrowseHubDisplayMode.ALL,
     scrollBehavior: ScrollBehavior? = null,
+    managementPage: PluginManagementPage? = null,
+    onOpenManagementPage: (PluginManagementPage) -> Unit = {},
+    isActive: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val jsPickerLauncher = rememberFilePickerLauncher(
@@ -188,9 +152,19 @@ fun BrowseHubScreen(
         BrowseHubDisplayMode.ALL -> state.selectedTab
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val installedSearch = rememberTextFieldState()
+    val catalogSearch = rememberTextFieldState()
+    val managesPlugins = managementPage != null || effectiveTab != BrowseHubTab.GLOBAL_SEARCH
+
+    Box(
+        modifier = Modifier.fillMaxSize().then(
+            if (managesPlugins) Modifier.background(MiuixTheme.colorScheme.surface) else Modifier,
+        ),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         LazyColumn(
             modifier = Modifier
+                .then(if (managesPlugins) Modifier.widthIn(max = AppContentWidth.settings) else Modifier)
                 .fillMaxSize()
                 .appVerticalScroll(scrollBehavior),
             overscrollEffect = null,
@@ -200,17 +174,32 @@ fun BrowseHubScreen(
                 top = contentPadding.calculateTopPadding() + AppSpacing.m,
                 bottom = contentPadding.calculateBottomPadding() + AppSpacing.xl,
             ),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.m),
+            verticalArrangement = Arrangement.spacedBy(if (managesPlugins) AppSpacing.none else AppSpacing.m),
         ) {
-            if (visibleTabs.size > 1) {
+            if (managementPage == null && visibleTabs.size > 1) {
                 item {
                     val selectedIdx = visibleTabs.indexOf(effectiveTab).coerceAtLeast(0)
-                    AdaptiveTabRow(
-                        tabs = visibleTabs.map { it.localizedTitle() },
-                        selectedTabIndex = selectedIdx,
-                        onTabSelected = { idx -> onAction(BrowseHubAction.SelectTab(visibleTabs[idx])) },
-                        contentPadding = AppSpacing.none,
-                    )
+                    val titles = visibleTabs.map { it.localizedTitle() }
+                    val onTabSelected: (Int) -> Unit = { idx ->
+                        onAction(BrowseHubAction.SelectTab(visibleTabs[idx]))
+                    }
+                    val tabModifier = Modifier.padding(bottom = if (managesPlugins) AppSpacing.m else AppSpacing.none)
+                    if (displayMode == BrowseHubDisplayMode.PLUGINS_AND_REPOS) {
+                        TabRowWithContour(
+                            tabs = titles,
+                            selectedTabIndex = selectedIdx,
+                            onTabSelected = onTabSelected,
+                            modifier = tabModifier,
+                        )
+                    } else {
+                        AdaptiveTabRow(
+                            tabs = titles,
+                            selectedTabIndex = selectedIdx,
+                            onTabSelected = onTabSelected,
+                            modifier = tabModifier,
+                            contentPadding = AppSpacing.none,
+                        )
+                    }
                 }
             }
 
@@ -248,103 +237,24 @@ fun BrowseHubScreen(
                 }
             }
 
+            if (managementPage != null) {
+                managementPageSections(
+                    page = managementPage,
+                    state = state,
+                    catalogSearch = catalogSearch,
+                    onOpenPage = onOpenManagementPage,
+                    onAction = onAction,
+                    onOpenSource = { onOpenSource(it, null) },
+                )
+                return@LazyColumn
+            }
+
             when (effectiveTab) {
-                BrowseHubTab.SOURCES -> {
-                    if (state.hiddenNsfwCount > 0) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = stringResource(Res.string.browse_hub_hidden_adult_sources, state.hiddenNsfwCount),
-                                    style = MiuixTheme.textStyles.footnote1,
-                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
-                                )
-                            }
-                        }
-                    }
-
-                    if (state.outdatedPlugins.isNotEmpty()) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = AppSpacing.inset, vertical = AppSpacing.tight),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(Res.string.browse_hub_updates_available, state.outdatedPlugins.size),
-                                            style = MiuixTheme.textStyles.body2,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Text(
-                                            text = stringResource(Res.string.browse_hub_updates_checked),
-                                            style = MiuixTheme.textStyles.footnote2,
-                                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                        )
-                                    }
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_update_all),
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                        onClick = { onAction(BrowseHubAction.UpdateAllOutdatedPlugins) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.plugins.isEmpty()) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(AppSpacing.roomy),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
-                                ) {
-                                    Text(text = stringResource(Res.string.browse_hub_no_installed_plugins), style = MiuixTheme.textStyles.title4)
-                                    Text(
-                                        text = stringResource(Res.string.browse_hub_install_options_summary),
-                                        style = MiuixTheme.textStyles.body2,
-                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                    )
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
-                                    ) {
-                                        TextButton(
-                                            text = stringResource(Res.string.browse_hub_install_demo),
-                                            onClick = { onAction(BrowseHubAction.InstallDemoPlugin) },
-                                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(
-                                            text = stringResource(Res.string.browse_hub_import_script),
-                                            onClick = { jsPickerLauncher.launch() },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        items(state.plugins, key = { it.manifest.id }) { plugin ->
-                            val outdatedEntry = state.outdatedPlugins[plugin.manifest.id]
-                            InstalledPluginCard(
-                                plugin = plugin,
-                                outdatedEntry = outdatedEntry,
-                                onOpen = { onOpenSource(plugin.manifest.id, null) },
-                                onUpdate = outdatedEntry?.let { entry ->
-                                    { onAction(BrowseHubAction.InstallFromUrl(entry.scriptUrl, plugin.repoUrl)) }
-                                },
-                                onToggleEnabled = { enabled ->
-                                    onAction(BrowseHubAction.TogglePluginEnabled(plugin.manifest.id, enabled))
-                                },
-                                onOpenSettings = { onAction(BrowseHubAction.OpenPluginSettings(plugin)) },
-                                onOpenAuth = { onAction(BrowseHubAction.OpenPluginAuth(plugin)) },
-                                onUninstall = { onAction(BrowseHubAction.UninstallPlugin(plugin.manifest.id)) },
-                            )
-                        }
-                    }
-                }
+                BrowseHubTab.SOURCES -> installedPluginSections(
+                    state = state,
+                    queryState = installedSearch,
+                    onOpenPage = onOpenManagementPage,
+                )
 
                 BrowseHubTab.GLOBAL_SEARCH -> {
                     item {
@@ -529,146 +439,17 @@ fun BrowseHubScreen(
                     }
                 }
 
-                BrowseHubTab.REPOS -> {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.padding(AppSpacing.inset),
-                                verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
-                            ) {
-                                Text(text = stringResource(Res.string.browse_hub_quick_install), style = MiuixTheme.textStyles.title4)
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
-                                ) {
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_add_repository),
-                                        onClick = { onAction(BrowseHubAction.SetAddRepoDialog(true)) },
-                                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                                    )
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_install_url),
-                                        onClick = { onAction(BrowseHubAction.SetInstallUrlDialog(true)) },
-                                    )
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_import_local_script),
-                                        onClick = { jsPickerLauncher.launch() },
-                                    )
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_paste_script),
-                                        onClick = { onAction(BrowseHubAction.SetPasteScriptDialog(true)) },
-                                    )
-                                    TextButton(
-                                        text = stringResource(Res.string.browse_hub_load_demo),
-                                        onClick = { onAction(BrowseHubAction.InstallDemoPlugin) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (state.repos.isEmpty()) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                BasicComponent(
-                                    title = stringResource(Res.string.browse_hub_no_repositories),
-                                    summary = stringResource(Res.string.browse_hub_no_repositories_summary),
-                                )
-                            }
-                        }
-                    } else {
-                        items(state.repos, key = { it.id }) { repo ->
-                            val entries = state.repoEntries[repo.url].orEmpty()
-                            val installedMap = state.plugins.associateBy { it.manifest.id }
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(AppSpacing.inset),
-                                    verticalArrangement = Arrangement.spacedBy(AppSpacing.tight),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = repo.name, style = MiuixTheme.textStyles.title4)
-                                            Text(
-                                                text = repo.url,
-                                                style = MiuixTheme.textStyles.footnote2,
-                                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        Row(horizontalArrangement = Arrangement.spacedBy(AppSpacing.compact)) {
-                                            TextButton(
-                                                text = stringResource(Res.string.browse_hub_sync),
-                                                onClick = { onAction(BrowseHubAction.SyncRepo(repo.url)) },
-                                            )
-                                            TextButton(
-                                                text = stringResource(Res.string.browse_hub_delete),
-                                                onClick = { onAction(BrowseHubAction.DeleteRepo(repo.id)) },
-                                            )
-                                        }
-                                    }
-
-                                    entries.forEach { entry ->
-                                        val existing = installedMap[entry.id]
-                                        val canInstall = existing?.manifest?.version != entry.version
-                                        val actionLabel = when {
-                                            existing == null -> stringResource(Res.string.browse_hub_install)
-                                            canInstall -> stringResource(Res.string.browse_hub_update_to, entry.version)
-                                            else -> stringResource(Res.string.browse_hub_installed)
-                                        }
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(AppRadius.chip))
-                                                .background(MiuixTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
-                                                .padding(horizontal = AppSpacing.m, vertical = AppSpacing.s),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = stringResource(Res.string.browse_hub_plugin_version, entry.name, entry.version),
-                                                    style = MiuixTheme.textStyles.body2,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                                entry.description?.let { desc ->
-                                                    Text(
-                                                        text = desc,
-                                                        style = MiuixTheme.textStyles.footnote2,
-                                                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                            }
-                                            TextButton(
-                                                text = actionLabel,
-                                                enabled = canInstall,
-                                                colors = if (canInstall) {
-                                                    ButtonDefaults.textButtonColorsPrimary()
-                                                } else {
-                                                    ButtonDefaults.textButtonColors()
-                                                },
-                                                onClick = {
-                                                    onAction(BrowseHubAction.InstallFromUrl(entry.scriptUrl, repo.url))
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                BrowseHubTab.REPOS -> pluginRepositorySections(
+                    state = state,
+                    onOpenPage = onOpenManagementPage,
+                    onAction = onAction,
+                    onPickFile = { jsPickerLauncher.launch() },
+                )
             }
         }
 
         InputUrlModal(
-            show = state.showAddRepoDialog,
+            show = isActive && state.showAddRepoDialog,
             title = stringResource(Res.string.browse_hub_subscribe_repository),
             label = stringResource(Res.string.browse_hub_repository_url_hint),
             confirmText = stringResource(Res.string.browse_hub_confirm_subscription),
@@ -677,7 +458,7 @@ fun BrowseHubScreen(
         )
 
         InputUrlModal(
-            show = state.showInstallUrlDialog,
+            show = isActive && state.showInstallUrlDialog,
             title = stringResource(Res.string.browse_hub_install_from_script_url),
             label = stringResource(Res.string.browse_hub_script_url_hint),
             confirmText = stringResource(Res.string.browse_hub_confirm_download),
@@ -686,7 +467,7 @@ fun BrowseHubScreen(
         )
 
         InputUrlModal(
-            show = state.showPasteScriptDialog,
+            show = isActive && state.showPasteScriptDialog,
             title = stringResource(Res.string.browse_hub_install_pasted_script),
             label = "definePlugin({ manifest: ... })",
             confirmText = stringResource(Res.string.browse_hub_verify_install),
@@ -694,7 +475,7 @@ fun BrowseHubScreen(
             onDismiss = { onAction(BrowseHubAction.SetPasteScriptDialog(false)) },
         )
 
-        state.activeSettingsPlugin?.let { plugin ->
+        state.activeSettingsPlugin?.takeIf { isActive }?.let { plugin ->
             PluginSettingsDialog(
                 pluginId = plugin.manifest.id,
                 pluginName = plugin.manifest.name,
@@ -704,7 +485,7 @@ fun BrowseHubScreen(
             )
         }
 
-        state.activeAuthPlugin?.let { plugin ->
+        state.activeAuthPlugin?.takeIf { isActive }?.let { plugin ->
             PluginAuthDialog(
                 pluginId = plugin.manifest.id,
                 pluginName = plugin.manifest.name,
@@ -713,117 +494,6 @@ fun BrowseHubScreen(
                 webViewBroker = webViewBroker,
                 onDismiss = { onAction(BrowseHubAction.OpenPluginAuth(null)) },
             )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun InstalledPluginCard(
-    plugin: InstalledPluginRecord,
-    outdatedEntry: RepoPluginEntry? = null,
-    onOpen: () -> Unit,
-    onUpdate: (() -> Unit)? = null,
-    onToggleEnabled: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenAuth: () -> Unit,
-    onUninstall: () -> Unit,
-) {
-    val m = plugin.manifest
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = plugin.enabled, role = Role.Button, onClick = onOpen),
-    ) {
-        Column(
-            modifier = Modifier.padding(AppSpacing.inset),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SourceIconBadge(
-                            info = SourceBadgeInfo(m.id, m.name, m.iconUrl, m.baseUrls),
-                            size = AppSize.actionIcon,
-                        )
-                        Text(
-                            text = m.name,
-                            style = MiuixTheme.textStyles.title4,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (outdatedEntry != null) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(AppRadius.badge))
-                                    .background(MiuixTheme.colorScheme.primary)
-                                    .padding(horizontal = AppSpacing.compact, vertical = AppSpacing.xxs),
-                            ) {
-                                Text(
-                                    text = stringResource(Res.string.browse_hub_update_available_version, outdatedEntry.version),
-                                    style = MiuixTheme.textStyles.footnote2,
-                                    color = MiuixTheme.colorScheme.onPrimary,
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = stringResource(
-                            if (m.nsfw) Res.string.browse_hub_mature_plugin_metadata else Res.string.browse_hub_plugin_metadata,
-                            m.id,
-                            m.version,
-                            m.lang,
-                        ),
-                        style = MiuixTheme.textStyles.footnote2,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    )
-                }
-                Switch(
-                    checked = plugin.enabled,
-                    onCheckedChange = onToggleEnabled,
-                )
-            }
-
-            m.description?.let { desc ->
-                Text(
-                    text = desc,
-                    style = MiuixTheme.textStyles.body2,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                )
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(AppSpacing.s),
-                verticalArrangement = Arrangement.spacedBy(AppSpacing.s),
-            ) {
-                if (plugin.enabled) {
-                    TextButton(
-                        text = stringResource(Res.string.browse_hub_open_source),
-                        onClick = onOpen,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
-                    )
-                    if (outdatedEntry != null && onUpdate != null) {
-                        TextButton(
-                            text = stringResource(Res.string.browse_hub_update_to, outdatedEntry.version),
-                            onClick = onUpdate,
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-                    TextButton(text = stringResource(Res.string.browse_hub_plugin_settings), onClick = onOpenSettings)
-                    if (PluginCapability.AUTH in m.capabilities) {
-                        TextButton(text = stringResource(Res.string.browse_hub_sign_in), onClick = onOpenAuth)
-                    }
-                }
-                TextButton(text = stringResource(Res.string.browse_hub_uninstall), onClick = onUninstall)
-            }
         }
     }
 }

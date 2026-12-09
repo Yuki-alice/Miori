@@ -1,6 +1,7 @@
 package com.miori.shared.shell
 
 import com.miori.core.model.ContractJson
+import com.miori.feature.browse.hub.PluginManagementPage
 import com.miori.shared.settings.SettingsCategory
 import kotlinx.serialization.json.JsonPrimitive
 import top.yukonga.miuix.kmp.nav.core.navBackStackOf
@@ -54,5 +55,32 @@ class ShellNavigationTest {
 
         stack.navigate(AppShellAction.NavigateBack)
         assertEquals(ShellRoute.Settings, (stack.last() as ShellEntry).route)
+    }
+    @Test
+    fun `plugin pages preserve ids, serialize, and return to their originating screen`() {
+        val stack = navBackStackOf(ShellEntry(ShellRoute.MainTabs))
+        stack.navigate(AppShellAction.OpenPluginRepos)
+        val root = stack.last()
+        val info = PluginManagementPage.SourceInfo("source")
+        val settings = PluginManagementPage.SourceSettings("source")
+        val catalog = PluginManagementPage.RepositoryCatalog("repo")
+        val catalogSource = PluginManagementPage.CatalogSource("repo", "source")
+
+        for ((parent, child) in listOf(info to settings, catalog to catalogSource)) {
+            stack.navigate(AppShellAction.OpenPluginPage(parent))
+            val parentEntry = stack.last() as ShellEntry
+            stack.navigate(AppShellAction.OpenPluginPage(child))
+            val childEntry = stack.last() as ShellEntry
+            assertEquals(ShellRoute.PluginPage(child), childEntry.route)
+            assertEquals(childEntry, ContractJson.decodeFromString<ShellEntry>(ContractJson.encodeToString(childEntry)))
+            stack.navigate(AppShellAction.NavigateBack)
+            assertEquals(parentEntry, stack.last())
+            stack.navigate(AppShellAction.NavigateBack)
+            assertEquals(root, stack.last())
+        }
+
+        stack.navigate(AppShellAction.OpenPluginPage(settings))
+        stack.navigate(AppShellAction.NavigateBack)
+        assertEquals(root, stack.last())
     }
 }

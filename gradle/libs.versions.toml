@@ -8,9 +8,12 @@ androidCompileSdkMinor = "2"
 androidTargetSdk = "36"
 androidMinSdk = "26"
 androidBuildTools = "37.0.0"
+appAndroid = "0.1.0-alpha"
+appDesktop = "0.1.0"
 
 # UI & Navigation
 miuix = "0.9.5-rc05"
+aboutLibraries = "15.3.0"
 detekt = "2.0.0-alpha.7"
 androidxActivity = "1.13.0"
 androidxTestRunner = "1.7.0"
@@ -35,6 +38,7 @@ cryptography = "0.6.0"
 filekit = "0.17.1"
 
 [libraries]
+aboutLibraries-core = { module = "com.mikepenz:aboutlibraries-core", version.ref = "aboutLibraries" }
 detekt-api = { module = "dev.detekt:detekt-api", version.ref = "detekt" }
 detekt-cli = { module = "dev.detekt:detekt-cli", version.ref = "detekt" }
 
@@ -102,6 +106,7 @@ filekit-dialogs-compose = { module = "io.github.vinceglb:filekit-dialogs-compose
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }
 
 [plugins]
+aboutLibraries = { id = "com.mikepenz.aboutlibraries.plugin", version.ref = "aboutLibraries" }
 androidApplication = { id = "com.android.application", version.ref = "agp" }
 androidKotlinMultiplatformLibrary = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

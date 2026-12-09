@@ -116,6 +116,37 @@ class SelectionCoordinatorTest {
     }
 
     @Test
+    fun `three-page short and far selections keep a single event and never publish an intervening page`() = runTest {
+        val target = FakePagerTarget(pageCount = 3)
+        val events = mutableListOf<Int>()
+        val coordinator = SelectionCoordinator(target, this) { events += it }
+
+        coordinator.select(1)
+        advanceUntilIdle()
+        coordinator.select(1)
+        advanceUntilIdle()
+        assertEquals(listOf(1), events)
+        assertEquals(1, target.scrollCalls)
+
+        coordinator.select(0)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        target.pendingGate = gate
+        coordinator.select(2)
+        runCurrent()
+        target.currentPage = 1
+        coordinator.syncFromCurrentPage()
+        assertEquals(2, coordinator.selectedIndex)
+        assertEquals(listOf(1, 0, 2), events)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2, target.currentPage)
+        assertEquals(3, target.scrollCalls)
+        assertEquals(0, target.animateCalls)
+        assertEquals(listOf(1, 0, 2), events)
+    }
+
+    @Test
     fun `user drag takeover unlocks and syncs from currentPage`() = runTest {
         val target = FakePagerTarget(pageCount = 3, initialPage = 0)
         val gate = CompletableDeferred<Unit>()
@@ -123,7 +154,9 @@ class SelectionCoordinatorTest {
         val coordinator = SelectionCoordinator(target, this)
 
         coordinator.select(2)
+        runCurrent()
         assertTrue(coordinator.isNavigating)
+        assertEquals(1, target.scrollCalls)
 
         // Simulate user swipe settling on page 1
         target.currentPage = 1

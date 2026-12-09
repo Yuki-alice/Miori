@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
@@ -21,6 +22,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,58 +56,46 @@ internal fun SettingsCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun SettingsSelectableRow(
-    title: String,
-    summary: String?,
+internal fun SettingsDirectoryRow(
+    category: SettingsCategory,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val rowShape = RoundedCornerShape(AppRadius.row)
-    val backgroundColor = if (selected) {
-        MiuixTheme.colorScheme.tertiaryContainer
-    } else {
-        Color.Transparent
+    val colors = MiuixTheme.colorScheme
+    val isDark = colors.surface.luminance() < 0.5f
+    val highlighted = lerp(colors.surfaceContainer, colors.onSurface, if (isDark) 0.09f else 0.085f)
+    val (icon, tint) = when (category) {
+        SettingsCategory.APPEARANCE -> AppIcons.Tune to Color(0xFFDB9822)
+        SettingsCategory.COMIC_READER -> AppIcons.Book to Color(0xFF527BE5)
+        SettingsCategory.NOVEL_READER -> AppIcons.ReadingRecord to Color(0xFF946BDC)
+        SettingsCategory.UPDATES_CACHE -> AppIcons.Download to Color(0xFF22A975)
+        SettingsCategory.PRIVACY -> AppIcons.Hide to Color(0xFF5B7FE5)
+        SettingsCategory.ABOUT -> AppIcons.Info to Color(0xFF78849C)
     }
-    val titleColor = if (selected) {
-        MiuixTheme.colorScheme.onTertiaryContainer
-    } else {
-        MiuixTheme.colorScheme.onSurface
-    }
-    val summaryColor = if (selected) {
-        MiuixTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.72f)
-    } else {
-        MiuixTheme.colorScheme.onSurfaceVariantSummary
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(rowShape)
-            .background(backgroundColor)
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
-                onClick = onClick,
-            )
-            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.inset),
-        verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(if (selected) highlighted else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = AppSize.headerAction)
+            .padding(horizontal = AppSpacing.l, vertical = AppSpacing.compact),
+        horizontalArrangement = Arrangement.spacedBy(AppSpacing.inset),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier.size(AppSize.emblem)
+                .clip(RoundedCornerShape(AppRadius.badge + AppSpacing.hairline))
+                .background(tint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(AppSize.smallIcon))
+        }
         Text(
-            text = title,
-            style = MiuixTheme.textStyles.headline1,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = titleColor,
+            text = category.localizedTitle,
+            style = MiuixTheme.textStyles.body1,
+            color = colors.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (!summary.isNullOrBlank()) {
-            Text(
-                text = summary,
-                style = MiuixTheme.textStyles.body2,
-                color = summaryColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
     }
 }
 

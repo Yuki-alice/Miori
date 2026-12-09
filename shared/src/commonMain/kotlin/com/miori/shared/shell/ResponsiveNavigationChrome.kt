@@ -6,10 +6,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.captionBar
@@ -17,9 +19,11 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
@@ -72,6 +76,7 @@ import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
+import top.yukonga.miuix.kmp.basic.NavigationRailDefaults
 import top.yukonga.miuix.kmp.basic.NavigationRailState
 import top.yukonga.miuix.kmp.basic.TooltipAnchorPosition
 import top.yukonga.miuix.kmp.basic.TooltipBox
@@ -98,27 +103,39 @@ internal fun StableStatusBarNavigationRail(
     state: NavigationRailState,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surface,
+    footer: @Composable ColumnScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val statusBarTop = WindowInsets.statusBars.only(WindowInsetsSides.Top)
-    Row(
-        modifier = modifier
-            .fillMaxHeight()
-            .background(color),
-    ) {
-        NavigationRail(
-            state = state,
-            modifier = Modifier
-                .testTag("docked-navigation-rail")
-                .windowInsetsPadding(statusBarTop)
-                .consumeWindowInsets(statusBarTop),
-            color = Color.Transparent,
-            showDivider = false,
-            expandContentDescription = stringResource(Res.string.shell_expand_navigation),
-            collapseContentDescription = stringResource(Res.string.shell_collapse_navigation),
-            scrollState = rememberScrollState(),
-            content = content,
-        )
+    val verticalSafeInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top)
+        .union(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+    Row(modifier.fillMaxHeight().background(color)) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxHeight().windowInsetsPadding(verticalSafeInsets),
+        ) {
+            // The pinned NavigationRail puts its native toggle before its scrollable content.
+            // Give our content at least the remaining viewport so the footer can use real layout
+            // space, while still allowing the whole group to scroll in a short window.
+            val nativeToggleHeight = NavigationRailDefaults.IconSize +
+                NavigationRailDefaults.ExpandedItemContentVerticalPadding * 2
+            val railChromeHeight = nativeToggleHeight + NavigationRailDefaults.HeaderSpacing +
+                NavigationRailDefaults.VerticalPadding * 2
+            val minContentHeight = (maxHeight - railChromeHeight).coerceAtLeast(AppSpacing.none)
+            NavigationRail(
+                state = state,
+                modifier = Modifier.testTag("docked-navigation-rail"),
+                color = Color.Transparent,
+                showDivider = false,
+                expandContentDescription = stringResource(Res.string.shell_expand_navigation),
+                collapseContentDescription = stringResource(Res.string.shell_collapse_navigation),
+                scrollState = rememberScrollState(),
+            ) {
+                Column(Modifier.fillMaxWidth().heightIn(min = minContentHeight)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(AppSpacing.xs), content = content)
+                    Spacer(Modifier.weight(1f))
+                    footer()
+                }
+            }
+        }
         VerticalDivider()
     }
 }

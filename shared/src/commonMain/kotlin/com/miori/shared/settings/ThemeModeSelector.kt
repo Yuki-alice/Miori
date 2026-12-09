@@ -1,6 +1,8 @@
 package com.miori.shared.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,19 +10,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.miori.core.database.repository.AppThemeMode
@@ -33,15 +34,12 @@ import org.jetbrains.compose.resources.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.squircle.squircleBorder
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 internal fun ThemeModeSelector(
     themeMode: AppThemeMode,
     systemDark: Boolean,
-    wide: Boolean,
     onThemeModeChange: (AppThemeMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -55,18 +53,16 @@ internal fun ThemeModeSelector(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(AppSpacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.m),
         ) {
             ThemeModePreview(
                 dark = false,
-                wide = wide,
                 isSelected = !isDarkSelected,
                 onClick = { onThemeModeChange(AppThemeMode.LIGHT) },
                 modifier = Modifier.weight(1f),
             )
             ThemeModePreview(
                 dark = true,
-                wide = wide,
                 isSelected = isDarkSelected,
                 onClick = {
                     val target = if (themeMode == AppThemeMode.AMOLED_DARK) {
@@ -85,32 +81,32 @@ internal fun ThemeModeSelector(
 @Composable
 private fun ThemeModePreview(
     dark: Boolean,
-    wide: Boolean,
     isSelected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = modifier.semantics(mergeDescendants = true) {
-            role = Role.RadioButton
-            selected = isSelected
-        },
-        cornerRadius = AppRadius.themeTile,
-        insideMargin = PaddingValues(vertical = AppSpacing.compact),
+        modifier = modifier.selectable(
+            selected = isSelected,
+            role = Role.RadioButton,
+            onClick = onClick,
+        ),
+        cornerRadius = AppRadius.row,
+        insideMargin = PaddingValues(bottom = AppSpacing.xs),
         colors = CardDefaults.defaultColors(color = Color.Transparent),
-        onClick = onClick,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .squircleBorder(
+                .aspectRatio(1.64f)
+                .border(
                     width = AppSpacing.subtle,
                     color = if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
-                    cornerRadius = AppRadius.themeTile,
+                    shape = RoundedCornerShape(AppRadius.row),
                 )
                 .padding(AppSpacing.compact),
         ) {
-            ThemeModeIllustration(dark = dark, wide = wide)
+            ThemeModeIllustration(dark = dark, modifier = Modifier.matchParentSize())
         }
         Text(
             text = if (dark) stringResource(Res.string.settings_theme_dark) else stringResource(Res.string.settings_theme_light),
@@ -129,49 +125,32 @@ private fun ThemeModePreview(
     }
 }
 
+/** The same wallpaper sits behind both samples; only the settings cards change theme. */
 @Composable
-private fun ThemeModeIllustration(
-    dark: Boolean,
-    wide: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(if (wide) 2f else 1f)
-            .squircleClip(AppRadius.panel),
-    ) {
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color(0xFF406EFF), Color(0xFF55B9FA))),
-        )
-        val illustrationWidth = size.width * if (wide) 0.7f else 1f
-        val start = (size.width - illustrationWidth) / 2f
-        val unitX = illustrationWidth / 680f
-        val unitY = size.height / 680f
-        val cornerUnit = minOf(unitX, unitY)
-        val panelColor = if (dark) {
-            Color.Black.copy(alpha = 0.2f)
-        } else {
-            Color.White.copy(alpha = 0.2f)
-        }
-        val lineColor = if (dark) {
-            Color.White.copy(alpha = 0.35f)
-        } else {
-            Color(0xFF285ABC).copy(alpha = 0.6f)
-        }
-        for (top in listOf(148f, 356f)) {
+private fun ThemeModeIllustration(dark: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier.clip(RoundedCornerShape(AppRadius.action))) {
+        val width = size.width
+        val height = size.height
+        drawRect(Brush.linearGradient(listOf(Color(0xFF263F7C), Color(0xFF443483), Color(0xFF252B73))))
+        drawRect(Brush.radialGradient(listOf(Color(0xFF6E9CD7), Color.Transparent), Offset(width * 0.12f, 0f), width * 0.74f))
+        drawRect(Brush.radialGradient(listOf(Color(0xFFD39EAD), Color.Transparent), Offset(width * 0.39f, height * 1.2f), width * 0.67f))
+        drawRect(Brush.radialGradient(listOf(Color(0xFF8173CB), Color.Transparent), Offset(width * 0.82f, height * 0.66f), width * 0.51f))
+        val card = if (dark) Color(0xD8211D32) else Color(0xD8E8E3F3)
+        val ink = if (dark) Color(0xFF8C83AB) else Color(0xFF8B7EAA)
+        repeat(2) { index ->
+            val top = height * (0.21f + 0.33f * index)
             drawRoundRect(
-                color = panelColor,
-                topLeft = Offset(start + 48f * unitX, top * unitY),
-                size = Size(584f * unitX, 176f * unitY),
-                cornerRadius = CornerRadius(44f * cornerUnit),
+                color = card,
+                topLeft = Offset(width * 0.09f, top),
+                size = Size(width * 0.82f, height * 0.275f),
+                cornerRadius = CornerRadius(height * 0.047f),
             )
-            for ((offset, width) in listOf(52f to 460f, 100f to 312f)) {
+            for ((offset, span) in listOf(0.073f to 0.255f, 0.155f to 0.706f)) {
                 drawRoundRect(
-                    color = lineColor,
-                    topLeft = Offset(start + 112f * unitX, (top + offset) * unitY),
-                    size = Size(width * unitX, 24f * unitY),
-                    cornerRadius = CornerRadius(12f * cornerUnit),
+                    color = ink,
+                    topLeft = Offset(width * 0.147f, top + height * offset),
+                    size = Size(width * span, height * 0.046f),
+                    cornerRadius = CornerRadius(height * 0.024f),
                 )
             }
         }

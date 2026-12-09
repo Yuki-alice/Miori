@@ -1,19 +1,24 @@
 package com.miori.shared.settings
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,7 +26,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import com.miori.core.database.repository.AccentPalette
 import com.miori.core.database.repository.AppSettings
 import com.miori.core.database.repository.AppThemeMode
@@ -31,35 +39,30 @@ import com.miori.core.database.repository.DownloadCacheSummary
 import com.miori.core.database.repository.NovelPreferences
 import com.miori.core.database.repository.ReaderPreferences
 import com.miori.core.database.repository.TopBarBlurStyle
+import com.miori.core.ui.components.AppIcons
 import com.miori.core.ui.components.appVerticalScroll
 import com.miori.core.ui.layout.WindowBreakpoints
 import com.miori.core.ui.layout.rememberBreakpointReached
 import com.miori.core.ui.theme.AppContentWidth
 import com.miori.core.ui.theme.AppSpacing
+import com.miori.core.ui.theme.AppTheme
+import com.miori.shared.FullScreenSubPage
 import com.miori.shared.resources.Res
-import com.miori.shared.resources.settings_about_description
-import com.miori.shared.resources.settings_about_title
-import com.miori.shared.resources.settings_appearance_description
-import com.miori.shared.resources.settings_appearance_title
-import com.miori.shared.resources.settings_comic_reader_description
-import com.miori.shared.resources.settings_comic_reader_title
-import com.miori.shared.resources.settings_library_data_group
-import com.miori.shared.resources.settings_novel_reader_description
-import com.miori.shared.resources.settings_novel_reader_title
-import com.miori.shared.resources.settings_other_group
-import com.miori.shared.resources.settings_personalization_group
-import com.miori.shared.resources.settings_privacy_description
-import com.miori.shared.resources.settings_privacy_title
-import com.miori.shared.resources.settings_reading_group
-import com.miori.shared.resources.settings_storage_description
-import com.miori.shared.resources.settings_storage_title
-import com.miori.shared.resources.settings_updates_cache_description
-import com.miori.shared.resources.settings_updates_cache_title
+import com.miori.shared.resources.settings_directory_title
+import com.miori.shared.resources.shell_back
 import org.jetbrains.compose.resources.stringResource
+import top.yukonga.miuix.kmp.basic.Card
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.SmallTopAppBar
 import top.yukonga.miuix.kmp.basic.VerticalDivider
+import top.yukonga.miuix.kmp.basic.rememberTopAppBarState
+import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun SettingsScreen(
@@ -67,8 +70,7 @@ fun SettingsScreen(
     globalPrefs: ReaderPreferences,
     globalNovelPrefs: NovelPreferences = NovelPreferences(),
     downloadCacheSummary: DownloadCacheSummary = DownloadCacheSummary(),
-    platformName: String = "Desktop",
-    contentPadding: PaddingValues,
+    contentPadding: PaddingValues = PaddingValues(),
     initialCategory: SettingsCategory = SettingsCategory.APPEARANCE,
     onOpenCategory: (SettingsCategory) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
@@ -83,79 +85,171 @@ fun SettingsScreen(
     onToggleShowNsfw: (Boolean) -> Unit = {},
     onOpenStorage: (() -> Unit)? = null,
     scrollBehavior: ScrollBehavior? = null,
+    onOpenLicenses: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
+    useCompactBar: Boolean = false,
 ) {
     var selectedCategory by rememberSaveable { mutableStateOf(initialCategory) }
 
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MiuixTheme.colorScheme.surface),
         contentAlignment = Alignment.TopCenter,
     ) {
         val isTwoPane = rememberBreakpointReached(maxWidth, WindowBreakpoints.TwoPane)
+        val directoryTitle = stringResource(Res.string.settings_directory_title)
         if (isTwoPane) {
-            val leftWidth = if (rememberBreakpointReached(maxWidth, WindowBreakpoints.WideSettingsDirectory)) 360.dp else 320.dp
-            Row(
-                modifier = Modifier
-                    .widthIn(max = AppContentWidth.wideSettings)
-                    .fillMaxSize(),
+            val detailGutter = if (rememberBreakpointReached(maxWidth, WindowBreakpoints.WideSettingsDirectory)) {
+                AppSpacing.xxxl + AppSpacing.roomy
+            } else {
+                AppSpacing.section
+            }
+            // Keep a single full-width overlay host for both panes. The preference's
+            // dropdown is drawn by Scaffold; putting the host inside the right column
+            // would place its window-relative anchor in the wrong coordinate space.
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                contentWindowInsets = WindowInsets(0),
             ) {
-                SettingsDirectoryPane(
-                    contentPadding = contentPadding,
-                    twoPane = true,
-                    selectedCategory = selectedCategory,
-                    onSelectCategory = { selectedCategory = it },
-                    onOpenStorage = onOpenStorage,
-                    scrollBehavior = null,
+                Row(
                     modifier = Modifier
-                        .width(leftWidth)
-                        .fillMaxHeight(),
-                )
-                VerticalDivider()
-                Crossfade(
-                    targetState = selectedCategory,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
-                    label = "settings-detail-pane",
-                ) { activeCategory ->
-                    SettingsSubPageScreen(
-                        category = activeCategory,
-                        appSettings = appSettings,
-                        globalPrefs = globalPrefs,
-                        globalNovelPrefs = globalNovelPrefs,
-                        downloadCacheSummary = downloadCacheSummary,
-                        platformName = platformName,
-                        contentPadding = contentPadding,
-                        showPaneTitle = true,
-                        onSelectThemeMode = onSelectThemeMode,
-                        onSelectAccentPalette = onSelectAccentPalette,
-                        onSelectTopBarBlurStyle = onSelectTopBarBlurStyle,
-                        onSelectBottomNavStyle = onSelectBottomNavStyle,
-                        onSelectBottomNavLabelMode = onSelectBottomNavLabelMode,
-                        onUpdateGlobalPrefs = onUpdateGlobalPrefs,
-                        onUpdateGlobalNovelPrefs = onUpdateGlobalNovelPrefs,
-                        onUpdateAutoDownload = onUpdateAutoDownload,
-                        onToggleIncognito = onToggleIncognito,
-                        onToggleShowNsfw = onToggleShowNsfw,
-                        onOpenStorage = onOpenStorage,
-                        scrollBehavior = scrollBehavior,
-                    )
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    ) {
+                        SettingsPaneTopBar(
+                            title = directoryTitle,
+                            testTag = "settings-directory-header",
+                            onBack = onBack,
+                        )
+                        SettingsDirectoryPane(
+                            contentPadding = contentPadding,
+                            twoPane = true,
+                            selectedCategory = selectedCategory,
+                            onSelectCategory = { selectedCategory = it },
+                            scrollBehavior = null,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    VerticalDivider(color = AppTheme.semantic.dividerSubtle)
+                    val detailTitle = selectedCategory.localizedTitle
+                    val isAbout = selectedCategory == SettingsCategory.ABOUT
+                    Column(
+                        modifier = Modifier.weight(2f).fillMaxHeight().then(
+                            if (isAbout) {
+                                Modifier
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    .semantics { paneTitle = detailTitle }
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    ) {
+                        if (!isAbout) {
+                            SettingsPaneTopBar(
+                                title = detailTitle,
+                                testTag = "settings-detail-header",
+                            )
+                        }
+                        Crossfade(
+                            targetState = selectedCategory,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            label = "settings-detail-pane",
+                        ) { activeCategory ->
+                            SettingsSubPageScreen(
+                                category = activeCategory,
+                                appSettings = appSettings,
+                                globalPrefs = globalPrefs,
+                                globalNovelPrefs = globalNovelPrefs,
+                                downloadCacheSummary = downloadCacheSummary,
+                                contentPadding = contentPadding,
+                                tabletDetailGutter = detailGutter,
+                                onSelectThemeMode = onSelectThemeMode,
+                                onSelectAccentPalette = onSelectAccentPalette,
+                                onSelectTopBarBlurStyle = onSelectTopBarBlurStyle,
+                                onSelectBottomNavStyle = onSelectBottomNavStyle,
+                                onSelectBottomNavLabelMode = onSelectBottomNavLabelMode,
+                                onUpdateGlobalPrefs = onUpdateGlobalPrefs,
+                                onUpdateGlobalNovelPrefs = onUpdateGlobalNovelPrefs,
+                                onUpdateAutoDownload = onUpdateAutoDownload,
+                                onToggleIncognito = onToggleIncognito,
+                                onToggleShowNsfw = onToggleShowNsfw,
+                                onOpenStorage = onOpenStorage,
+                                onOpenLicenses = onOpenLicenses,
+                            )
+                        }
+                    }
                 }
             }
         } else {
-            SettingsDirectoryPane(
-                contentPadding = contentPadding,
-                twoPane = false,
-                selectedCategory = null,
-                onSelectCategory = onOpenCategory,
-                onOpenStorage = onOpenStorage,
-                scrollBehavior = scrollBehavior,
-                modifier = Modifier
-                    .widthIn(max = AppContentWidth.settings)
-                    .fillMaxSize(),
-            )
+            val directory: @Composable (PaddingValues, ScrollBehavior?) -> Unit = { padding, behavior ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    SettingsDirectoryPane(
+                        contentPadding = padding,
+                        twoPane = false,
+                        selectedCategory = null,
+                        onSelectCategory = onOpenCategory,
+                        scrollBehavior = behavior,
+                        modifier = Modifier.widthIn(max = AppContentWidth.settings).fillMaxSize(),
+                    )
+                }
+            }
+            if (onBack == null) {
+                directory(contentPadding, scrollBehavior)
+            } else {
+                val behavior = MiuixScrollBehavior(rememberTopAppBarState())
+                FullScreenSubPage(
+                    title = directoryTitle,
+                    useCompactBar = useCompactBar,
+                    blurStyle = appSettings.topBarBlurStyle,
+                    onBack = onBack,
+                    scrollBehavior = behavior,
+                ) { pagePadding, backdrop ->
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                            .background(MiuixTheme.colorScheme.surface),
+                    ) {
+                        directory(pagePadding, behavior)
+                    }
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun SettingsPaneTopBar(
+    title: String,
+    testTag: String,
+    onBack: (() -> Unit)? = null,
+) {
+    SmallTopAppBar(
+        title = title,
+        modifier = Modifier
+            .testTag(testTag)
+            .semantics { heading() }
+            .padding(vertical = AppSpacing.inset),
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(imageVector = AppIcons.Back, contentDescription = stringResource(Res.string.shell_back))
+                }
+            }
+        },
+    )
+}
+
+// Group by what the user is doing, not by the settings' original storage keys.
+private val settingsDirectoryGroups = listOf(
+    listOf(SettingsCategory.APPEARANCE, SettingsCategory.COMIC_READER, SettingsCategory.NOVEL_READER),
+    listOf(SettingsCategory.UPDATES_CACHE, SettingsCategory.PRIVACY),
+    listOf(SettingsCategory.ABOUT),
+)
 
 @Composable
 private fun SettingsDirectoryPane(
@@ -163,104 +257,31 @@ private fun SettingsDirectoryPane(
     twoPane: Boolean,
     selectedCategory: SettingsCategory?,
     onSelectCategory: (SettingsCategory) -> Unit,
-    onOpenStorage: (() -> Unit)?,
     scrollBehavior: ScrollBehavior?,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier.appVerticalScroll(scrollBehavior),
+        modifier = modifier
+            .appVerticalScroll(scrollBehavior)
+            .then(if (twoPane) Modifier.selectableGroup() else Modifier),
         overscrollEffect = null,
         contentPadding = PaddingValues(
-            top = contentPadding.calculateTopPadding() + AppSpacing.s,
+            top = contentPadding.calculateTopPadding() + if (twoPane) AppSpacing.none else AppSpacing.s,
             bottom = contentPadding.calculateBottomPadding() + AppSpacing.section,
         ),
     ) {
-        item(key = "personalization-title") {
-            SmallTitle(text = stringResource(Res.string.settings_personalization_group))
-        }
-        item(key = "personalization-card") {
-            SettingsDirectoryGroup(twoPane = twoPane) {
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_appearance_title),
-                    summary = stringResource(Res.string.settings_appearance_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.APPEARANCE,
-                    onClick = { onSelectCategory(SettingsCategory.APPEARANCE) },
-                )
-            }
-        }
-
-        item(key = "reading-title") {
-            SmallTitle(text = stringResource(Res.string.settings_reading_group))
-        }
-        item(key = "reading-card") {
-            SettingsDirectoryGroup(twoPane = twoPane) {
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_comic_reader_title),
-                    summary = stringResource(Res.string.settings_comic_reader_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.COMIC_READER,
-                    onClick = { onSelectCategory(SettingsCategory.COMIC_READER) },
-                )
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_novel_reader_title),
-                    summary = stringResource(Res.string.settings_novel_reader_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.NOVEL_READER,
-                    onClick = { onSelectCategory(SettingsCategory.NOVEL_READER) },
-                )
-            }
-        }
-
-        item(key = "library-data-title") {
-            SmallTitle(text = stringResource(Res.string.settings_library_data_group))
-        }
-        item(key = "library-data-card") {
-            SettingsDirectoryGroup(twoPane = twoPane) {
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_updates_cache_title),
-                    summary = stringResource(Res.string.settings_updates_cache_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.UPDATES_CACHE,
-                    onClick = { onSelectCategory(SettingsCategory.UPDATES_CACHE) },
-                )
-                if (onOpenStorage != null) {
-                    if (twoPane) {
-                        SettingsActionRow(
-                            title = stringResource(Res.string.settings_storage_title),
-                            summary = stringResource(Res.string.settings_storage_description),
-                            onClick = onOpenStorage,
-                        )
-                    } else {
-                        ArrowPreference(
-                            title = stringResource(Res.string.settings_storage_title),
-                            summary = stringResource(Res.string.settings_storage_description),
-                            onClick = onOpenStorage,
+        settingsDirectoryGroups.forEach { group ->
+            item(key = group.first().name) {
+                SettingsDirectoryGroup(twoPane = twoPane, group = group.first()) {
+                    group.forEach { category ->
+                        SettingsDirectoryItem(
+                            category = category,
+                            twoPane = twoPane,
+                            selected = selectedCategory == category,
+                            onClick = { onSelectCategory(category) },
                         )
                     }
                 }
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_privacy_title),
-                    summary = stringResource(Res.string.settings_privacy_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.PRIVACY,
-                    onClick = { onSelectCategory(SettingsCategory.PRIVACY) },
-                )
-            }
-        }
-
-        item(key = "other-title") {
-            SmallTitle(text = stringResource(Res.string.settings_other_group))
-        }
-        item(key = "other-card") {
-            SettingsDirectoryGroup(twoPane = twoPane) {
-                SettingsDirectoryItem(
-                    title = stringResource(Res.string.settings_about_title),
-                    summary = stringResource(Res.string.settings_about_description),
-                    twoPane = twoPane,
-                    selected = selectedCategory == SettingsCategory.ABOUT,
-                    onClick = { onSelectCategory(SettingsCategory.ABOUT) },
-                )
             }
         }
     }
@@ -269,18 +290,17 @@ private fun SettingsDirectoryPane(
 @Composable
 private fun SettingsDirectoryGroup(
     twoPane: Boolean,
+    group: SettingsCategory,
     content: @Composable () -> Unit,
 ) {
     if (twoPane) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppSpacing.m)
-                .padding(bottom = AppSpacing.s),
-            verticalArrangement = Arrangement.spacedBy(AppSpacing.xxs),
-        ) {
-            content()
-        }
+        Card(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = AppSpacing.roomy)
+                .padding(bottom = AppSpacing.m)
+                .testTag("settings-directory-group-${group.name}"),
+            content = { content() },
+        )
     } else {
         SettingsCard {
             content()
@@ -290,23 +310,20 @@ private fun SettingsDirectoryGroup(
 
 @Composable
 private fun SettingsDirectoryItem(
-    title: String,
-    summary: String,
+    category: SettingsCategory,
     twoPane: Boolean,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     if (twoPane) {
-        SettingsSelectableRow(
-            title = title,
-            summary = summary,
+        SettingsDirectoryRow(
+            category = category,
             selected = selected,
             onClick = onClick,
         )
     } else {
         ArrowPreference(
-            title = title,
-            summary = summary,
+            title = category.localizedTitle,
             onClick = onClick,
         )
     }

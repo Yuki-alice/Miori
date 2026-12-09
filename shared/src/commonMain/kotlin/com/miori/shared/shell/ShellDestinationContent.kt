@@ -23,6 +23,7 @@ import com.miori.feature.browse.hub.BrowseHubDisplayMode
 import com.miori.feature.browse.hub.BrowseHubScreen
 import com.miori.feature.browse.hub.BrowseHubTab
 import com.miori.feature.browse.hub.BrowseHubUiState
+import com.miori.feature.browse.hub.pluginManagementTitle
 import com.miori.feature.browse.source.DiscoveryChannel
 import com.miori.feature.browse.source.SourceBrowseScreen
 import com.miori.feature.browse.source.SourceBrowseViewModel
@@ -45,15 +46,18 @@ import com.miori.shared.library.LibraryAction
 import com.miori.shared.library.LibraryEffect
 import com.miori.shared.library.LibraryUiState
 import com.miori.shared.resources.Res
+import com.miori.shared.resources.about_third_party_licenses
 import com.miori.shared.resources.shell_categories
 import com.miori.shared.resources.shell_downloads
 import com.miori.shared.resources.shell_history
 import com.miori.shared.resources.shell_plugin_repositories
 import com.miori.shared.resources.shell_reading_stats
 import com.miori.shared.resources.shell_search
-import com.miori.shared.resources.shell_settings
 import com.miori.shared.resources.shell_storage
 import com.miori.shared.resources.shell_updates
+import com.miori.shared.settings.AboutLibrariesScreen
+import com.miori.shared.settings.AboutPage
+import com.miori.shared.settings.SettingsCategory
 import com.miori.shared.settings.SettingsScreen
 import com.miori.shared.settings.SettingsSubPageScreen
 import com.miori.shared.settings.localizedTitle
@@ -197,13 +201,16 @@ internal fun ShellDestinationContent(
             }
         }
 
-        ShellRoute.PluginRepos -> {
+        ShellRoute.PluginRepos, is ShellRoute.PluginPage -> {
+            val managementPage = (route as? ShellRoute.PluginPage)?.page
             LaunchedEffect(Unit) {
-                if (browseHubState.selectedTab == BrowseHubTab.GLOBAL_SEARCH) {
+                if (managementPage == null && browseHubState.selectedTab == BrowseHubTab.GLOBAL_SEARCH) {
                     onBrowseHubAction(BrowseHubAction.SelectTab(BrowseHubTab.SOURCES))
                 }
             }
-            ShellSubPage(stringResource(Res.string.shell_plugin_repositories), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+            val title = managementPage?.let { pluginManagementTitle(it, browseHubState) }
+                ?: stringResource(Res.string.shell_plugin_repositories)
+            ShellSubPage(title, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
                 BrowseHubScreen(
                     state = browseHubState,
                     contentPadding = pagePadding,
@@ -220,6 +227,9 @@ internal fun ShellDestinationContent(
                     },
                     displayMode = BrowseHubDisplayMode.PLUGINS_AND_REPOS,
                     scrollBehavior = scrollBehavior,
+                    managementPage = managementPage,
+                    onOpenManagementPage = { onShellAction(AppShellAction.OpenPluginPage(it)) },
+                    isActive = isActive,
                 )
             }
         }
@@ -335,17 +345,60 @@ internal fun ShellDestinationContent(
         }
 
         ShellRoute.Settings -> {
-            ShellSubPage(stringResource(Res.string.shell_settings), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
-                SettingsScreen(
+            SettingsScreen(
+                appSettings = shellState.appSettings,
+                globalPrefs = shellState.globalReaderPrefs,
+                globalNovelPrefs = shellState.globalNovelPrefs,
+                downloadCacheSummary = shellState.downloadCacheSummary,
+                onOpenCategory = { category ->
+                    onShellAction(AppShellAction.OpenSettingsCategory(category))
+                },
+                onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
+                onSelectAccentPalette = { palette ->
+                    onShellAction(AppShellAction.SetAccentPalette(palette))
+                },
+                onSelectTopBarBlurStyle = { style ->
+                    onShellAction(AppShellAction.SetTopBarBlurStyle(style))
+                },
+                onSelectBottomNavStyle = { navStyle ->
+                    onShellAction(AppShellAction.SetBottomNavStyle(navStyle))
+                },
+                onSelectBottomNavLabelMode = { mode ->
+                    onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
+                },
+                onUpdateGlobalPrefs = { prefs ->
+                    onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
+                },
+                onUpdateGlobalNovelPrefs = { prefs ->
+                    onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
+                },
+                onUpdateAutoDownload = { enabled, wifiOnly ->
+                    onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
+                },
+                onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
+                onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
+                onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
+                onOpenLicenses = { onShellAction(AppShellAction.OpenAboutLicenses) },
+                onBack = onBack,
+                useCompactBar = useRail,
+            )
+        }
+
+        is ShellRoute.SettingsDetail -> {
+            if (route.category == SettingsCategory.ABOUT) {
+                AboutPage(
+                    blurStyle = settings.topBarBlurStyle,
+                    onBack = onBack,
+                    onOpenLicenses = { onShellAction(AppShellAction.OpenAboutLicenses) },
+                )
+            } else ShellSubPage(route.category.localizedTitle, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+                SettingsSubPageScreen(
+                    category = route.category,
                     appSettings = shellState.appSettings,
                     globalPrefs = shellState.globalReaderPrefs,
                     globalNovelPrefs = shellState.globalNovelPrefs,
                     downloadCacheSummary = shellState.downloadCacheSummary,
-                    platformName = shellState.platformName,
                     contentPadding = pagePadding,
-                    onOpenCategory = { category ->
-                        onShellAction(AppShellAction.OpenSettingsCategory(category))
-                    },
                     onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
                     onSelectAccentPalette = { palette ->
                         onShellAction(AppShellAction.SetAccentPalette(palette))
@@ -376,43 +429,9 @@ internal fun ShellDestinationContent(
             }
         }
 
-        is ShellRoute.SettingsDetail -> {
-            ShellSubPage(route.category.localizedTitle, useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
-                SettingsSubPageScreen(
-                    category = route.category,
-                    appSettings = shellState.appSettings,
-                    globalPrefs = shellState.globalReaderPrefs,
-                    globalNovelPrefs = shellState.globalNovelPrefs,
-                    downloadCacheSummary = shellState.downloadCacheSummary,
-                    platformName = shellState.platformName,
-                    contentPadding = pagePadding,
-                    onSelectThemeMode = { mode -> onShellAction(AppShellAction.SetThemeMode(mode)) },
-                    onSelectAccentPalette = { palette ->
-                        onShellAction(AppShellAction.SetAccentPalette(palette))
-                    },
-                    onSelectTopBarBlurStyle = { style ->
-                        onShellAction(AppShellAction.SetTopBarBlurStyle(style))
-                    },
-                    onSelectBottomNavStyle = { navStyle ->
-                        onShellAction(AppShellAction.SetBottomNavStyle(navStyle))
-                    },
-                    onSelectBottomNavLabelMode = { mode ->
-                        onShellAction(AppShellAction.SetBottomNavLabelMode(mode))
-                    },
-                    onUpdateGlobalPrefs = { prefs ->
-                        onShellAction(AppShellAction.UpdateGlobalReaderPrefs(prefs))
-                    },
-                    onUpdateGlobalNovelPrefs = { prefs ->
-                        onShellAction(AppShellAction.UpdateGlobalNovelPrefs(prefs))
-                    },
-                    onUpdateAutoDownload = { enabled, wifiOnly ->
-                        onShellAction(AppShellAction.UpdateAutoDownload(enabled, wifiOnly))
-                    },
-                    onToggleIncognito = { enabled -> onShellAction(AppShellAction.SetIncognitoMode(enabled)) },
-                    onToggleShowNsfw = { enabled -> onShellAction(AppShellAction.SetShowNsfw(enabled)) },
-                    onOpenStorage = { onShellAction(AppShellAction.OpenStorage) },
-                    scrollBehavior = scrollBehavior,
-                )
+        ShellRoute.AboutLicenses -> {
+            ShellSubPage(stringResource(Res.string.about_third_party_licenses), useRail, settings.topBarBlurStyle, onBack) { pagePadding, scrollBehavior ->
+                AboutLibrariesScreen(contentPadding = pagePadding, scrollBehavior = scrollBehavior)
             }
         }
 

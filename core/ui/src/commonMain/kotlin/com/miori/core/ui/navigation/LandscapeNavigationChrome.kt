@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 class LandscapeNavigationChrome(
     val railStartInset: () -> Dp = { 0.dp },
     val centerObstructionStart: () -> Dp = { Dp.Unspecified },
+    val titleAlpha: (() -> Float)? = null,
 )
 
 val LocalLandscapeNavigationChrome = staticCompositionLocalOf<LandscapeNavigationChrome?> { null }

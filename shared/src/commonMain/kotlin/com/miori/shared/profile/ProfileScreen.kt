@@ -63,7 +63,6 @@ fun ProfileScreen(
     onOpenPlugins: () -> Unit,
     onOpenStorage: () -> Unit,
     onOpenSettings: () -> Unit,
-    shortcutMenu: (@Composable () -> Unit)? = null,
 ) {
     val topBarState = rememberTopAppBarState()
     val scrollBehavior = MiuixScrollBehavior(topBarState)
@@ -77,7 +76,6 @@ fun ProfileScreen(
                 blurStyle = blurStyle,
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    shortcutMenu?.invoke()
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = AppIcons.Settings,

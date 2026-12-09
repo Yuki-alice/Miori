@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_name">Miori</string>
+    <string name="about_title">关于应用</string>
+    <string name="about_version">v%1$s</string>
+    <string name="about_version_unavailable">版本信息暂不可用</string>
+    <string name="about_project_repository">项目地址</string>
+    <string name="about_project_repository_host">GitHub</string>
+    <string name="about_third_party_licenses">第三方开源许可</string>
+    <string name="about_libraries_unavailable">本版本的许可清单无法读取</string>
+    <string name="about_library_license_unlisted">未提供许可证信息</string>
+    <string name="about_library_license_text_unavailable">此版本未收录许可证全文。</string>
+    <string name="about_open_license_website">在线查看许可证</string>
+    <string name="about_close">关闭</string>
+</resources>

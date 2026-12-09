@@ -62,9 +62,6 @@ class SelectionCoordinator(
     var isNavigating by mutableStateOf(false)
         private set
 
-    var jumpCount by mutableIntStateOf(0)
-        private set
-
     private var generation: Int = 0
     private var activeJob: Job? = null
 
@@ -96,7 +93,6 @@ class SelectionCoordinator(
                     )
                 } else {
                     target.scrollToPage(targetIndex)
-                    jumpCount++
                 }
             } finally {
                 if (token == generation) {
